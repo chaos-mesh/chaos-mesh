@@ -1,4 +1,4 @@
-// Copyright 2021 Chaos Mesh Authors.
+// Copyright 2026 Chaos Mesh Authors.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,65 +13,137 @@
 // limitations under the License.
 //
 
-// Detection algorithm adapted from kubernetes-sigs/iptables-wrappers v3
+// Detection algorithm adapted from kubernetes-sigs/iptables-wrappers
 // https://github.com/kubernetes-sigs/iptables-wrappers
-// Original files: internal/iptables/detect.go, internal/iptables/rules.go
 // Copyright 2023 The Kubernetes Authors — Apache-2.0 License
 
 package chaosdaemon
 
 import (
-	"os/exec"
+	"context"
 	"regexp"
+	"time"
 
-	ctrl "sigs.k8s.io/controller-runtime"
+	"github.com/go-logr/logr"
+	"github.com/pkg/errors"
+
+	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
 )
 
-var (
-	// iptablesCmd is set by InitIPTablesMode() at daemon startup.
-	// Left empty so any use before initialization fails obviously.
-	iptablesCmd string
+// IPTablesMode is the iptables backend used by chaos-daemon.
+type IPTablesMode string
 
-	kubeletChainsRegex = regexp.MustCompile(`(?m)^:(KUBE-IPTABLES-HINT|KUBE-KUBELET-CANARY)`)
+const (
+	// IPTablesModeInstalled uses the iptables binaries selected by the image's
+	// alternatives system. It is the zero value and is mainly used by tests and
+	// callers that do not configure a mode.
+	IPTablesModeInstalled IPTablesMode = ""
+	// IPTablesModeAuto detects the backend used by the host at startup.
+	IPTablesModeAuto IPTablesMode = "auto"
+	// IPTablesModeLegacy uses iptables-legacy.
+	IPTablesModeLegacy IPTablesMode = "legacy"
+	// IPTablesModeNFT uses iptables-nft.
+	IPTablesModeNFT IPTablesMode = "nft"
 )
 
-// detectIPTablesMode detects whether the host is using iptables-nft or
-// iptables-legacy by checking for kubelet-created chains in the mangle table.
-// It checks nft first (more common on modern distros), then falls back to
-// legacy. If neither backend has kubelet chains, it defaults to nft.
-//
-// We nsenter into PID 1's network namespace to inspect the host's iptables
-// rules. The daemon runs with hostPID=true but may not have hostNetwork=true,
-// so its own namespace may not have kubelet chains.
-func detectIPTablesMode() string {
-	// Check nft first — it's more common these days and we can check
-	// efficiently by passing -t mangle.
-	for _, saveCmd := range []string{"iptables-save", "ip6tables-save"} {
-		out, err := exec.Command("nsenter", "-t", "1", "-n", "--", "xtables-nft-multi", saveCmd, "-t", "mangle").Output()
-		if err == nil && kubeletChainsRegex.Match(out) {
-			return "nft"
-		}
-	}
+// iptablesDetectTimeout bounds the time spent on detecting the host backend.
+const iptablesDetectTimeout = 10 * time.Second
 
-	// Check legacy. We can't pass "-t mangle" to iptables-legacy-save because
-	// it would cause the kernel to create that table if it didn't already exist.
-	// So we grab all the rules.
-	for _, saveCmd := range []string{"iptables-save", "ip6tables-save"} {
-		out, err := exec.Command("nsenter", "-t", "1", "-n", "--", "xtables-legacy-multi", saveCmd).Output()
-		if err == nil && kubeletChainsRegex.Match(out) {
-			return "legacy"
-		}
-	}
+// kubeletChainsRegex matches the chains which kubelet creates in the mangle
+// table of the iptables backend it uses.
+var kubeletChainsRegex = regexp.MustCompile(`(?m)^:(KUBE-IPTABLES-HINT|KUBE-KUBELET-CANARY)`)
 
-	return "nft"
+// ParseIPTablesMode parses the value of the --iptables-mode flag.
+func ParseIPTablesMode(mode string) (IPTablesMode, error) {
+	switch m := IPTablesMode(mode); m {
+	case IPTablesModeAuto, IPTablesModeLegacy, IPTablesModeNFT:
+		return m, nil
+	default:
+		return "", errors.Errorf("invalid iptables mode %q, must be one of auto, legacy or nft", mode)
+	}
 }
 
-// InitIPTablesMode detects the host's iptables backend and sets iptablesCmd
-// to the correct binary name (e.g. "iptables-nft" or "iptables-legacy").
-// Must be called before any iptables operations.
-func InitIPTablesMode() {
-	log := ctrl.Log.WithName("iptables-mode")
-	mode := detectIPTablesMode()
-	iptablesCmd = "iptables-" + mode
-	log.Info("detected iptables backend", "mode", mode, "iptablesCmd", iptablesCmd)
+// iptablesBinary returns the iptables binary for the mode.
+func (m IPTablesMode) iptablesBinary() string {
+	if m == IPTablesModeLegacy || m == IPTablesModeNFT {
+		return "iptables-" + string(m)
+	}
+	return "iptables"
+}
+
+// iptablesSaveBinary returns the iptables-save binary for the mode.
+func (m IPTablesMode) iptablesSaveBinary() string {
+	if m == IPTablesModeLegacy || m == IPTablesModeNFT {
+		return "iptables-" + string(m) + "-save"
+	}
+	return "iptables-save"
+}
+
+// other returns the opposite concrete backend, or IPTablesModeInstalled when
+// the mode is not a concrete backend.
+func (m IPTablesMode) other() IPTablesMode {
+	switch m {
+	case IPTablesModeLegacy:
+		return IPTablesModeNFT
+	case IPTablesModeNFT:
+		return IPTablesModeLegacy
+	default:
+		return IPTablesModeInstalled
+	}
+}
+
+// commandOutputFunc runs a command and returns its standard output.
+type commandOutputFunc func(ctx context.Context, name string, args ...string) ([]byte, error)
+
+// hostNetNSCommandOutput runs a command in the network namespace of the host
+// PID 1. chaos-daemon runs with hostPID but not necessarily with hostNetwork,
+// so its own network namespace may not contain the kubelet chains.
+func hostNetNSCommandOutput(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return bpm.DefaultProcessBuilder(name, args...).
+		SetNS(1, bpm.NetNS).
+		SetContext(ctx).
+		Build(ctx).
+		Output()
+}
+
+// resolveIPTablesMode turns the configured mode into the backend used by
+// chaos-daemon. Concrete modes are returned unchanged and auto is detected.
+func resolveIPTablesMode(ctx context.Context, configured IPTablesMode, run commandOutputFunc, log logr.Logger) (IPTablesMode, error) {
+	switch configured {
+	case IPTablesModeInstalled, IPTablesModeLegacy, IPTablesModeNFT:
+		return configured, nil
+	case IPTablesModeAuto:
+		ctx, cancel := context.WithTimeout(ctx, iptablesDetectTimeout)
+		defer cancel()
+
+		mode := detectIPTablesMode(ctx, run)
+		log.Info("detected iptables backend", "mode", mode)
+		return mode, nil
+	default:
+		return "", errors.Errorf("invalid iptables mode %q", configured)
+	}
+}
+
+// detectIPTablesMode detects whether the host uses iptables-nft or
+// iptables-legacy by looking for the chains created by kubelet. It checks nft
+// first, then legacy, and defaults to nft when neither backend has them.
+func detectIPTablesMode(ctx context.Context, run commandOutputFunc) IPTablesMode {
+	// Passing "-t mangle" is cheap for nft and does not create the table.
+	for _, saveCmd := range []string{"iptables-save", "ip6tables-save"} {
+		out, err := run(ctx, "xtables-nft-multi", saveCmd, "-t", "mangle")
+		if err == nil && kubeletChainsRegex.Match(out) {
+			return IPTablesModeNFT
+		}
+	}
+
+	// Passing "-t mangle" to the legacy backend could make the kernel create
+	// the table, so dump all existing tables instead.
+	for _, saveCmd := range []string{"iptables-save", "ip6tables-save"} {
+		out, err := run(ctx, "xtables-legacy-multi", saveCmd)
+		if err == nil && kubeletChainsRegex.Match(out) {
+			return IPTablesModeLegacy
+		}
+	}
+
+	return IPTablesModeNFT
 }

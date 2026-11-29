@@ -38,6 +38,7 @@ var (
 	conf = &chaosdaemon.Config{Host: "0.0.0.0", CrClientConfig: &crclients.CrClientConfig{}}
 
 	printVersion bool
+	iptablesMode string
 )
 
 func init() {
@@ -51,6 +52,7 @@ func init() {
 	flag.StringVar(&conf.Cert, "cert", "", "certificate of grpc server")
 	flag.StringVar(&conf.Key, "key", "", "key of grpc server")
 	flag.BoolVar(&conf.Profiling, "pprof", false, "enable pprof")
+	flag.StringVar(&iptablesMode, "iptables-mode", string(chaosdaemon.IPTablesModeAuto), "iptables backend to use: auto, legacy or nft. auto detects the backend used by the host")
 
 	flag.Parse()
 }
@@ -89,7 +91,11 @@ func main() {
 		rootLogger.Error(err, "remount /sys with read-write permission")
 	}
 
-	chaosdaemon.InitIPTablesMode()
+	conf.IPTablesMode, err = chaosdaemon.ParseIPTablesMode(iptablesMode)
+	if err != nil {
+		rootLogger.Error(err, "parse iptables mode")
+		os.Exit(1)
+	}
 
 	server, err := chaosdaemon.BuildServer(conf, reg, rootLogger)
 	if err != nil {

@@ -142,7 +142,7 @@ var _ = Describe("iptables server", func() {
 				Expect(args[0]).To(Equal("-n"))
 				Expect(args[1]).To(Equal("/proc/9527/ns/net"))
 				Expect(args[2]).To(Equal("--"))
-				Expect(args[3]).To(Equal(iptablesCmd))
+				Expect(args[3]).To(Equal(s.iptablesMode.iptablesBinary()))
 				return exec.Command("echo", "-n")
 			})()
 			_, err := s.SetIptablesChains(context.TODO(), &pb.IptablesChainsRequest{
@@ -205,7 +205,7 @@ var _ = Describe("iptables server", func() {
 				Expect(args[0]).To(Equal("-n"))
 				Expect(args[1]).To(Equal("/proc/9527/ns/net"))
 				Expect(args[2]).To(Equal("--"))
-				Expect(args[3]).To(Equal(iptablesCmd))
+				Expect(args[3]).To(Equal(s.iptablesMode.iptablesBinary()))
 				return exec.Command("echo", "-n")
 			})()
 

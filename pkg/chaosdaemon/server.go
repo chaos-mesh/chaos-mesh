@@ -56,6 +56,9 @@ type Config struct {
 	Host           string
 	CrClientConfig *crclients.CrClientConfig
 	Profiling      bool
+	// IPTablesMode selects the iptables backend. The zero value keeps the
+	// iptables binaries selected by the image.
+	IPTablesMode IPTablesMode
 
 	tlsConfig
 }
@@ -88,6 +91,9 @@ type DaemonServer struct {
 
 	IPSetLocker     *locker.Locker
 	timeChaosServer TimeChaosServer
+
+	// iptablesMode is the resolved iptables backend used to manage rules.
+	iptablesMode IPTablesMode
 }
 
 func (s *DaemonServer) getLoggerFromContext(ctx context.Context) logr.Logger {
@@ -127,7 +133,9 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 	)
 	reg.MustRegister(
 		grpcMetrics,
-		metrics.DefaultChaosDaemonMetricsCollector.InjectCrClient(daemonServer.crClient),
+		metrics.DefaultChaosDaemonMetricsCollector.
+			InjectCrClient(daemonServer.crClient).
+			InjectIptablesSaveCmd(daemonServer.iptablesMode.iptablesSaveBinary()),
 	)
 
 	grpcOpts := []grpc.ServerOption{
@@ -211,6 +219,11 @@ func BuildServer(conf *Config, reg RegisterGatherer, log logr.Logger) (*Server, 
 	server.daemonServer, err = newDaemonServer(conf.CrClientConfig, reg, log)
 	if err != nil {
 		return nil, errors.Wrap(err, "create daemon server")
+	}
+
+	server.daemonServer.iptablesMode, err = resolveIPTablesMode(context.Background(), conf.IPTablesMode, hostNetNSCommandOutput, log)
+	if err != nil {
+		return nil, errors.Wrap(err, "resolve iptables mode")
 	}
 
 	server.httpServer = newHTTPServerBuilder().Addr(conf.HTTPAddr()).Metrics(reg).Profiling(conf.Profiling).Build()

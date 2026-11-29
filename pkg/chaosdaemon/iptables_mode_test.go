@@ -1,4 +1,4 @@
-// Copyright 2021 Chaos Mesh Authors.
+// Copyright 2026 Chaos Mesh Authors.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,8 +16,17 @@
 package chaosdaemon
 
 import (
+	"context"
+	"errors"
+	"os/exec"
+	"strings"
+
+	"github.com/go-logr/logr"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
+	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
 var _ = Describe("iptables mode detection", func() {
@@ -71,15 +80,275 @@ COMMIT
 		})
 	})
 
-	Context("InitIPTablesMode", func() {
-		It("should set iptablesCmd with a mode suffix", func() {
-			// On a dev machine without xtables binaries, detectIPTablesMode
-			// will fail all exec calls and default to "nft"
-			InitIPTablesMode()
-			Expect(iptablesCmd).To(SatisfyAny(
-				Equal("iptables-nft"),
-				Equal("iptables-legacy"),
-			))
+	Context("ParseIPTablesMode", func() {
+		It("accepts auto, legacy, and nft", func() {
+			Expect(ParseIPTablesMode("auto")).To(Equal(IPTablesModeAuto))
+			Expect(ParseIPTablesMode("legacy")).To(Equal(IPTablesModeLegacy))
+			Expect(ParseIPTablesMode("nft")).To(Equal(IPTablesModeNFT))
+		})
+
+		It("rejects unsupported values", func() {
+			_, err := ParseIPTablesMode("")
+			Expect(err).To(HaveOccurred())
+			_, err = ParseIPTablesMode("invalid")
+			Expect(err).To(HaveOccurred())
+		})
+	})
+
+	Context("binary selection helpers", func() {
+		It("returns the matching iptables and iptables-save binaries", func() {
+			Expect(IPTablesModeInstalled.iptablesBinary()).To(Equal("iptables"))
+			Expect(IPTablesModeInstalled.iptablesSaveBinary()).To(Equal("iptables-save"))
+			Expect(IPTablesModeInstalled.other()).To(Equal(IPTablesModeInstalled))
+
+			Expect(IPTablesModeLegacy.iptablesBinary()).To(Equal("iptables-legacy"))
+			Expect(IPTablesModeLegacy.iptablesSaveBinary()).To(Equal("iptables-legacy-save"))
+			Expect(IPTablesModeLegacy.other()).To(Equal(IPTablesModeNFT))
+
+			Expect(IPTablesModeNFT.iptablesBinary()).To(Equal("iptables-nft"))
+			Expect(IPTablesModeNFT.iptablesSaveBinary()).To(Equal("iptables-nft-save"))
+			Expect(IPTablesModeNFT.other()).To(Equal(IPTablesModeLegacy))
+		})
+	})
+
+	Context("detectIPTablesMode", func() {
+		It("selects nft when kubelet chains exist in nft mangle table", func() {
+			var calls []string
+			run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "xtables-nft-multi" && len(args) > 0 && args[0] == "iptables-save" {
+					return []byte("*mangle\n:KUBE-IPTABLES-HINT - [0:0]\nCOMMIT\n"), nil
+				}
+				return nil, errors.New("not found")
+			}
+
+			Expect(detectIPTablesMode(context.Background(), run)).To(Equal(IPTablesModeNFT))
+			Expect(calls).To(Equal([]string{
+				"xtables-nft-multi iptables-save -t mangle",
+			}))
+		})
+
+		It("selects nft when kubelet chains exist only in ipv6 nft mangle table", func() {
+			var calls []string
+			run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "xtables-nft-multi" && len(args) > 0 && args[0] == "ip6tables-save" {
+					return []byte("*mangle\n:KUBE-KUBELET-CANARY - [0:0]\nCOMMIT\n"), nil
+				}
+				return []byte("*mangle\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n"), nil
+			}
+
+			Expect(detectIPTablesMode(context.Background(), run)).To(Equal(IPTablesModeNFT))
+			Expect(calls).To(Equal([]string{
+				"xtables-nft-multi iptables-save -t mangle",
+				"xtables-nft-multi ip6tables-save -t mangle",
+			}))
+		})
+
+		It("selects legacy when kubelet chains exist only in legacy backend", func() {
+			var calls []string
+			run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				if name == "xtables-legacy-multi" && len(args) > 0 && args[0] == "iptables-save" {
+					return []byte("*mangle\n:KUBE-IPTABLES-HINT - [0:0]\nCOMMIT\n"), nil
+				}
+				return []byte("*mangle\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n"), nil
+			}
+
+			Expect(detectIPTablesMode(context.Background(), run)).To(Equal(IPTablesModeLegacy))
+			Expect(calls).To(Equal([]string{
+				"xtables-nft-multi iptables-save -t mangle",
+				"xtables-nft-multi ip6tables-save -t mangle",
+				"xtables-legacy-multi iptables-save",
+			}))
+		})
+
+		It("defaults to nft when neither backend has kubelet chains or commands fail", func() {
+			var calls []string
+			run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+				calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+				return nil, errors.New("exec failed")
+			}
+
+			Expect(detectIPTablesMode(context.Background(), run)).To(Equal(IPTablesModeNFT))
+			Expect(calls).To(Equal([]string{
+				"xtables-nft-multi iptables-save -t mangle",
+				"xtables-nft-multi ip6tables-save -t mangle",
+				"xtables-legacy-multi iptables-save",
+				"xtables-legacy-multi ip6tables-save",
+			}))
+		})
+	})
+
+	Context("resolveIPTablesMode", func() {
+		It("returns explicit modes without running detection", func() {
+			called := false
+			run := func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+				called = true
+				return nil, nil
+			}
+
+			Expect(resolveIPTablesMode(context.Background(), IPTablesModeInstalled, run, logr.Discard())).To(Equal(IPTablesModeInstalled))
+			Expect(resolveIPTablesMode(context.Background(), IPTablesModeLegacy, run, logr.Discard())).To(Equal(IPTablesModeLegacy))
+			Expect(resolveIPTablesMode(context.Background(), IPTablesModeNFT, run, logr.Discard())).To(Equal(IPTablesModeNFT))
+			Expect(called).To(BeFalse())
+		})
+
+		It("runs detection with a deadline when mode is auto", func() {
+			var hasDeadline bool
+			run := func(ctx context.Context, _ string, _ ...string) ([]byte, error) {
+				_, hasDeadline = ctx.Deadline()
+				return []byte("*mangle\n:KUBE-IPTABLES-HINT - [0:0]\nCOMMIT\n"), nil
+			}
+
+			Expect(resolveIPTablesMode(context.Background(), IPTablesModeAuto, run, logr.Discard())).To(Equal(IPTablesModeNFT))
+			Expect(hasDeadline).To(BeTrue())
+		})
+
+		It("rejects unknown modes", func() {
+			_, err := resolveIPTablesMode(context.Background(), IPTablesMode("bad"), nil, logr.Discard())
+			Expect(err).To(HaveOccurred())
+		})
+	})
+
+	Context("buildChaosChainsRemoval", func() {
+		It("returns nil when no chaos chains are present in filter table", func() {
+			save := []byte(`*mangle
+:CHAOS-INPUT - [0:0]
+-A INPUT -j CHAOS-INPUT
+COMMIT
+*filter
+:INPUT ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+COMMIT
+`)
+			Expect(buildChaosChainsRemoval(save)).To(BeEmpty())
+		})
+
+		It("removes built-in jumps, child chains, and chaos root chains in order", func() {
+			save := []byte(`*filter
+:INPUT ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+:CHAOS-INPUT - [0:0]
+:CHAOS-OUTPUT - [0:0]
+:INPUT-0 - [0:0]
+:TC-TABLES-0 - [0:0]
+-A INPUT -j CHAOS-INPUT
+-A OUTPUT -j CHAOS-OUTPUT
+-A CHAOS-INPUT -j INPUT-0
+-A CHAOS-OUTPUT -j TC-TABLES-0
+-A INPUT-0 -i eth0 -j DROP
+COMMIT
+`)
+			Expect(buildChaosChainsRemoval(save)).To(Equal([][]string{
+				{"-D", "INPUT", "-j", "CHAOS-INPUT"},
+				{"-F", "CHAOS-INPUT"},
+				{"-D", "OUTPUT", "-j", "CHAOS-OUTPUT"},
+				{"-F", "CHAOS-OUTPUT"},
+				{"-F", "INPUT-0"},
+				{"-X", "INPUT-0"},
+				{"-F", "TC-TABLES-0"},
+				{"-X", "TC-TABLES-0"},
+				{"-X", "CHAOS-INPUT"},
+				{"-X", "CHAOS-OUTPUT"},
+			}))
+		})
+	})
+
+	Context("SetIptablesChains with resolved mode", func() {
+		It("uses iptables-nft and cleans stale chaos chains from legacy backend", func(ctx SpecContext) {
+			runtimeClient := &httpChaosRuntimeClientStub{containerPID: 42}
+			server := &DaemonServer{
+				crClient:     runtimeClient,
+				rootLogger:   logr.Discard(),
+				iptablesMode: IPTablesModeNFT,
+			}
+
+			var commands []string
+			legacySave := `*filter
+:INPUT ACCEPT [0:0]
+:CHAOS-INPUT - [0:0]
+:INPUT-0 - [0:0]
+-A INPUT -j CHAOS-INPUT
+-A CHAOS-INPUT -j INPUT-0
+COMMIT
+`
+			DeferCleanup(mock.With("MockProcessBuild", func(ctx context.Context, cmd string, args ...string) *exec.Cmd {
+				Expect(cmd).To(Equal("/usr/local/bin/nsexec"))
+				Expect(args[:3]).To(Equal([]string{"-n", "/proc/42/ns/net", "--"}))
+				command := strings.Join(args[3:], " ")
+				commands = append(commands, command)
+				if command == "iptables-legacy-save" {
+					return daemonTestCommand(ctx, legacySave, false)
+				}
+				return daemonTestCommand(ctx, "", false)
+			}))
+			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
+
+			_, err := server.SetIptablesChains(ctx, &pb.IptablesChainsRequest{
+				Chains: []*pb.Chain{{
+					Name:      "INPUT-0",
+					Direction: pb.Chain_INPUT,
+					Device:    "eth0",
+					Target:    "DROP",
+				}},
+				ContainerId: "runtime-id",
+				PodUid:      "pod-uid",
+				EnterNS:     true,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(commands).To(Equal([]string{
+				"iptables-legacy-save",
+				"iptables-legacy -w -D INPUT -j CHAOS-INPUT",
+				"iptables-legacy -w -F CHAOS-INPUT",
+				"iptables-legacy -w -F INPUT-0",
+				"iptables-legacy -w -X INPUT-0",
+				"iptables-legacy -w -X CHAOS-INPUT",
+				"iptables-nft -w -N CHAOS-INPUT",
+				"iptables-nft -w -F CHAOS-INPUT",
+				"iptables-nft -w -S INPUT",
+				"iptables-nft -w -A INPUT -j CHAOS-INPUT",
+				"iptables-nft -w -N CHAOS-OUTPUT",
+				"iptables-nft -w -F CHAOS-OUTPUT",
+				"iptables-nft -w -S OUTPUT",
+				"iptables-nft -w -A OUTPUT -j CHAOS-OUTPUT",
+				"iptables-nft -w -N INPUT-0",
+				"iptables-nft -w -F INPUT-0",
+				"iptables-nft -w -S INPUT-0",
+				"iptables-nft -w -A INPUT-0 -i eth0 -j DROP -w 5",
+				"iptables-nft -w -S CHAOS-INPUT",
+				"iptables-nft -w -A CHAOS-INPUT -j INPUT-0",
+			}))
+		})
+
+		It("ignores errors when the other backend is unavailable and handles nft chain-exists stderr", func(ctx SpecContext) {
+			runtimeClient := &httpChaosRuntimeClientStub{containerPID: 42}
+			server := &DaemonServer{
+				crClient:     runtimeClient,
+				rootLogger:   logr.Discard(),
+				iptablesMode: IPTablesModeNFT,
+			}
+
+			DeferCleanup(mock.With("MockProcessBuild", func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+				command := strings.Join(args[3:], " ")
+				switch command {
+				case "iptables-legacy-save":
+					return daemonTestCommand(ctx, "iptables-legacy-save: Table does not exist", true)
+				case "iptables-nft -w -N CHAOS-INPUT":
+					return daemonTestCommand(ctx, "iptables v1.8.9 (nf_tables): Chain already exists.", true)
+				default:
+					return daemonTestCommand(ctx, "", false)
+				}
+			}))
+			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
+
+			_, err := server.SetIptablesChains(ctx, &pb.IptablesChainsRequest{
+				Chains:      nil,
+				ContainerId: "runtime-id",
+				PodUid:      "pod-uid",
+				EnterNS:     true,
+			})
+			Expect(err).NotTo(HaveOccurred())
 		})
 	})
 })

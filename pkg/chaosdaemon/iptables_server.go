@@ -16,10 +16,13 @@
 package chaosdaemon
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
 
+	"github.com/go-logr/logr"
 	"github.com/golang/protobuf/ptypes/empty"
 	"github.com/pkg/errors"
 
@@ -29,8 +32,20 @@ import (
 )
 
 const (
-	iptablesChainAlreadyExistErr = "iptables: Chain already exists."
+	// iptablesChainAlreadyExistErr is matched without the program prefix,
+	// which differs between the legacy and nft backends and versions.
+	iptablesChainAlreadyExistErr = "Chain already exists"
 )
+
+// chaosRootChains are the chains in the filter table under which every chaos
+// rule is installed, keyed by the built-in chain that jumps to them.
+var chaosRootChains = []struct {
+	builtin string
+	chain   string
+}{
+	{builtin: "INPUT", chain: "CHAOS-INPUT"},
+	{builtin: "OUTPUT", chain: "CHAOS-OUTPUT"},
+}
 
 func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesChainsRequest) (*empty.Empty, error) {
 	log := s.getLoggerFromContext(ctx)
@@ -47,7 +62,13 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 		}
 	}
 
-	iptables := buildIptablesClient(ctx, req.EnterNS, pid)
+	iptables := s.buildIptablesClient(ctx, req.EnterNS, pid)
+
+	// Rules created by a chaos-daemon that used the other backend (for
+	// example before an upgrade or after the detected backend changed) would
+	// never be recovered, so remove them before applying the desired state.
+	iptables.removeChaosChainsFromBackend(log, s.iptablesMode.other())
+
 	err = iptables.initializeEnv()
 	if err != nil {
 		log.Error(err, "error while initializing iptables")
@@ -67,6 +88,8 @@ type iptablesClient struct {
 	ctx     context.Context
 	enterNS bool
 	pid     uint32
+	// cmd is the iptables binary used to manage the rules.
+	cmd string
 }
 
 type iptablesChain struct {
@@ -74,12 +97,118 @@ type iptablesChain struct {
 	Rules []string
 }
 
-func buildIptablesClient(ctx context.Context, enterNS bool, pid uint32) iptablesClient {
+func (s *DaemonServer) buildIptablesClient(ctx context.Context, enterNS bool, pid uint32) iptablesClient {
 	return iptablesClient{
-		ctx,
-		enterNS,
-		pid,
+		ctx:     ctx,
+		enterNS: enterNS,
+		pid:     pid,
+		cmd:     s.iptablesMode.iptablesBinary(),
 	}
+}
+
+// command builds a command which runs in the target network namespace when
+// enterNS is set.
+func (iptables *iptablesClient) command(name string, args ...string) *bpm.ManagedCommand {
+	processBuilder := bpm.DefaultProcessBuilder(name, args...).SetContext(iptables.ctx)
+	if iptables.enterNS {
+		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+	}
+	return processBuilder.Build(iptables.ctx)
+}
+
+// removeChaosChainsFromBackend removes the chaos chains from the filter table
+// of the given backend. It is best effort: the backend may be unavailable on
+// the node, so failures are logged and never returned.
+func (iptables *iptablesClient) removeChaosChainsFromBackend(log logr.Logger, mode IPTablesMode) {
+	if mode == IPTablesModeInstalled {
+		return
+	}
+
+	// Do not pass "-t filter": with the legacy backend it could make the
+	// kernel create the table. Dumping all tables only reads existing ones.
+	out, err := iptables.command(mode.iptablesSaveBinary()).Output()
+	if err != nil {
+		log.V(1).Info("skip removing chaos chains from the other iptables backend", "backend", mode, "error", err.Error())
+		return
+	}
+
+	commands := buildChaosChainsRemoval(out)
+	if len(commands) == 0 {
+		return
+	}
+
+	log.Info("removing chaos chains left in the other iptables backend", "backend", mode)
+	cmd := mode.iptablesBinary()
+	for _, args := range commands {
+		if out, err := iptables.command(cmd, append([]string{"-w"}, args...)...).CombinedOutput(); err != nil {
+			log.Error(util.EncodeOutputToError(out, err), "fail to remove chaos chain from the other iptables backend", "backend", mode, "args", args)
+		}
+	}
+}
+
+// buildChaosChainsRemoval parses iptables-save output and returns the
+// arguments which remove the chaos chains from the filter table: the jumps
+// from the built-in chains first, then the chaos chains and the chains they
+// jump to.
+func buildChaosChainsRemoval(save []byte) [][]string {
+	definedChains := map[string]bool{}
+	ruleLines := map[string]bool{}
+	var childChains []string
+	seenChildren := map[string]bool{}
+
+	inFilter := false
+	scanner := bufio.NewScanner(bytes.NewReader(save))
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		switch {
+		case strings.HasPrefix(line, "*"):
+			inFilter = line == "*filter"
+		case !inFilter:
+		case strings.HasPrefix(line, ":"):
+			if fields := strings.Fields(line[1:]); len(fields) > 0 {
+				definedChains[fields[0]] = true
+			}
+		case strings.HasPrefix(line, "-A "):
+			ruleLines[line] = true
+			fields := strings.Fields(line)
+			if len(fields) == 4 && fields[2] == "-j" && isChaosRootChain(fields[1]) && !seenChildren[fields[3]] {
+				seenChildren[fields[3]] = true
+				childChains = append(childChains, fields[3])
+			}
+		}
+	}
+
+	var commands [][]string
+	var roots []string
+	for _, root := range chaosRootChains {
+		if ruleLines["-A "+root.builtin+" -j "+root.chain] {
+			commands = append(commands, []string{"-D", root.builtin, "-j", root.chain})
+		}
+		if definedChains[root.chain] {
+			roots = append(roots, root.chain)
+			commands = append(commands, []string{"-F", root.chain})
+		}
+	}
+	for _, child := range childChains {
+		if definedChains[child] {
+			commands = append(commands, []string{"-F", child}, []string{"-X", child})
+		}
+	}
+	for _, root := range roots {
+		commands = append(commands, []string{"-X", root})
+	}
+
+	return commands
+}
+
+func isChaosRootChain(name string) bool {
+	for _, root := range chaosRootChains {
+		if root.chain == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (iptables *iptablesClient) setIptablesChains(chains []*pb.Chain) error {
@@ -214,12 +343,7 @@ func (iptables *iptablesClient) initializeEnv() error {
 
 // createNewChain will cover existing chain
 func (iptables *iptablesClient) createNewChain(chain *iptablesChain) error {
-	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd, "-w", "-N", chain.Name).SetContext(iptables.ctx)
-	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
-	}
-	cmd := processBuilder.Build(iptables.ctx)
-	out, err := cmd.CombinedOutput()
+	out, err := iptables.command(iptables.cmd, "-w", "-N", chain.Name).CombinedOutput()
 
 	if (err == nil && len(out) == 0) ||
 		(err != nil && strings.Contains(string(out), iptablesChainAlreadyExistErr)) {
@@ -251,12 +375,7 @@ func (iptables *iptablesClient) deleteAndWriteRules(chain *iptablesChain) error 
 }
 
 func (iptables *iptablesClient) ensureRule(chain *iptablesChain, rule string) error {
-	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd, "-w", "-S", chain.Name).SetContext(iptables.ctx)
-	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
-	}
-	cmd := processBuilder.Build(iptables.ctx)
-	out, err := cmd.CombinedOutput()
+	out, err := iptables.command(iptables.cmd, "-w", "-S", chain.Name).CombinedOutput()
 	if err != nil {
 		return util.EncodeOutputToError(out, err)
 	}
@@ -267,12 +386,7 @@ func (iptables *iptablesClient) ensureRule(chain *iptablesChain, rule string) er
 	}
 
 	// TODO: lock on every container but not on chaos-daemon's `/run/xtables.lock`
-	processBuilder = bpm.DefaultProcessBuilder(iptablesCmd, strings.Split("-w "+rule, " ")...).SetContext(iptables.ctx)
-	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
-	}
-	cmd = processBuilder.Build(iptables.ctx)
-	out, err = cmd.CombinedOutput()
+	out, err = iptables.command(iptables.cmd, strings.Split("-w "+rule, " ")...).CombinedOutput()
 	if err != nil {
 		return util.EncodeOutputToError(out, err)
 	}
@@ -281,12 +395,7 @@ func (iptables *iptablesClient) ensureRule(chain *iptablesChain, rule string) er
 }
 
 func (iptables *iptablesClient) flushIptablesChain(chain *iptablesChain) error {
-	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd, "-w", "-F", chain.Name).SetContext(iptables.ctx)
-	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
-	}
-	cmd := processBuilder.Build(iptables.ctx)
-	out, err := cmd.CombinedOutput()
+	out, err := iptables.command(iptables.cmd, "-w", "-F", chain.Name).CombinedOutput()
 	if err != nil {
 		return util.EncodeOutputToError(out, err)
 	}
