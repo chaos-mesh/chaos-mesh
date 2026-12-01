@@ -63,20 +63,19 @@ func ParseIPTablesMode(mode string) (IPTablesMode, error) {
 	}
 }
 
-// iptablesBinary returns the iptables binary for the mode.
-func (m IPTablesMode) iptablesBinary() string {
-	if m == IPTablesModeLegacy || m == IPTablesModeNFT {
-		return "iptables-" + string(m)
+func (m IPTablesMode) iptablesBinary(ipv6 bool) string {
+	binary := "iptables"
+	if ipv6 {
+		binary = "ip6tables"
 	}
-	return "iptables"
+	if m == IPTablesModeLegacy || m == IPTablesModeNFT {
+		return binary + "-" + string(m)
+	}
+	return binary
 }
 
-// iptablesSaveBinary returns the iptables-save binary for the mode.
-func (m IPTablesMode) iptablesSaveBinary() string {
-	if m == IPTablesModeLegacy || m == IPTablesModeNFT {
-		return "iptables-" + string(m) + "-save"
-	}
-	return "iptables-save"
+func (m IPTablesMode) iptablesSaveBinary(ipv6 bool) string {
+	return m.iptablesBinary(ipv6) + "-save"
 }
 
 // other returns the opposite concrete backend, or IPTablesModeInstalled when

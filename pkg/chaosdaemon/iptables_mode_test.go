@@ -97,16 +97,22 @@ COMMIT
 
 	Context("binary selection helpers", func() {
 		It("returns the matching iptables and iptables-save binaries", func() {
-			Expect(IPTablesModeInstalled.iptablesBinary()).To(Equal("iptables"))
-			Expect(IPTablesModeInstalled.iptablesSaveBinary()).To(Equal("iptables-save"))
+			Expect(IPTablesModeInstalled.iptablesBinary(false)).To(Equal("iptables"))
+			Expect(IPTablesModeInstalled.iptablesSaveBinary(false)).To(Equal("iptables-save"))
+			Expect(IPTablesModeInstalled.iptablesBinary(true)).To(Equal("ip6tables"))
+			Expect(IPTablesModeInstalled.iptablesSaveBinary(true)).To(Equal("ip6tables-save"))
 			Expect(IPTablesModeInstalled.other()).To(Equal(IPTablesModeInstalled))
 
-			Expect(IPTablesModeLegacy.iptablesBinary()).To(Equal("iptables-legacy"))
-			Expect(IPTablesModeLegacy.iptablesSaveBinary()).To(Equal("iptables-legacy-save"))
+			Expect(IPTablesModeLegacy.iptablesBinary(false)).To(Equal("iptables-legacy"))
+			Expect(IPTablesModeLegacy.iptablesSaveBinary(false)).To(Equal("iptables-legacy-save"))
+			Expect(IPTablesModeLegacy.iptablesBinary(true)).To(Equal("ip6tables-legacy"))
+			Expect(IPTablesModeLegacy.iptablesSaveBinary(true)).To(Equal("ip6tables-legacy-save"))
 			Expect(IPTablesModeLegacy.other()).To(Equal(IPTablesModeNFT))
 
-			Expect(IPTablesModeNFT.iptablesBinary()).To(Equal("iptables-nft"))
-			Expect(IPTablesModeNFT.iptablesSaveBinary()).To(Equal("iptables-nft-save"))
+			Expect(IPTablesModeNFT.iptablesBinary(false)).To(Equal("iptables-nft"))
+			Expect(IPTablesModeNFT.iptablesSaveBinary(false)).To(Equal("iptables-nft-save"))
+			Expect(IPTablesModeNFT.iptablesBinary(true)).To(Equal("ip6tables-nft"))
+			Expect(IPTablesModeNFT.iptablesSaveBinary(true)).To(Equal("ip6tables-nft-save"))
 			Expect(IPTablesModeNFT.other()).To(Equal(IPTablesModeLegacy))
 		})
 	})
@@ -222,7 +228,7 @@ COMMIT
 :OUTPUT ACCEPT [0:0]
 COMMIT
 `)
-			Expect(buildChaosChainsRemoval(save)).To(BeEmpty())
+			Expect(buildChaosChainsRemoval(false, save)).To(BeEmpty())
 		})
 
 		It("removes built-in jumps, child chains, and chaos root chains in order", func() {
@@ -240,7 +246,7 @@ COMMIT
 -A INPUT-0 -i eth0 -j DROP
 COMMIT
 `)
-			Expect(buildChaosChainsRemoval(save)).To(Equal([][]string{
+			Expect(buildChaosChainsRemoval(false, save)).To(Equal([][]string{
 				{"-D", "INPUT", "-j", "CHAOS-INPUT"},
 				{"-F", "CHAOS-INPUT"},
 				{"-D", "OUTPUT", "-j", "CHAOS-OUTPUT"},
@@ -256,7 +262,7 @@ COMMIT
 	})
 
 	Context("SetIptablesChains with resolved mode", func() {
-		It("uses iptables-nft and cleans stale chaos chains from legacy backend", func(ctx SpecContext) {
+		It("uses the nft backend for both families and cleans stale legacy chains", func(ctx SpecContext) {
 			runtimeClient := &httpChaosRuntimeClientStub{containerPID: 42}
 			server := &DaemonServer{
 				crClient:     runtimeClient,
@@ -278,26 +284,29 @@ COMMIT
 				Expect(args[:3]).To(Equal([]string{"-n", "/proc/42/ns/net", "--"}))
 				command := strings.Join(args[3:], " ")
 				commands = append(commands, command)
-				if command == "iptables-legacy-save" {
+				switch command {
+				case "iptables-legacy-save":
 					return daemonTestCommand(ctx, legacySave, false)
+				case "ip6tables-legacy-save":
+					return daemonTestCommand(ctx, strings.ReplaceAll(legacySave, "CHAOS-", "CHAOS6-"), false)
 				}
 				return daemonTestCommand(ctx, "", false)
 			}))
 			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
 
 			_, err := server.SetIptablesChains(ctx, &pb.IptablesChainsRequest{
-				Chains: []*pb.Chain{{
-					Name:      "INPUT-0",
-					Direction: pb.Chain_INPUT,
-					Device:    "eth0",
-					Target:    "DROP",
-				}},
+				Chains: []*pb.Chain{
+					{Name: "INPUT-0", Direction: pb.Chain_INPUT, Device: "eth0", Target: "DROP", IpVersion: pb.IpVersion_IPv4},
+					{Name: "INPUT-6", Direction: pb.Chain_INPUT, Device: "eth0", Target: "DROP", IpVersion: pb.IpVersion_IPv6},
+				},
 				ContainerId: "runtime-id",
 				PodUid:      "pod-uid",
 				EnterNS:     true,
 			})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(commands).To(Equal([]string{
+				"iptables-nft -w -t filter -S",
+				"ip6tables-nft -w -t filter -S",
 				"iptables-legacy-save",
 				"iptables-legacy -w -D INPUT -j CHAOS-INPUT",
 				"iptables-legacy -w -F CHAOS-INPUT",
@@ -312,12 +321,32 @@ COMMIT
 				"iptables-nft -w -F CHAOS-OUTPUT",
 				"iptables-nft -w -S OUTPUT",
 				"iptables-nft -w -A OUTPUT -j CHAOS-OUTPUT",
+				"ip6tables-legacy-save",
+				"ip6tables-legacy -w -D INPUT -j CHAOS6-INPUT",
+				"ip6tables-legacy -w -F CHAOS6-INPUT",
+				"ip6tables-legacy -w -F INPUT-0",
+				"ip6tables-legacy -w -X INPUT-0",
+				"ip6tables-legacy -w -X CHAOS6-INPUT",
+				"ip6tables-nft -w -N CHAOS6-INPUT",
+				"ip6tables-nft -w -F CHAOS6-INPUT",
+				"ip6tables-nft -w -S INPUT",
+				"ip6tables-nft -w -A INPUT -j CHAOS6-INPUT",
+				"ip6tables-nft -w -N CHAOS6-OUTPUT",
+				"ip6tables-nft -w -F CHAOS6-OUTPUT",
+				"ip6tables-nft -w -S OUTPUT",
+				"ip6tables-nft -w -A OUTPUT -j CHAOS6-OUTPUT",
 				"iptables-nft -w -N INPUT-0",
 				"iptables-nft -w -F INPUT-0",
 				"iptables-nft -w -S INPUT-0",
 				"iptables-nft -w -A INPUT-0 -i eth0 -j DROP -w 5",
 				"iptables-nft -w -S CHAOS-INPUT",
 				"iptables-nft -w -A CHAOS-INPUT -j INPUT-0",
+				"ip6tables-nft -w -N INPUT-6",
+				"ip6tables-nft -w -F INPUT-6",
+				"ip6tables-nft -w -S INPUT-6",
+				"ip6tables-nft -w -A INPUT-6 -i eth0 -j DROP -w 5",
+				"ip6tables-nft -w -S CHAOS6-INPUT",
+				"ip6tables-nft -w -A CHAOS6-INPUT -j INPUT-6",
 			}))
 		})
 

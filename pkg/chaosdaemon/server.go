@@ -135,7 +135,7 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 		grpcMetrics,
 		metrics.DefaultChaosDaemonMetricsCollector.
 			InjectCrClient(daemonServer.crClient).
-			InjectIptablesSaveCmd(daemonServer.iptablesMode.iptablesSaveBinary()),
+			InjectIptablesSaveCmd(daemonServer.iptablesMode.iptablesSaveBinary(false)),
 	)
 
 	grpcOpts := []grpc.ServerOption{
