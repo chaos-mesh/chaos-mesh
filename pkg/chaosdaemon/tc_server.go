@@ -189,7 +189,7 @@ func (s *DaemonServer) SetTcs(ctx context.Context, in *pb.TcsRequest) (*empty.Em
 		}
 
 		if len(filterTc) > 0 {
-			iptablesCli := buildIptablesClient(ctx, in.EnterNS, pid)
+			iptablesCli := iptablesClient{ctx: ctx, enterNS: in.EnterNS, pid: pid}
 			if err := s.setFilterTcs(log, tcCli, iptablesCli, filterTc, device, len(globalTc)); err != nil {
 				log.Error(err, "error while setting filter tc")
 				return &empty.Empty{}, err
@@ -215,10 +215,10 @@ func (s *DaemonServer) setGlobalTcs(log logr.Logger, cli tcClient, tcs []*pb.Tc,
 	for index, tc := range tcs {
 		parentArg := "root"
 		if index > 0 {
-			parentArg = fmt.Sprintf("parent %d:", index)
+			parentArg = fmt.Sprintf("parent %x:", index)
 		}
 
-		handleArg := fmt.Sprintf("handle %d:", index+1)
+		handleArg := fmt.Sprintf("handle %x:", index+1)
 
 		err := cli.addTc(device, parentArg, handleArg, tc)
 		if err != nil {
@@ -230,6 +230,12 @@ func (s *DaemonServer) setGlobalTcs(log logr.Logger, cli tcClient, tcs []*pb.Tc,
 	return nil
 }
 
+type tcFilterGroup struct {
+	tcs   []*pb.Tc
+	useV4 bool
+	useV6 bool
+}
+
 func (s *DaemonServer) setFilterTcs(
 	log logr.Logger,
 	tcCli tcClient,
@@ -238,30 +244,118 @@ func (s *DaemonServer) setFilterTcs(
 	device string,
 	baseIndex int,
 ) error {
+	var anyOptional bool
+	for _, tcs := range filterTc {
+		if tcGroupHasV4(tcs[0]) && allTcsMatch(tcs, func(tc *pb.Tc) bool { return tc.IpsetOptional }) {
+			anyOptional = true
+			break
+		}
+		if len(tcs[0].IpsetV6) > 0 && allTcsMatch(tcs, func(tc *pb.Tc) bool { return tc.IpsetV6Optional }) {
+			anyOptional = true
+			break
+		}
+	}
+
+	unavailable := make(map[pb.IpVersion]error)
+	probed := make(map[pb.IpVersion]bool)
+	probeOnce := func(version pb.IpVersion) (error, error) {
+		if !probed[version] {
+			probed[version] = true
+			unavailErr, fatalErr := iptablesCli.probeFamily(version)
+			if fatalErr != nil {
+				return nil, fatalErr
+			}
+			if unavailErr != nil {
+				unavailable[version] = unavailErr
+			}
+		}
+		return unavailable[version], nil
+	}
+
+	var skippedErr error
+	groups := make([]tcFilterGroup, 0, len(filterTc))
+	for _, tcs := range filterTc {
+		tc := tcs[0]
+		useV4 := tcGroupHasV4(tc)
+		useV6 := len(tc.IpsetV6) > 0
+
+		if anyOptional {
+			v4Optional := useV4 && allTcsMatch(tcs, func(item *pb.Tc) bool { return item.IpsetOptional })
+			v6Optional := useV6 && allTcsMatch(tcs, func(item *pb.Tc) bool { return item.IpsetV6Optional })
+
+			if useV4 {
+				unavailErr, fatalErr := probeOnce(pb.IpVersion_IPv4)
+				if fatalErr != nil {
+					return fatalErr
+				}
+				if unavailErr != nil {
+					if !v4Optional {
+						return unavailErr
+					}
+					if skippedErr == nil {
+						skippedErr = unavailErr
+					}
+					useV4 = false
+				}
+			}
+
+			if useV6 {
+				unavailErr, fatalErr := probeOnce(pb.IpVersion_IPv6)
+				if fatalErr != nil {
+					return fatalErr
+				}
+				if unavailErr != nil {
+					if !v6Optional {
+						return unavailErr
+					}
+					if skippedErr == nil {
+						skippedErr = unavailErr
+					}
+					useV6 = false
+				}
+			}
+		}
+
+		if !useV4 && !useV6 {
+			continue
+		}
+		groups = append(groups, tcFilterGroup{
+			tcs:   tcs,
+			useV4: useV4,
+			useV6: useV6,
+		})
+	}
+
+	if len(groups) == 0 {
+		if baseIndex == 0 && skippedErr != nil {
+			return skippedErr
+		}
+		return nil
+	}
+
 	parent := baseIndex
-	band := 3 + len(filterTc) // 3 handlers for normal sfq on prio qdisc
+	band := 3 + len(groups) // 3 handlers for normal sfq on prio qdisc
 	if err := tcCli.addPrio(device, parent, band); err != nil {
 		log.Error(err, "error while adding prio")
 		return err
 	}
 
 	parent++
-	index := 0
 	currentHandler := parent + 3 // 3 handlers for sfq on prio qdisc
 
 	// iptables chain has been initialized by previous grpc request to set iptables
 	// and iptables rules are recovered by previous call too, so there is no need
 	// to remove these rules here
 	chains := []*pb.Chain{}
-	for _, tcs := range filterTc {
-		for i, tc := range tcs {
-			parentArg := fmt.Sprintf("parent %d:%d", parent, index+4)
+	for index, group := range groups {
+		for i, tc := range group.tcs {
+			parentArg := fmt.Sprintf("parent %x:%x", parent, index+4)
 			if i > 0 {
-				parentArg = fmt.Sprintf("parent %d:", currentHandler)
+				parentArg = fmt.Sprintf("parent %x:", currentHandler)
 			}
 
 			currentHandler++
-			handleArg := fmt.Sprintf("handle %d:", currentHandler)
+			handleArg := fmt.Sprintf("handle %x:", currentHandler)
 
 			err := tcCli.addTc(device, parentArg, handleArg, tc)
 			if err != nil {
@@ -270,23 +364,38 @@ func (s *DaemonServer) setFilterTcs(
 			}
 		}
 
-		ch := &pb.Chain{
-			Name:      fmt.Sprintf("TC-TABLES-%d", index),
-			Direction: pb.Chain_OUTPUT,
-			Target:    fmt.Sprintf("CLASSIFY --set-class %d:%d", parent, index+4),
-			Device:    device,
+		tc := group.tcs[0]
+		target := fmt.Sprintf("CLASSIFY --set-class %x:%x", parent, index+4)
+
+		if group.useV4 {
+			ch := &pb.Chain{
+				Name:      fmt.Sprintf("TC-TABLES-%d", index),
+				Direction: pb.Chain_OUTPUT,
+				Target:    target,
+				Device:    device,
+				Protocol:  tc.Protocol,
+				IpVersion: pb.IpVersion_IPv4,
+			}
+			if len(tc.Ipset) > 0 {
+				ch.Ipsets = []string{tc.Ipset}
+			}
+			chains = append(chains, ch)
 		}
 
-		tc := tcs[0]
-		if len(tc.Ipset) > 0 {
-			ch.Ipsets = []string{tc.Ipset}
+		if group.useV6 {
+			ch := &pb.Chain{
+				Name:      fmt.Sprintf("TC-TABLES-%d/6", index),
+				Direction: pb.Chain_OUTPUT,
+				Target:    target,
+				Device:    device,
+				Protocol:  tc.Protocol,
+				IpVersion: pb.IpVersion_IPv6,
+			}
+			if len(tc.IpsetV6) > 0 {
+				ch.Ipsets = []string{tc.IpsetV6}
+			}
+			chains = append(chains, ch)
 		}
-
-		ch.Protocol = tc.Protocol
-
-		chains = append(chains, ch)
-
-		index++
 	}
 	if err := iptablesCli.setIptablesChains(chains); err != nil {
 		log.Error(err, "error while setting iptables")
@@ -362,9 +471,9 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 
 	parentArg := "root"
 	if parent > 0 {
-		parentArg = fmt.Sprintf("parent %d:", parent)
+		parentArg = fmt.Sprintf("parent %x:", parent)
 	}
-	args := fmt.Sprintf("qdisc add dev %s %s handle %d: prio bands %d priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1", device, parentArg, parent+1, band)
+	args := fmt.Sprintf("qdisc add dev %s %s handle %x: prio bands %d priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1", device, parentArg, parent+1, band)
 
 	processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 	if c.enterNS {
@@ -377,7 +486,7 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 	}
 
 	for index := 1; index <= 3; index++ {
-		args := fmt.Sprintf("qdisc add dev %s parent %d:%d handle %d: sfq", device, parent+1, index, parent+1+index)
+		args := fmt.Sprintf("qdisc add dev %s parent %x:%x handle %x: sfq", device, parent+1, index, parent+1+index)
 
 		processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 		if c.enterNS {
@@ -567,12 +676,25 @@ func convertTbfToArgs(tbf *pb.Tbf) string {
 	return args
 }
 
-func abstractTcFilter(tc *pb.Tc) string {
-	filter := tc.Ipset
+func tcGroupHasV4(tc *pb.Tc) bool {
+	return len(tc.Ipset) > 0 || (len(tc.IpsetV6) == 0 && len(tc.Protocol) > 0)
+}
 
-	if len(tc.Protocol) > 0 {
-		filter += "-" + tc.Protocol
+func allTcsMatch(tcs []*pb.Tc, predicate func(*pb.Tc) bool) bool {
+	if len(tcs) == 0 {
+		return false
 	}
+	for _, tc := range tcs {
+		if !predicate(tc) {
+			return false
+		}
+	}
+	return true
+}
 
-	return filter
+func abstractTcFilter(tc *pb.Tc) string {
+	if len(tc.Ipset) == 0 && len(tc.IpsetV6) == 0 && len(tc.Protocol) == 0 {
+		return ""
+	}
+	return tc.Ipset + "\x00" + tc.IpsetV6 + "\x00" + tc.Protocol
 }
