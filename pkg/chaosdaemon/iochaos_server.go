@@ -102,7 +102,7 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	maxWaitTime := time.Millisecond * 2000
 	timeOut, cancel := context.WithTimeout(ctx, maxWaitTime)
 	defer cancel()
-	if err := client.CallResult(timeOut, "update", []any{actions}, &result); err != nil {
+	if err := client.CallResult(timeOut, "update", todaUpdateParams(actions), &result); err != nil {
 		log.Error(err, "update RPC call failed")
 
 		if kerr := s.killIOChaos(ctx, proc.UID); kerr != nil {
