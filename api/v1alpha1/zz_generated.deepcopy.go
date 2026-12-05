@@ -2008,6 +2008,11 @@ func (in *IOChaosSpec) DeepCopyInto(out *IOChaosSpec) {
 		*out = make([]IoMethod, len(*in))
 		copy(*out, *in)
 	}
+	if in.Percent != nil {
+		in, out := &in.Percent, &out.Percent
+		*out = new(int)
+		**out = **in
+	}
 	if in.Duration != nil {
 		in, out := &in.Duration, &out.Duration
 		*out = new(string)

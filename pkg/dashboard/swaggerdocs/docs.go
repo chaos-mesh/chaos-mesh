@@ -3769,7 +3769,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "volumePath": {
-                    "description": "VolumePath represents the mount path of injected volume",
+                    "description": "VolumePath represents the mount path of injected volume\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }

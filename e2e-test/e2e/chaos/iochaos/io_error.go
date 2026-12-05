@@ -51,7 +51,7 @@ func TestcaseIOErrorDurationForATimeThenRecover(
 			Action:     v1alpha1.IoFaults,
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
-			Percent:    100,
+			Percent:    new(100),
 			// errno 5 is EIO -> I/O error
 			Errno: 5,
 			// only inject write method
@@ -118,7 +118,7 @@ func TestcaseIOErrorDurationForATimePauseAndUnPause(
 			Action:     v1alpha1.IoFaults,
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
-			Percent:    100,
+			Percent:    new(100),
 			// errno 5 is EIO -> I/O error
 			Errno: 5,
 			// only inject write method
@@ -238,7 +238,7 @@ func TestcaseIOErrorWithSpecifiedContainer(
 			Action:     v1alpha1.IoFaults,
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
-			Percent:    100,
+			Percent:    new(100),
 			// errno 5 is EIO -> I/O error
 			Errno: 5,
 			// only inject write method

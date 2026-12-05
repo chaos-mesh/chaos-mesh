@@ -903,7 +903,10 @@ export interface V1alpha1IOChaosSpec {
    * +optional
    */
   value?: string
-  /** VolumePath represents the mount path of injected volume */
+  /**
+   * VolumePath represents the mount path of injected volume
+   * +kubebuilder:validation:MinLength=1
+   */
   volumePath?: string
 }
 

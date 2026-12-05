@@ -88,9 +88,10 @@ type IOChaosSpec struct {
 	// default: 100.
 	// +optional
 	// +kubebuilder:default=100
-	Percent int `json:"percent,omitempty" webhook:"Percent"`
+	Percent *int `json:"percent,omitempty" webhook:"Percent"`
 
 	// VolumePath represents the mount path of injected volume
+	// +kubebuilder:validation:MinLength=1
 	VolumePath string `json:"volumePath"`
 
 	// Duration represents the duration of the chaos action.

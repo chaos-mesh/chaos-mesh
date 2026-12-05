@@ -25,6 +25,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	k8sError "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -114,7 +115,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		Type: iochaos.Spec.Action,
 		Filter: v1alpha1.Filter{
 			Path:    iochaos.Spec.Path,
-			Percent: iochaos.Spec.Percent,
+			Percent: ptr.Deref(iochaos.Spec.Percent, 100),
 			Methods: iochaos.Spec.Methods,
 		},
 		Faults: []v1alpha1.IoFault{

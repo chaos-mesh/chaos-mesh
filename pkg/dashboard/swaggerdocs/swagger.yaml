@@ -1101,7 +1101,9 @@ definitions:
           +optional
         type: string
       volumePath:
-        description: VolumePath represents the mount path of injected volume
+        description: |-
+          VolumePath represents the mount path of injected volume
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.IOChaosType:

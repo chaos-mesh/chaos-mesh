@@ -38,7 +38,7 @@ func TestIOChaos(t *testing.T) {
 }
 
 var _ = Describe("IO chaos synchronization", func() {
-	It("sets the Pod owner reference even if the client omits type metadata", func(ctx SpecContext) {
+	DescribeTable("sets the Pod owner reference and propagates percent", func(ctx SpecContext, percent *int, expected int) {
 		scheme := runtime.NewScheme()
 		Expect(corev1.AddToScheme(scheme)).To(Succeed())
 		Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
@@ -66,7 +66,7 @@ var _ = Describe("IO chaos synchronization", func() {
 		chaos := &v1alpha1.IOChaos{
 			ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "experiment"},
 			Spec: v1alpha1.IOChaosSpec{
-				Action: v1alpha1.IoFaults, VolumePath: "/data", Path: "**/records", Percent: 25, Errno: 5,
+				Action: v1alpha1.IoFaults, VolumePath: "/data", Path: "**/records", Percent: percent, Errno: 5,
 				Methods: []v1alpha1.IoMethod{v1alpha1.Read},
 			},
 		}
@@ -78,7 +78,12 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(child.OwnerReferences).To(ConsistOf(metav1.OwnerReference{
 			APIVersion: "v1", Kind: "Pod", Name: pod.Name, UID: pod.UID,
 		}))
-	})
+		Expect(child.Spec.Actions).To(HaveLen(1))
+		Expect(child.Spec.Actions[0].Percent).To(Equal(expected))
+	},
+		Entry("explicit zero", new(0), 0),
+		Entry("omitted percent", (*int)(nil), 100),
+	)
 	It("reports an invalid target when requesting or waiting for recovery", func(ctx SpecContext) {
 		impl := &Impl{Client: fake.NewClientBuilder().Build()}
 		chaos := &v1alpha1.IOChaos{}

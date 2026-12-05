@@ -20,7 +20,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -42,6 +44,41 @@ var _ = Describe("IOChaos", func() {
 	})
 
 	Context("Create API", func() {
+
+		It("rejects an empty volume path", func(ctx SpecContext) {
+			experiment := &IOChaos{
+				ObjectMeta: metav1.ObjectMeta{Name: "io-empty-volume", Namespace: "default"},
+				Spec: IOChaosSpec{
+					Action:            IoLatency,
+					ContainerSelector: ContainerSelector{PodSelector: PodSelector{Mode: OneMode}},
+				},
+			}
+			err := k8sClient.Create(ctx, experiment)
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected API validation error, got %v", err)
+			Expect(err.Error()).To(ContainSubstring("spec.volumePath"))
+		})
+
+		It("preserves zero percent across a typed update", func() {
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": SchemeGroupVersion.String(), "kind": "IOChaos",
+				"metadata": map[string]any{"name": "io-zero-percent", "namespace": "default"},
+				"spec": map[string]any{
+					"mode": "one", "selector": map[string]any{}, "action": "latency",
+					"volumePath": "/data", "percent": int64(0),
+				},
+			}}
+			ctx := context.Background()
+			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+			DeferCleanup(k8sClient.Delete, ctx, obj)
+			key := types.NamespacedName{Namespace: obj.GetNamespace(), Name: obj.GetName()}
+			var experiment IOChaos
+			Expect(k8sClient.Get(ctx, key, &experiment)).To(Succeed())
+			experiment.Labels = map[string]string{"updated": "true"}
+			Expect(k8sClient.Update(ctx, &experiment)).To(Succeed())
+			Expect(k8sClient.Get(ctx, key, obj)).To(Succeed())
+			Expect(obj.Object["spec"]).To(HaveKeyWithValue("percent", int64(0)))
+		})
+
 		It("should create an object successfully", func() {
 			key = types.NamespacedName{
 				Name:      "foo",
@@ -54,7 +91,8 @@ var _ = Describe("IOChaos", func() {
 					Namespace: "default",
 				},
 				Spec: IOChaosSpec{
-					Action: IoLatency,
+					Action:     IoLatency,
+					VolumePath: "/data",
 					ContainerSelector: ContainerSelector{
 						PodSelector: PodSelector{
 							Mode: OneMode,
@@ -69,6 +107,7 @@ var _ = Describe("IOChaos", func() {
 			fetched = &IOChaos{}
 			Expect(k8sClient.Get(context.TODO(), key, fetched)).To(Succeed())
 			Expect(fetched).To(Equal(created))
+			Expect(fetched.Spec.Percent).To(HaveValue(Equal(100)))
 
 			By("deleting the created object")
 			Expect(k8sClient.Delete(context.TODO(), created)).To(Succeed())

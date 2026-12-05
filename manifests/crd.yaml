@@ -1871,6 +1871,7 @@ spec:
                 type: string
               volumePath:
                 description: VolumePath represents the mount path of injected volume
+                minLength: 1
                 type: string
             required:
             - action
@@ -6557,6 +6558,7 @@ spec:
                   volumePath:
                     description: VolumePath represents the mount path of injected
                       volume
+                    minLength: 1
                     type: string
                 required:
                 - action
@@ -9990,6 +9992,7 @@ spec:
                             volumePath:
                               description: VolumePath represents the mount path of
                                 injected volume
+                              minLength: 1
                               type: string
                           required:
                           - action
@@ -13076,6 +13079,7 @@ spec:
                                 volumePath:
                                   description: VolumePath represents the mount path
                                     of injected volume
+                                  minLength: 1
                                   type: string
                               required:
                               - action
@@ -21585,6 +21589,7 @@ spec:
                   volumePath:
                     description: VolumePath represents the mount path of injected
                       volume
+                    minLength: 1
                     type: string
                 required:
                 - action
@@ -24602,6 +24607,7 @@ spec:
                       volumePath:
                         description: VolumePath represents the mount path of injected
                           volume
+                        minLength: 1
                         type: string
                     required:
                     - action
@@ -28060,6 +28066,7 @@ spec:
                                 volumePath:
                                   description: VolumePath represents the mount path
                                     of injected volume
+                                  minLength: 1
                                   type: string
                               required:
                               - action
@@ -31187,6 +31194,7 @@ spec:
                                     volumePath:
                                       description: VolumePath represents the mount
                                         path of injected volume
+                                      minLength: 1
                                       type: string
                                   required:
                                   - action
@@ -42968,6 +42976,7 @@ spec:
                         volumePath:
                           description: VolumePath represents the mount path of injected
                             volume
+                          minLength: 1
                           type: string
                       required:
                       - action
@@ -46033,6 +46042,7 @@ spec:
                             volumePath:
                               description: VolumePath represents the mount path of
                                 injected volume
+                              minLength: 1
                               type: string
                           required:
                           - action
