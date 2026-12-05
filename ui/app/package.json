@@ -44,7 +44,7 @@
     "react-dom": "^19.1.0",
     "react-flow-renderer": "^10.3.0",
     "react-intl": "^7.1.11",
-    "react-router": "^7.18.2",
+    "react-router": "^7.18.5",
     "react-window": "^1.8.6",
     "uuid": "^11.1.1",
     "yup": "^0.29.1",
