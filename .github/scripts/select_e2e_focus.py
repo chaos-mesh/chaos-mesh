@@ -15,56 +15,108 @@
 
 import json
 import os
+from fnmatch import fnmatchcase
+from typing import NamedTuple
 
-groups = [
-    ("iochaos", "[Graceful-Shutdown] [IOChaos]"),
-    ("httpchaos", "[Graceful-Shutdown] [HTTPChaos]"),
-    ("podchaos", "[Basic] [PodChaos]"),
-    ("timechaos", "[Basic] [TimeChaos]"),
-    ("iochaos", "[Basic] [IOChaos]"),
-    ("httpchaos", "[Basic] [HTTPChaos]"),
-    ("sidecar", "[Basic] [Sidecar Config]"),
-    ("networkchaos", "[Basic] [NetworkChaos]"),
-    ("dnschaos", "[Basic] [DNSChaos]"),
-    ("stresschaos", "[Basic] [StressChaos]"),
-    ("jvmchaos", "[Basic] [JVMChaos]"),
-]
 
-dedicated_controllers = {
-    "controllers/podhttpchaos/": "httpchaos",
-    "controllers/podnetworkchaos/": "networkchaos",
-}
+class FocusGroup(NamedTuple):
+    label: str
+    paths: tuple[str, ...]
 
-dedicated_daemon_files = {
-    "pkg/chaosdaemon/dns_server.go": "dnschaos",
-    "pkg/chaosdaemon/httpchaos_server.go": "httpchaos",
-    "pkg/chaosdaemon/jvm_server.go": "jvmchaos",
-    "pkg/chaosdaemon/stress_server_linux.go": "stresschaos",
-}
 
-def file_scope(path):
-    shared_io_manager = "controllers/chaosimpl/iochaos/podiochaosmanager/"
-    if not isinstance(path, str) or path.startswith(shared_io_manager):
-        return None
-    for prefix, scope in dedicated_controllers.items():
-        if path.startswith(prefix):
-            return scope
-    for scope, _ in groups:
-        if scope != "sidecar" and path.startswith(f"controllers/chaosimpl/{scope}/"):
-            return scope
-        if scope != "jvmchaos" and path.startswith(f"e2e-test/e2e/chaos/{scope}/"):
-            return scope
-    for scope in ("podchaos", "networkchaos", "jvmchaos"):
-        if path in (f"e2e-test/e2e-gherkin/features/{scope}.feature",
-                    f"e2e-test/e2e-gherkin/steps/{scope}_steps.go"):
-            return scope
-    return dedicated_daemon_files.get(path)
+IOCHAOS_PATHS = (
+    "controllers/chaosimpl/iochaos/*",
+    "controllers/podiochaos/*",
+    "pkg/chaosdaemon/iochaos_*.go",
+    "e2e-test/e2e/chaos/iochaos/*",
+)
+HTTPCHAOS_PATHS = (
+    "controllers/chaosimpl/httpchaos/*",
+    "controllers/podhttpchaos/*",
+    "pkg/chaosdaemon/httpchaos_*.go",
+    "pkg/chaosdaemon/tproxyconfig/*",
+    "e2e-test/e2e/chaos/httpchaos/*",
+)
+GRACEFUL_SHUTDOWN_TEST = "e2e-test/e2e/chaos/graceful-shutdown.go"
+BASIC_TEST = "e2e-test/e2e/chaos/basic.go"
 
-try:
-    files = json.loads(os.environ["E2E_FILES"])
-except json.JSONDecodeError:
-    files = []
-scopes = {file_scope(path) for path in files} if isinstance(files, list) else set()
-focus = [label for scope, label in groups if not scopes or None in scopes or scope in scopes]
-with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-    print(f"focus={json.dumps(focus)}", file=output)
+FOCUS_GROUPS = (
+    FocusGroup("[Graceful-Shutdown] [IOChaos]", (*IOCHAOS_PATHS, GRACEFUL_SHUTDOWN_TEST)),
+    FocusGroup("[Graceful-Shutdown] [HTTPChaos]", (*HTTPCHAOS_PATHS, GRACEFUL_SHUTDOWN_TEST)),
+    FocusGroup("[Basic] [PodChaos]", (
+        "controllers/chaosimpl/podchaos/*",
+        "e2e-test/e2e/chaos/podchaos/*",
+        "e2e-test/e2e-gherkin/features/podchaos.feature",
+        "e2e-test/e2e-gherkin/steps/podchaos_steps.go",
+        BASIC_TEST,
+    )),
+    FocusGroup("[Basic] [TimeChaos]", (
+        "controllers/chaosimpl/timechaos/*",
+        "pkg/chaosdaemon/time_server_*.go",
+        "e2e-test/e2e/chaos/timechaos/*",
+        BASIC_TEST,
+    )),
+    FocusGroup("[Basic] [IOChaos]", (*IOCHAOS_PATHS, BASIC_TEST)),
+    FocusGroup("[Basic] [HTTPChaos]", (*HTTPCHAOS_PATHS, BASIC_TEST)),
+    FocusGroup("[Basic] [Sidecar Config]", ("e2e-test/e2e/chaos/sidecar/*", BASIC_TEST)),
+    FocusGroup("[Basic] [NetworkChaos]", (
+        "controllers/chaosimpl/networkchaos/*",
+        "controllers/podnetworkchaos/*",
+        "pkg/chaosdaemon/tc_server.go",
+        "pkg/chaosdaemon/ipset_server.go",
+        "pkg/chaosdaemon/iptables_server.go",
+        "pkg/chaosdaemon/netem/*",
+        "e2e-test/e2e/chaos/networkchaos/*",
+        "e2e-test/e2e-gherkin/features/networkchaos.feature",
+        "e2e-test/e2e-gherkin/steps/networkchaos_steps.go",
+        BASIC_TEST,
+    )),
+    FocusGroup("[Basic] [DNSChaos]", (
+        "controllers/chaosimpl/dnschaos/*",
+        "pkg/chaosdaemon/dns_server*.go",
+        "e2e-test/e2e/chaos/dnschaos/*",
+        BASIC_TEST,
+    )),
+    FocusGroup("[Basic] [StressChaos]", (
+        "controllers/chaosimpl/stresschaos/*",
+        "pkg/chaosdaemon/stress_server_*.go",
+        "e2e-test/e2e/chaos/stresschaos/*",
+        BASIC_TEST,
+    )),
+    FocusGroup("[Basic] [JVMChaos]", (
+        "controllers/chaosimpl/jvmchaos/*",
+        "pkg/chaosdaemon/jvm_server*.go",
+        "e2e-test/e2e-gherkin/features/jvmchaos.feature",
+        "e2e-test/e2e-gherkin/steps/jvmchaos_steps.go",
+    )),
+)
+
+
+def select_focus(files):
+    labels = [group.label for group in FOCUS_GROUPS]
+    if not isinstance(files, list) or not files:
+        return labels
+
+    selected = set()
+    for path in files:
+        if not isinstance(path, str) or path.startswith(
+            "controllers/chaosimpl/iochaos/podiochaosmanager/"
+        ):
+            return labels
+        matches = {
+            group.label for group in FOCUS_GROUPS
+            if any(fnmatchcase(path, pattern) for pattern in group.paths)
+        }
+        if not matches:
+            return labels
+        selected.update(matches)
+    return [label for label in labels if label in selected]
+
+
+if __name__ == "__main__":
+    try:
+        files = json.loads(os.environ["E2E_FILES"])
+    except json.JSONDecodeError:
+        files = []
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"focus={json.dumps(select_focus(files))}", file=output)
