@@ -480,7 +480,7 @@ func Test_convertWorkflowNode(t *testing.T) {
 								Action:     "delay",
 								Delay:      "100ms",
 								Path:       "/fake/path",
-								Percent:    100,
+								Percent:    new(100),
 								VolumePath: "/fake/path",
 							},
 						},

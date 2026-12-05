@@ -29,7 +29,7 @@ func TestTodaUpdateParams(t *testing.T) {
 		{"type":"attrOverride","path":"/data/file","percent":100,"size":0,
 		 "atime":{"sec":0,"nsec":0},"mtime":{"sec":1700000000,"nsec":123},"ctime":{"sec":1700000001,"nsec":456}},
 		{"type":"attrOverride","path":"/data/other","percent":100,"mtime":{"sec":1700000002,"nsec":0}},
-		{"type":"latency","path":"/data/file","percent":50,"methods":["write"],"latency":"100ms"}
+		{"type":"latency","path":"/data/file","percent":0,"methods":["write"],"latency":"100ms"}
 	]`), &actions))
 
 	params, err := json.Marshal(todaUpdateParams(actions))
@@ -41,6 +41,6 @@ func TestTodaUpdateParams(t *testing.T) {
 		 "ctime":{"secs_since_epoch":1700000001,"nanos_since_epoch":456}},
 		{"type":"attrOverride","path":"/data/other","percent":100,
 		 "mtime":{"secs_since_epoch":1700000002,"nanos_since_epoch":0}},
-		{"type":"latency","path":"/data/file","percent":50,"methods":["write"],"latency":"100ms"}
+		{"type":"latency","path":"/data/file","percent":0,"methods":["write"],"latency":"100ms"}
 	]]`, string(params))
 }
