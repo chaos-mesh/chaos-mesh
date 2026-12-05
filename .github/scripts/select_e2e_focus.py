@@ -38,6 +38,8 @@ dedicated_controllers = {
 dedicated_daemon_files = {
     "pkg/chaosdaemon/dns_server.go": "dnschaos",
     "pkg/chaosdaemon/httpchaos_server.go": "httpchaos",
+    "pkg/chaosdaemon/iochaos_server.go": "iochaos",
+    "pkg/chaosdaemon/iochaos_toda.go": "iochaos",
     "pkg/chaosdaemon/jvm_server.go": "jvmchaos",
     "pkg/chaosdaemon/stress_server_linux.go": "stresschaos",
 }
