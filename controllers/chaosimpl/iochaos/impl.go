@@ -17,6 +17,7 @@ package iochaos
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -36,8 +37,10 @@ import (
 var _ impltypes.ChaosImpl = (*Impl)(nil)
 
 const (
-	waitForApplySync   v1alpha1.Phase = "Not Injected/Wait"
-	waitForRecoverSync v1alpha1.Phase = "Injected/Wait"
+	waitForApplySync         v1alpha1.Phase = "Not Injected/Wait"
+	waitForRecoverSync       v1alpha1.Phase = "Injected/Wait"
+	prepareLegacyRecovery    v1alpha1.Phase = "Injected/RecoverLegacyMount"
+	waitForLegacyRecoverSync v1alpha1.Phase = "Injected/WaitForLegacyMount"
 )
 
 type Impl struct {
@@ -61,7 +64,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 
 	if phase == waitForApplySync {
 		podiochaos := &v1alpha1.PodIOChaos{}
-		namespacedName, err := controller.ParseNamespacedName(record.Id)
+		namespacedName, container, err := controller.ParseNamespacedNameContainer(record.Id)
 		if err != nil {
 			return waitForApplySync, err
 		}
@@ -80,12 +83,40 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			return waitForApplySync, err
 		}
 
-		if podiochaos.Status.FailedMessage != "" {
-			return waitForApplySync, errors.New(podiochaos.Status.FailedMessage)
+		target := v1alpha1.PodIOTarget{Container: container, VolumeMountPath: iochaos.Spec.VolumePath}.Canonical()
+		if iochaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase && podiochaos.Spec.DefaultTarget() != target &&
+			slices.ContainsFunc(podiochaos.Spec.Actions, func(action v1alpha1.IOChaosAction) bool {
+				return action.Target == nil && action.Source == iochaos.Namespace+"/"+iochaos.Name
+			}) {
+			return prepareLegacyRecovery, nil
 		}
-
-		if podiochaos.Status.ObservedGeneration >= iochaos.Status.Instances[record.Id] {
-			return v1alpha1.Injected, nil
+		if err := targetError(podiochaos, target); err != nil {
+			return waitForApplySync, err
+		}
+		if podiochaos.Status.ObservedGeneration >= podiochaos.Generation && podiochaos.Status.ObservedGeneration >= iochaos.Status.Instances[record.Id] {
+			// The previous controller could overwrite the container of an outstanding record.
+			// Recreate a missing rule before reporting this record as injected.
+			for _, action := range podiochaos.Spec.Actions {
+				scope := podiochaos.Spec.DefaultTarget()
+				if action.Target != nil {
+					scope = action.Target.Canonical()
+				}
+				if action.Source == iochaos.Namespace+"/"+iochaos.Name && scope == target {
+					if action.Target == nil && len(podiochaos.Status.Targets) == 0 {
+						if podiochaos.Status.Pid != 0 {
+							return v1alpha1.Injected, nil
+						}
+						return waitForApplySync, nil
+					}
+					for _, state := range podiochaos.Status.Targets {
+						if state.PodIOTarget == target && state.Pid != 0 {
+							return v1alpha1.Injected, nil
+						}
+					}
+					return waitForApplySync, nil
+				}
+			}
+			return v1alpha1.NotInjected, nil
 		}
 
 		return waitForApplySync, nil
@@ -105,12 +136,9 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	m := impl.builder.WithInit(source, types.NamespacedName{
 		Namespace: pod.Namespace,
 		Name:      pod.Name,
-	})
+	}, v1alpha1.PodIOTarget{Container: containerName, VolumeMountPath: iochaos.Spec.VolumePath})
 
-	m.T.SetVolumePath(iochaos.Spec.VolumePath)
-	m.T.SetContainer(containerName)
-
-	m.T.Append(v1alpha1.IOChaosAction{
+	m.Action = &v1alpha1.IOChaosAction{
 		Type:    iochaos.Spec.Action,
 		Path:    iochaos.Spec.Path,
 		Percent: iochaos.Spec.Percent,
@@ -125,8 +153,11 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		AttrOverrideSpec: iochaos.Spec.Attr,
 		MistakeSpec:      iochaos.Spec.Mistake,
 		Source:           m.Source,
-	})
-	generationNumber, err := m.Commit(ctx, iochaos)
+	}
+	generationNumber, err := m.Commit(ctx, records)
+	if err == podiochaosmanager.ErrLegacyTarget {
+		return prepareLegacyRecovery, nil
+	}
 	if err != nil {
 		return v1alpha1.NotInjected, err
 	}
@@ -146,11 +177,11 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 
 	record := records[index]
 	phase := record.Phase
-	if phase == waitForRecoverSync {
+	if phase == waitForRecoverSync || phase == waitForLegacyRecoverSync {
 		podiochaos := &v1alpha1.PodIOChaos{}
-		namespacedName, err := controller.ParseNamespacedName(record.Id)
+		namespacedName, container, err := controller.ParseNamespacedNameContainer(record.Id)
 		if err != nil {
-			return waitForRecoverSync, err
+			return phase, err
 		}
 		err = impl.Client.Get(ctx, namespacedName, podiochaos)
 		if err != nil {
@@ -158,23 +189,27 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 			if k8sError.IsNotFound(err) {
 				return v1alpha1.NotInjected, nil
 			}
-			return waitForRecoverSync, err
+			return phase, err
 		}
 
-		if podiochaos.Status.FailedMessage != "" {
-			return waitForRecoverSync, errors.New(podiochaos.Status.FailedMessage)
+		target := v1alpha1.PodIOTarget{Container: container, VolumeMountPath: iochaos.Spec.VolumePath}.Canonical()
+		if err := targetError(podiochaos, target); err != nil {
+			return phase, err
 		}
-
+		if phase == waitForLegacyRecoverSync {
+			if err := targetError(podiochaos, podiochaos.Spec.DefaultTarget()); err != nil {
+				return phase, err
+			}
+		}
 		if podiochaos.Status.ObservedGeneration >= iochaos.Status.Instances[record.Id] {
 			return v1alpha1.NotInjected, nil
 		}
-
-		return waitForRecoverSync, nil
+		return phase, nil
 	}
 
-	podID, _, err := controller.ParseNamespacedNameContainer(records[index].Id)
+	podID, containerName, err := controller.ParseNamespacedNameContainer(records[index].Id)
 	if err != nil {
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 	var pod v1.Pod
 	err = impl.Client.Get(ctx, podID, &pod)
@@ -183,17 +218,21 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		if k8sError.IsNotFound(err) {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := iochaos.Namespace + "/" + iochaos.Name
 	m := impl.builder.WithInit(source, types.NamespacedName{
 		Namespace: pod.Namespace,
 		Name:      pod.Name,
-	})
+	}, v1alpha1.PodIOTarget{Container: containerName, VolumeMountPath: iochaos.Spec.VolumePath})
 
-	generationNumber, err := m.Commit(ctx, iochaos)
+	m.RecoverLegacy = phase == prepareLegacyRecovery
+	generationNumber, err := m.Commit(ctx, records)
 	if err != nil {
+		if err == podiochaosmanager.ErrLegacyTarget {
+			return prepareLegacyRecovery, nil
+		}
 		if err == podiochaosmanager.ErrPodNotFound || err == podiochaosmanager.ErrPodNotRunning {
 			return v1alpha1.NotInjected, nil
 		}
@@ -203,12 +242,36 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	// Now modify the custom status and phase
 	iochaos.Status.Instances[record.Id] = generationNumber
+	if m.RecoverLegacy {
+		return waitForLegacyRecoverSync, nil
+	}
 	return waitForRecoverSync, nil
+}
+
+// The top-level error may describe another target. Legacy children and errors
+// building the daemon client have only a pod-wide result.
+func targetError(child *v1alpha1.PodIOChaos, target v1alpha1.PodIOTarget) error {
+	if child.Status.FailedMessage == "" {
+		return nil
+	}
+	scoped := false
+	for _, state := range child.Status.Targets {
+		if state.FailedMessage == child.Status.FailedMessage {
+			scoped = true
+		}
+		if state.PodIOTarget == target && state.FailedMessage != "" {
+			return errors.New(state.FailedMessage)
+		}
+	}
+	if scoped {
+		return nil
+	}
+	return errors.New(child.Status.FailedMessage)
 }
 
 func NewImpl(c client.Client, b *podiochaosmanager.Builder, log logr.Logger) *impltypes.ChaosImplPair {

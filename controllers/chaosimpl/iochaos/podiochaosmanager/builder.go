@@ -16,6 +16,8 @@
 package podiochaosmanager
 
 import (
+	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+
 	"github.com/go-logr/logr"
 	"go.uber.org/fx"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -48,10 +50,7 @@ func NewBuilder(params Params) *Builder {
 	}
 }
 
-func (b *Builder) WithInit(source string, key types.NamespacedName) *PodIOManager {
-	t := &PodIOTransaction{}
-	t.Clear(source)
-
+func (b *Builder) WithInit(source string, key types.NamespacedName, target v1alpha1.PodIOTarget) *PodIOManager {
 	return &PodIOManager{
 		Source: source,
 		Log:    b.Log,
@@ -59,7 +58,7 @@ func (b *Builder) WithInit(source string, key types.NamespacedName) *PodIOManage
 		Reader: b.Reader,
 		scheme: b.scheme,
 
-		Key: key,
-		T:   t,
+		Key:    key,
+		Target: target.Canonical(),
 	}
 }

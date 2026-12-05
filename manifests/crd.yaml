@@ -5224,6 +5224,18 @@ spec:
                     source:
                       description: Source represents the source of current rules
                       type: string
+                    target:
+                      description: Target overrides the default container and mount
+                        path.
+                      properties:
+                        container:
+                          type: string
+                        volumeMountPath:
+                          type: string
+                      required:
+                      - container
+                      - volumeMountPath
+                      type: object
                     type:
                       description: IOChaosType represents the type of IOChaos Action
                       type: string
@@ -5237,6 +5249,8 @@ spec:
                   type: object
                 type: array
               container:
+                description: Container and VolumeMountPath identify the default target
+                  for actions.
                 type: string
               volumeMountPath:
                 description: |-
@@ -5261,6 +5275,32 @@ spec:
                 description: StartTime represents the start time of a toda process
                 format: int64
                 type: integer
+              targets:
+                description: Targets contains active mounts and mounts with a pending
+                  error.
+                items:
+                  description: PodIOTargetStatus records the helper and rules applied
+                    to a single mount.
+                  properties:
+                    container:
+                      type: string
+                    failedMessage:
+                      type: string
+                    pid:
+                      format: int64
+                      type: integer
+                    rulesHash:
+                      type: string
+                    startTime:
+                      format: int64
+                      type: integer
+                    volumeMountPath:
+                      type: string
+                  required:
+                  - container
+                  - volumeMountPath
+                  type: object
+                type: array
             type: object
         type: object
     served: true

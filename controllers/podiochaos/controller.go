@@ -17,8 +17,11 @@ package podiochaos
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
-	"strings"
+	"fmt"
+	"reflect"
+	"slices"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
@@ -33,6 +36,7 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/utils"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/chaosdaemon"
+	daemonclient "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/client"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 )
 
@@ -58,7 +62,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, nil
 	}
 
-	if obj.ObjectMeta.Generation <= obj.Status.ObservedGeneration && obj.Status.FailedMessage == "" {
+	hasUnobservedTargets := len(obj.Status.Targets) == 0 && slices.ContainsFunc(obj.Spec.Actions, func(action v1alpha1.IOChaosAction) bool {
+		return action.Target != nil || obj.Status.Pid == 0
+	})
+	if obj.Generation <= obj.Status.ObservedGeneration && obj.Status.FailedMessage == "" && !hasUnobservedTargets {
 		r.Log.Info("the target pod has been up to date", "pod", obj.Namespace+"/"+obj.Name)
 		return ctrl.Result{}, nil
 	}
@@ -76,95 +83,116 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, nil
 	}
 
-	failedMessage := ""
-	observedGeneration := obj.ObjectMeta.Generation
-	pid := obj.Status.Pid
-	startTime := obj.Status.StartTime
-	defer func() {
-		if err != nil {
-			failedMessage = err.Error()
-		}
-
-		updateError := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
-			obj := &v1alpha1.PodIOChaos{}
-
-			if err := r.Client.Get(context.TODO(), req.NamespacedName, obj); err != nil {
-				r.Log.Error(err, "unable to get chaos")
+	status := obj.Status.DeepCopy()
+	pbClient, err := r.ChaosDaemonClientBuilder.Build(ctx, pod, &req.NamespacedName)
+	if err != nil {
+		status.FailedMessage = err.Error()
+	} else {
+		defer pbClient.Close()
+		syncTargets(ctx, obj, pod, pbClient, status)
+	}
+	if status.FailedMessage != "" {
+		r.Recorder.Event(obj, "Warning", "Failed", status.FailedMessage)
+	}
+	if !reflect.DeepEqual(obj.Status, *status) {
+		err = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+			current := &v1alpha1.PodIOChaos{}
+			if err := r.Client.Get(ctx, req.NamespacedName, current); err != nil {
 				return err
 			}
-
-			obj.Status.FailedMessage = failedMessage
-			obj.Status.ObservedGeneration = observedGeneration
-			obj.Status.Pid = pid
-			obj.Status.StartTime = startTime
-
-			return r.Client.Status().Update(context.TODO(), obj)
+			if current.UID != obj.UID {
+				return nil
+			}
+			current.Status = *status
+			return r.Client.Status().Update(ctx, current)
 		})
-
-		if updateError != nil {
-			r.Log.Error(updateError, "fail to update")
-			r.Recorder.Eventf(obj, "Normal", "Failed", "Failed to update status: %s", updateError.Error())
+		if err != nil {
+			return ctrl.Result{}, err
 		}
-	}()
-
-	pbClient, err := r.ChaosDaemonClientBuilder.Build(ctx, pod, &types.NamespacedName{
-		Namespace: obj.Namespace,
-		Name:      obj.Name,
-	})
-	if err != nil {
-		r.Recorder.Event(obj, "Warning", "Failed", err.Error())
-		return ctrl.Result{Requeue: true}, nil
 	}
-	defer pbClient.Close()
+	return ctrl.Result{Requeue: status.FailedMessage != ""}, nil
+}
 
-	if len(pod.Status.ContainerStatuses) == 0 {
-		err = errors.Wrapf(utils.ErrContainerNotFound, "pod %s/%s has empty container status", pod.Namespace, pod.Name)
-		r.Recorder.Event(obj, "Warning", "Failed", err.Error())
-		return ctrl.Result{}, nil
+func syncTargets(ctx context.Context, obj *v1alpha1.PodIOChaos, pod *v1.Pod, daemon daemonclient.ChaosDaemonClientInterface, status *v1alpha1.PodIOChaosStatus) {
+	primary := obj.Spec.DefaultTarget()
+	// Older PodIOChaos objects without a container name select the first container.
+	if primary.Container == "" && len(pod.Status.ContainerStatuses) > 0 {
+		primary.Container = pod.Status.ContainerStatuses[0].Name
+	}
+	states := status.Targets
+	if len(states) == 0 && status.Pid != 0 {
+		states = append(states, v1alpha1.PodIOTargetStatus{PodIOTarget: primary, Pid: status.Pid, StartTime: status.StartTime})
+	}
+	actions := make(map[v1alpha1.PodIOTarget][]v1alpha1.IOChaosAction, len(states))
+	for _, state := range states {
+		actions[state.PodIOTarget] = nil
+	}
+	for _, action := range obj.Spec.Actions {
+		target := primary
+		if action.Target != nil {
+			target = action.Target.Canonical()
+			action.Target = nil
+		}
+		if _, found := actions[target]; !found {
+			states = append(states, v1alpha1.PodIOTargetStatus{PodIOTarget: target})
+		}
+		actions[target] = append(actions[target], action)
 	}
 
-	containerID := pod.Status.ContainerStatuses[0].ContainerID
-	if obj.Spec.Container != nil &&
-		len(strings.TrimSpace(*obj.Spec.Container)) != 0 {
-		containerID = ""
+	*status = v1alpha1.PodIOChaosStatus{ObservedGeneration: obj.Generation}
+	for _, state := range states {
+		rules := actions[state.PodIOTarget]
+		err := syncTarget(ctx, daemon, pod, rules, &state)
+		state.FailedMessage = ""
+		if err != nil {
+			state.FailedMessage = err.Error()
+			if status.FailedMessage == "" {
+				status.FailedMessage = state.FailedMessage
+			}
+		}
+		if state.PodIOTarget == primary {
+			status.Pid, status.StartTime = state.Pid, state.StartTime
+		}
+		if len(rules) != 0 || err != nil {
+			status.Targets = append(status.Targets, state)
+		}
+	}
+}
+
+func syncTarget(ctx context.Context, daemon daemonclient.ChaosDaemonClientInterface, pod *v1.Pod, rules []v1alpha1.IOChaosAction, state *v1alpha1.PodIOTargetStatus) error {
+	if len(rules) == 0 && state.Pid == 0 {
+		return nil
+	}
+	containerID := ""
+	if len(rules) > 0 {
+		if len(pod.Status.ContainerStatuses) == 0 {
+			return errors.Wrapf(utils.ErrContainerNotFound, "pod %s/%s has empty container status", pod.Namespace, pod.Name)
+		}
 		for _, container := range pod.Status.ContainerStatuses {
-			if container.Name == *obj.Spec.Container {
+			if container.Name == state.Container {
 				containerID = container.ContainerID
 				break
 			}
 		}
-		if len(containerID) == 0 {
-			err = errors.Errorf("cannot find container with name %s", *obj.Spec.Container)
-			r.Recorder.Event(obj, "Warning", "Failed", err.Error())
-			return ctrl.Result{}, nil
+		if containerID == "" {
+			return errors.Errorf("cannot find container with name %s", state.Container)
 		}
 	}
-
-	actions, err := json.Marshal(obj.Spec.Actions)
+	data, err := json.Marshal(rules)
 	if err != nil {
-		r.Recorder.Event(obj, "Warning", "Failed", err.Error())
-		return ctrl.Result{Requeue: true}, nil
+		return err
 	}
-	input := string(actions)
-	r.Log.Info("input with", "config", input)
-
-	res, err := pbClient.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{
-		Actions:     input,
-		Volume:      obj.Spec.VolumeMountPath,
-		ContainerId: containerID,
-
-		Instance:  obj.Status.Pid,
-		StartTime: obj.Status.StartTime,
-		EnterNS:   true,
+	hash := fmt.Sprintf("%x", sha256.Sum256(append(data, containerID...)))
+	if state.RulesHash == hash && state.FailedMessage == "" {
+		return nil
+	}
+	res, err := daemon.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{
+		Actions: string(data), Volume: state.VolumeMountPath, ContainerId: containerID,
+		Instance: state.Pid, StartTime: state.StartTime, EnterNS: true,
 	})
 	if err != nil {
-		err = errors.Wrapf(err, "failed to apply for pod %s/%s", pod.Namespace, pod.Name)
-		r.Recorder.Event(obj, "Warning", "Failed", err.Error())
-		return ctrl.Result{Requeue: true}, nil
+		return errors.Wrapf(err, "failed to apply for pod %s/%s, container %s, mount %s", pod.Namespace, pod.Name, state.Container, state.VolumeMountPath)
 	}
-
-	startTime = res.StartTime
-	pid = res.Instance
-
-	return ctrl.Result{}, nil
+	state.Pid, state.StartTime, state.RulesHash = res.Instance, res.StartTime, hash
+	return nil
 }

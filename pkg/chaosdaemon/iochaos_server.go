@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
+	"path"
 	"time"
 
 	"github.com/creachadair/jrpc2"
@@ -73,12 +73,12 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	}
 
 	// TODO: make this log level configurable
-	args := fmt.Sprintf("--path %s --verbose info", in.Volume)
-	log.Info("executing", "cmd", todaBin+" "+args)
+	args := []string{"--path", in.Volume, "--verbose", "info"}
+	log.Info("executing", "cmd", todaBin, "args", args)
 
-	processBuilder := bpm.DefaultProcessBuilder(todaBin, strings.Split(args, " ")...).
+	processBuilder := bpm.DefaultProcessBuilder(todaBin, args...).
 		EnableLocalMnt().
-		SetIdentifier(fmt.Sprintf("toda-%s", in.ContainerId))
+		SetIdentifier(fmt.Sprintf("toda-%s:%s", in.ContainerId, path.Clean(in.Volume)))
 
 	if in.EnterNS {
 		processBuilder = processBuilder.SetNS(pid, bpm.MountNS).SetNS(pid, bpm.PidNS)
