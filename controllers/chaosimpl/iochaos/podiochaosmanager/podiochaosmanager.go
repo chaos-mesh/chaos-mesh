@@ -35,6 +35,8 @@ var (
 	// ErrPodNotFound means operate pod may be deleted(almostly)
 	ErrPodNotFound = errors.New("pod not found")
 
+	ErrLegacyTarget = errors.New("rule is active on another legacy target")
+
 	// ErrPodNotRunning means operate pod may be not working
 	// and it's non-sense to make changes on it.
 	ErrPodNotRunning = errors.New("pod not running")
@@ -49,8 +51,10 @@ type PodIOManager struct {
 	client.Reader
 	scheme *runtime.Scheme
 
-	Key types.NamespacedName
-	T   *PodIOTransaction
+	Key           types.NamespacedName
+	Target        v1alpha1.PodIOTarget
+	Action        *v1alpha1.IOChaosAction
+	RecoverLegacy bool
 }
 
 // CommitResponse is a tuple (Key, Err)
@@ -60,8 +64,8 @@ type CommitResponse struct {
 }
 
 // Commit will update all modifications to the cluster
-func (m *PodIOManager) Commit(ctx context.Context, owner *v1alpha1.IOChaos) (int64, error) {
-	m.Log.Info("running modification on pod", "key", m.Key, "modification", m.T)
+func (m *PodIOManager) Commit(ctx context.Context, records []*v1alpha1.Record) (int64, error) {
+	m.Log.Info("running modification on pod", "key", m.Key, "modification", m.Target)
 	updateError := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		chaos := &v1alpha1.PodIOChaos{}
 
@@ -72,7 +76,7 @@ func (m *PodIOManager) Commit(ctx context.Context, owner *v1alpha1.IOChaos) (int
 				return err
 			}
 
-			err := m.CreateNewPodIOChaos(ctx)
+			err := m.CreateNewPodIOChaos(ctx, records)
 			if err != nil {
 				m.Log.Error(err, "error while creating new podiochaos")
 				return err
@@ -81,12 +85,9 @@ func (m *PodIOManager) Commit(ctx context.Context, owner *v1alpha1.IOChaos) (int
 			return nil
 		}
 
-		err = m.T.Apply(chaos)
-		if err != nil {
-			m.Log.Error(err, "error while applying transactions", "transaction", m.T)
+		if err := m.setRules(&chaos.Spec, records); err != nil {
 			return err
 		}
-
 		return m.Client.Update(ctx, chaos)
 	})
 	if updateError != nil {
@@ -102,7 +103,7 @@ func (m *PodIOManager) Commit(ctx context.Context, owner *v1alpha1.IOChaos) (int
 	return chaos.GetGeneration(), nil
 }
 
-func (m *PodIOManager) CreateNewPodIOChaos(ctx context.Context) error {
+func (m *PodIOManager) CreateNewPodIOChaos(ctx context.Context, records []*v1alpha1.Record) error {
 	var err error
 	chaos := &v1alpha1.PodIOChaos{}
 
@@ -135,11 +136,8 @@ func (m *PodIOManager) CreateNewPodIOChaos(ctx context.Context) error {
 			UID:        pod.UID,
 		},
 	}
-	err = m.T.Apply(chaos)
-	if err != nil {
-		m.Log.Error(err, "error while applying transactions", "transaction", m.T)
+	if err := m.setRules(&chaos.Spec, records); err != nil {
 		return err
 	}
-
 	return m.Client.Create(ctx, chaos)
 }
