@@ -95,7 +95,7 @@ var _ = Describe("IO chaos synchronization", func() {
 		chaos = &v1alpha1.IOChaos{
 			ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "experiment"},
 			Spec: v1alpha1.IOChaosSpec{
-				Action: v1alpha1.IoFaults, VolumePath: "/data", Path: "**/records", Percent: 25, Errno: 5,
+				Action: v1alpha1.IoFaults, VolumePath: "/data", Path: "**/records", Percent: new(0), Errno: 5,
 				Methods: []v1alpha1.IoMethod{v1alpha1.Read},
 			},
 		}
@@ -113,7 +113,7 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(child.Spec.Container).To(HaveValue(Equal("main")))
 		Expect(child.Spec.VolumeMountPath).To(Equal("/data"))
 		wantAction := v1alpha1.IOChaosAction{
-			Type: v1alpha1.IoFaults, Filter: v1alpha1.Filter{Path: "**/records", Percent: 25, Methods: []v1alpha1.IoMethod{v1alpha1.Read}},
+			Type: v1alpha1.IoFaults, Filter: v1alpha1.Filter{Path: "**/records", Percent: 0, Methods: []v1alpha1.IoMethod{v1alpha1.Read}},
 			Faults: []v1alpha1.IoFault{{Errno: 5, Weight: 1}}, Source: source,
 		}
 		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{wantAction}))
@@ -142,6 +142,15 @@ var _ = Describe("IO chaos synchronization", func() {
 		child.Status.ObservedGeneration = child.Generation
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	})
+
+	It("uses 100 percent when percent is omitted", func() {
+		chaos.Spec.Percent = nil
+		Expect(impl.Apply(ctx, 0, []*v1alpha1.Record{record}, chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodIOChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(HaveLen(1))
+		Expect(child.Spec.Actions[0].Percent).To(Equal(100))
 	})
 
 	It("surfaces daemon failures and distinguishes disappearance during synchronization", func() {

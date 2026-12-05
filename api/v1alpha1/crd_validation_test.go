@@ -360,19 +360,19 @@ var _ = Describe("CRD validation rules", func() {
 
 		It("rejects a percent above 100", func() {
 			spec := ioChaos(IoLatency, 0)
-			spec.Percent = 101
+			spec.Percent = new(101)
 			expectRejected(&IOChaos{ObjectMeta: meta("cel-io-percent-high"), Spec: *spec}, ioPercentMessage)
 		})
 
 		It("rejects a negative percent", func() {
 			spec := ioChaos(IoLatency, 0)
-			spec.Percent = -1
+			spec.Percent = new(-1)
 			expectRejected(&IOChaos{ObjectMeta: meta("cel-io-percent-negative"), Spec: *spec}, ioPercentMessage)
 		})
 
 		It("accepts latency without an errno at 100 percent", func() {
 			spec := ioChaos(IoLatency, 0)
-			spec.Percent = 100
+			spec.Percent = new(100)
 			expectAccepted(&IOChaos{ObjectMeta: meta("cel-io-percent"), Spec: *spec})
 		})
 	})
