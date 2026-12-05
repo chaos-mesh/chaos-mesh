@@ -91,6 +91,7 @@ var _ = Describe("Traffic control reconciliation", func() {
 	})
 
 	It("shares a single prio band for dual-stack filters and handles IPv6-only filters", func(ctx SpecContext) {
+		server.iptablesMode = IPTablesModeLegacy
 		request.Tcs = []*pb.Tc{
 			{Device: "eth0", Type: pb.Tc_NETEM, Netem: &pb.Netem{Time: "5ms"}},
 			{Device: "eth0", Type: pb.Tc_NETEM, Netem: &pb.Netem{Time: "7ms"}, Ipset: "test-peers4", IpsetV6: "test-peers6"},
@@ -103,12 +104,12 @@ var _ = Describe("Traffic control reconciliation", func() {
 			"tc qdisc add dev eth0 parent 2:2 handle 4: sfq",
 			"tc qdisc add dev eth0 parent 2:3 handle 5: sfq",
 			"tc qdisc add dev eth0 parent 2:4 handle 6: netem delay 7ms",
-			"iptables -w -N TC-TABLES-0", "iptables -w -F TC-TABLES-0", "iptables -w -S TC-TABLES-0",
-			"iptables -w -A TC-TABLES-0 -o eth0 -m set --match-set test-peers4 dst,dst -j CLASSIFY --set-class 2:4 -w 5",
-			"iptables -w -S CHAOS-OUTPUT", "iptables -w -A CHAOS-OUTPUT -j TC-TABLES-0",
-			"ip6tables -w -N TC-TABLES-0/6", "ip6tables -w -F TC-TABLES-0/6", "ip6tables -w -S TC-TABLES-0/6",
-			"ip6tables -w -A TC-TABLES-0/6 -o eth0 -m set --match-set test-peers6 dst,dst -j CLASSIFY --set-class 2:4 -w 5",
-			"ip6tables -w -S CHAOS6-OUTPUT", "ip6tables -w -A CHAOS6-OUTPUT -j TC-TABLES-0/6",
+			"iptables-legacy -w -N TC-TABLES-0", "iptables-legacy -w -F TC-TABLES-0", "iptables-legacy -w -S TC-TABLES-0",
+			"iptables-legacy -w -A TC-TABLES-0 -o eth0 -m set --match-set test-peers4 dst,dst -j CLASSIFY --set-class 2:4 -w 5",
+			"iptables-legacy -w -S CHAOS-OUTPUT", "iptables-legacy -w -A CHAOS-OUTPUT -j TC-TABLES-0",
+			"ip6tables-legacy -w -N TC-TABLES-0/6", "ip6tables-legacy -w -F TC-TABLES-0/6", "ip6tables-legacy -w -S TC-TABLES-0/6",
+			"ip6tables-legacy -w -A TC-TABLES-0/6 -o eth0 -m set --match-set test-peers6 dst,dst -j CLASSIFY --set-class 2:4 -w 5",
+			"ip6tables-legacy -w -S CHAOS6-OUTPUT", "ip6tables-legacy -w -A CHAOS6-OUTPUT -j TC-TABLES-0/6",
 		))
 
 		commands = nil
@@ -122,9 +123,9 @@ var _ = Describe("Traffic control reconciliation", func() {
 			"tc qdisc add dev eth0 parent 1:2 handle 3: sfq",
 			"tc qdisc add dev eth0 parent 1:3 handle 4: sfq",
 			"tc qdisc add dev eth0 parent 1:4 handle 5: netem delay 7ms",
-			"ip6tables -w -N TC-TABLES-0/6", "ip6tables -w -F TC-TABLES-0/6", "ip6tables -w -S TC-TABLES-0/6",
-			"ip6tables -w -A TC-TABLES-0/6 -o eth0 -m set --match-set only-peers6 dst,dst -j CLASSIFY --set-class 1:4 -w 5",
-			"ip6tables -w -S CHAOS6-OUTPUT", "ip6tables -w -A CHAOS6-OUTPUT -j TC-TABLES-0/6",
+			"ip6tables-legacy -w -N TC-TABLES-0/6", "ip6tables-legacy -w -F TC-TABLES-0/6", "ip6tables-legacy -w -S TC-TABLES-0/6",
+			"ip6tables-legacy -w -A TC-TABLES-0/6 -o eth0 -m set --match-set only-peers6 dst,dst -j CLASSIFY --set-class 1:4 -w 5",
+			"ip6tables-legacy -w -S CHAOS6-OUTPUT", "ip6tables-legacy -w -A CHAOS6-OUTPUT -j TC-TABLES-0/6",
 		))
 	})
 
