@@ -115,6 +115,7 @@ var _ = Describe("IO chaos synchronization", func() {
 		wantAction := v1alpha1.IOChaosAction{
 			Type: v1alpha1.IoFaults, Filter: v1alpha1.Filter{Path: "**/records", Percent: 0, Methods: []v1alpha1.IoMethod{v1alpha1.Read}},
 			Faults: []v1alpha1.IoFault{{Errno: 5, Weight: 1}}, Source: source,
+			Target: &v1alpha1.PodIOTarget{Container: "main", VolumeMountPath: "/data"},
 		}
 		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{wantAction}))
 		Expect(chaos.Status.Instances).To(HaveKeyWithValue(target, int64(1)))
@@ -123,11 +124,12 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
 		Expect(kube.Get(ctx, key, child)).To(Succeed())
 		other := v1alpha1.IOChaosAction{Source: "test/other"}
-		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{other, wantAction}))
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{wantAction, other}))
 		Expect(chaos.Status.Instances).To(HaveKeyWithValue(target, int64(3)))
 
 		record.Phase = waitForApplySync
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: child.Spec.DefaultTarget(), Pid: 31}}
 		child.Status.ObservedGeneration = child.Generation
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
@@ -195,6 +197,177 @@ var _ = Describe("IO chaos synchronization", func() {
 			Expect(err).To(HaveOccurred())
 			Expect(phase).To(Equal(expected))
 		}
+	})
+
+	It("keeps both selected containers when they mount the same path", func() {
+		records := []*v1alpha1.Record{record, {Id: "test/app/sidecar", Phase: v1alpha1.NotInjected}}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		Expect(impl.Apply(ctx, 1, records, chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodIOChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Container).To(HaveValue(Equal("main")))
+		Expect(child.Spec.Actions).To(HaveLen(2))
+		Expect(child.Spec.Actions[0].Target).To(HaveValue(Equal(child.Spec.DefaultTarget())))
+		sidecar := v1alpha1.PodIOTarget{Container: "sidecar", VolumeMountPath: "/data"}
+		Expect(child.Spec.Actions[1].Target).To(HaveValue(Equal(sidecar)))
+		Expect(impl.Apply(ctx, 1, records, chaos)).To(Equal(waitForApplySync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(HaveLen(2))
+
+		child.Status.ObservedGeneration = child.Generation
+		child.Status.FailedMessage = "sidecar failed"
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{
+			{PodIOTarget: child.Spec.DefaultTarget(), Pid: 10},
+			{PodIOTarget: sidecar, FailedMessage: "sidecar failed"},
+		}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		records[0].Phase, records[1].Phase = waitForApplySync, waitForApplySync
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
+		phase, err := impl.Apply(ctx, 1, records, chaos)
+		Expect(phase).To(Equal(waitForApplySync))
+		Expect(err).To(MatchError("sidecar failed"))
+
+		record.Phase = v1alpha1.Injected
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(HaveLen(1))
+		Expect(child.Spec.Actions[0].Target).To(HaveValue(Equal(sidecar)))
+		child.Status.ObservedGeneration = child.Generation
+		child.Status.Targets = child.Status.Targets[1:]
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		record.Phase = waitForRecoverSync
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	})
+
+	DescribeTable("recovers misplaced actions left on another target by an older controller", func(container, volume string) {
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: volume,
+				Actions: []v1alpha1.IOChaosAction{{Source: source}, {Source: "test/other"}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		record.Phase = v1alpha1.Injected
+		records := []*v1alpha1.Record{record}
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(prepareLegacyRecovery))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(HaveLen(2))
+
+		record.Phase = prepareLegacyRecovery
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForLegacyRecoverSync))
+		// Restart after the child write, before the parent persists the new phase.
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForLegacyRecoverSync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{{Source: "test/other"}}))
+		child.Status.ObservedGeneration = child.Generation
+		child.Status.FailedMessage = "legacy update failed"
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: child.Spec.DefaultTarget(), Pid: 19, FailedMessage: child.Status.FailedMessage}}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		record.Phase = waitForLegacyRecoverSync
+		phase, err := impl.Recover(ctx, 0, records, chaos)
+		Expect(phase).To(Equal(waitForLegacyRecoverSync))
+		Expect(err).To(MatchError("legacy update failed"))
+		child.Status.FailedMessage, child.Status.Targets[0].FailedMessage = "", ""
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	},
+		Entry("on another volume", "main", "/more"),
+		Entry("on another container at the same mount path", "sidecar", "/data"),
+	)
+
+	DescribeTable("cleans up the old mount before completing a displaced apply", func(phase v1alpha1.Phase, desired v1alpha1.DesiredPhase) {
+		container := "sidecar"
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data",
+				Actions: []v1alpha1.IOChaosAction{{Source: source}, {Source: "test/other"}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		record.Phase, chaos.Status.Experiment.DesiredPhase = phase, desired
+		records := []*v1alpha1.Record{record}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(prepareLegacyRecovery))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(HaveLen(2))
+		record.Phase = prepareLegacyRecovery
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForLegacyRecoverSync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{{Source: "test/other"}}))
+	},
+		Entry("on stop while waiting for a legacy apply", waitForApplySync, v1alpha1.StoppedPhase),
+		Entry("on applying the rule to its intended target again", v1alpha1.NotInjected, v1alpha1.RunningPhase),
+	)
+
+	It("preserves the active default container's legacy rule when recovering another selected container", func() {
+		container := "sidecar"
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data",
+				Actions: []v1alpha1.IOChaosAction{{Source: source}, {Source: "test/other"}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		record.Phase = v1alpha1.Injected
+		records := []*v1alpha1.Record{record, {Id: "test/app/sidecar", Phase: v1alpha1.Injected}}
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		primary := child.Spec.DefaultTarget()
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{{Source: source, Target: &primary}, {Source: "test/other"}}))
+		Expect(impl.Recover(ctx, 1, records, chaos)).To(Equal(waitForRecoverSync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{{Source: "test/other"}}))
+	})
+
+	It("waits until the target process has observed the generation containing this source", func() {
+		container := "main"
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data",
+				Actions: []v1alpha1.IOChaosAction{{Source: "test/other"}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		child.Status.ObservedGeneration = child.Generation
+		primary := child.Spec.DefaultTarget()
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: primary, Pid: 31}}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		chaos.Status.Instances = map[string]int64{target: child.Generation}
+		child.Spec.Actions = append(child.Spec.Actions, v1alpha1.IOChaosAction{Target: &primary, Source: source})
+		Expect(kube.Update(ctx, child)).To(Succeed())
+		record.Phase = waitForApplySync
+		records := []*v1alpha1.Record{record}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		child.Status.ObservedGeneration = child.Generation
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
+	})
+
+	It("requires a running process to acknowledge an unscoped legacy rule", func() {
+		container := "main"
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data", Actions: []v1alpha1.IOChaosAction{{Source: source}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		child.Status.ObservedGeneration = child.Generation
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		chaos.Status.Instances = map[string]int64{target: child.Generation}
+		record.Phase = waitForApplySync
+		records := []*v1alpha1.Record{record}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child.Status.Pid = 31
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
+	})
+
+	It("surfaces a pod-wide error over a stale per-target error", func() {
+		container := "main"
+		primary := v1alpha1.PodIOTarget{Container: container, VolumeMountPath: "/data"}
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data",
+				Actions: []v1alpha1.IOChaosAction{{Target: &primary, Source: source}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		child.Status.FailedMessage = "daemon client unavailable"
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: primary, FailedMessage: "stale target error"}}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+
+		records := []*v1alpha1.Record{record}
+		record.Phase = waitForApplySync
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(phase).To(Equal(waitForApplySync))
+		Expect(err).To(MatchError("daemon client unavailable"))
+
+		record.Phase = waitForRecoverSync
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(phase).To(Equal(waitForRecoverSync))
+		Expect(err).To(MatchError("daemon client unavailable"))
 	})
 
 })

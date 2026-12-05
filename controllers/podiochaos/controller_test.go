@@ -46,17 +46,26 @@ func TestPodIOChaos(t *testing.T) {
 
 type ioDaemon struct {
 	daemonclient.ChaosDaemonClientInterface
-	requests []*pb.ApplyIOChaosRequest
-	err      error
-	closes   int
+	requests     []*pb.ApplyIOChaosRequest
+	err          error
+	failedVolume string
+	onApply      func()
+	closes       int
 }
 
 func (d *ioDaemon) ApplyIOChaos(_ context.Context, req *pb.ApplyIOChaosRequest, _ ...grpc.CallOption) (*pb.ApplyIOChaosResponse, error) {
 	d.requests = append(d.requests, req)
-	if d.err != nil {
+	if d.onApply != nil {
+		d.onApply()
+	}
+	if d.err != nil && (d.failedVolume == "" || d.failedVolume == req.Volume) {
 		return nil, d.err
 	}
-	return &pb.ApplyIOChaosResponse{Instance: 29, StartTime: 301}, nil
+	if req.Actions == "[]" {
+		return &pb.ApplyIOChaosResponse{}, nil
+	}
+	pid := int64(28 + len(d.requests))
+	return &pb.ApplyIOChaosResponse{Instance: pid, StartTime: 301}, nil
 }
 
 func (d *ioDaemon) Close() error {
@@ -117,10 +126,55 @@ var _ = Describe("Reconciling PodIOChaos", func() {
 		Expect(json.Unmarshal([]byte(rpc.Actions), &actions)).To(Succeed())
 		Expect(actions).To(Equal(chaos.Spec.Actions))
 		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
-		Expect(chaos.Status).To(Equal(v1alpha1.PodIOChaosStatus{ObservedGeneration: 5, Pid: 29, StartTime: 301}))
+		Expect(chaos.Status.ObservedGeneration).To(Equal(int64(5)))
+		Expect(chaos.Status.Pid).To(Equal(int64(29)))
+		Expect(chaos.Status.StartTime).To(Equal(int64(301)))
+		Expect(chaos.Status.FailedMessage).To(BeEmpty())
 		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
 		Expect(daemon.requests).To(HaveLen(1))
 		Expect(daemon.closes).To(Equal(1))
+	})
+
+	It("applies and recovers mounts independently while retrying a failed sibling", func() {
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
+		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
+		more := v1alpha1.PodIOTarget{Container: "main", VolumeMountPath: "/more"}
+		sidecar := v1alpha1.PodIOTarget{Container: "sidecar", VolumeMountPath: "/data"}
+		for _, target := range []v1alpha1.PodIOTarget{more, sidecar} {
+			chaos.Spec.Actions = append(chaos.Spec.Actions, v1alpha1.IOChaosAction{Target: &target, Source: "ops/second", Type: v1alpha1.IoLatency, Latency: "7ms"})
+		}
+		chaos.Generation++
+		Expect(kube.Update(ctx, chaos)).To(Succeed())
+		daemon.err, daemon.failedVolume = errors.New("unavailable"), "/more"
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{Requeue: true}))
+		Expect(daemon.requests).To(HaveLen(3))
+		Expect(daemon.requests[1].ContainerId).To(Equal("containerd://main"))
+		Expect(daemon.requests[1].Volume).To(Equal("/more"))
+		Expect(daemon.requests[2].ContainerId).To(Equal("containerd://sidecar"))
+		Expect(daemon.requests[2].Volume).To(Equal("/data"))
+		for _, req := range daemon.requests[1:] {
+			Expect(req.Instance).To(BeZero())
+			Expect(req.Actions).NotTo(ContainSubstring("target"))
+		}
+		daemon.err = nil
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
+		Expect(daemon.requests).To(HaveLen(4))
+		Expect(daemon.requests[3].Volume).To(Equal("/more"))
+		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
+		Expect(chaos.Status.Targets).To(HaveLen(3))
+		Expect(chaos.Status.Pid).To(Equal(int64(29)))
+		chaos.Spec.Actions = append(chaos.Spec.Actions[:1], chaos.Spec.Actions[2:]...)
+		chaos.Generation++
+		Expect(kube.Update(ctx, chaos)).To(Succeed())
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
+		Expect(daemon.requests).To(HaveLen(5))
+		Expect(daemon.requests[4].Volume).To(Equal("/more"))
+		Expect(daemon.requests[4].Actions).To(Equal("[]"))
+		Expect(daemon.requests[4].Instance).To(Equal(int64(32)))
+		Expect(daemon.requests[4].StartTime).To(Equal(int64(301)))
+		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
+		Expect(chaos.Status.Targets).To(HaveLen(2))
+		Expect(chaos.Status.Pid).To(Equal(int64(29)))
 	})
 
 	It("retains the old process identity after a daemon error and retries the same generation", func() {
@@ -137,13 +191,15 @@ var _ = Describe("Reconciling PodIOChaos", func() {
 		Expect(daemon.requests).To(HaveLen(2))
 		Expect(daemon.requests[1].Instance).To(BeNumerically("==", 19))
 		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
-		Expect(chaos.Status).To(Equal(v1alpha1.PodIOChaosStatus{ObservedGeneration: 5, Pid: 29, StartTime: 301}))
+		Expect(chaos.Status.ObservedGeneration).To(Equal(int64(5)))
+		Expect(chaos.Status.Pid).To(Equal(int64(30)))
+		Expect(chaos.Status.FailedMessage).To(BeEmpty())
 	})
 
 	It("reports an unknown target container without contacting the daemon and recovers when it appears", func() {
 		pod.Status.ContainerStatuses = pod.Status.ContainerStatuses[:1]
 		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
-		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{Requeue: true}))
 		Expect(daemon.requests).To(BeEmpty())
 		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
 		Expect(chaos.Status.FailedMessage).To(ContainSubstring("cannot find container with name main"))
@@ -152,5 +208,13 @@ var _ = Describe("Reconciling PodIOChaos", func() {
 		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
 		Expect(daemon.requests).To(HaveLen(1))
 		Expect(daemon.requests[0].ContainerId).To(Equal("containerd://replacement"))
+	})
+
+	It("ignores concurrent deletion while updating status", func() {
+		daemon.err = errors.New("daemon unavailable")
+		daemon.onApply = func() {
+			Expect(kube.Delete(ctx, chaos)).To(Succeed())
+		}
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
 	})
 })
