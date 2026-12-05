@@ -895,6 +895,7 @@ export interface V1alpha1IOChaosSpec {
    * default: 100.
    * +optional
    * +kubebuilder:default=100
+   * +kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100",message="percent field should be in 0-100"
    */
   percent?: number
   /**
@@ -2565,6 +2566,15 @@ export interface V1alpha1ConditionalBranch {
 }
 
 export interface V1alpha1HTTPCriteria {
+  /**
+   * Expression is an optional CEL expression evaluated against the response
+   * body, which is decoded as JSON and exposed as `response`.
+   * It must evaluate to a bool, and the check only passes when both the
+   * status code matches and the expression returns true.
+   * For example: `double(response.data.result[0].value[1]) < 0.15`.
+   * +optional
+   */
+  expression?: string
   /**
    * StatusCode defines the expected http status code for the request.
    * A statusCode string could be a single code (e.g. 200), or
