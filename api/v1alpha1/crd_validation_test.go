@@ -323,6 +323,33 @@ var _ = Describe("CRD validation rules", func() {
 	})
 
 	Context("IOChaos", func() {
+		It("rejects an empty volume path", func() {
+			spec := ioChaos(IoLatency, 0)
+			spec.VolumePath = ""
+			expectRejected(&IOChaos{ObjectMeta: meta("io-empty-volume"), Spec: *spec}, "spec.volumePath")
+		})
+
+		It("preserves zero percent across a typed update", func() {
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": SchemeGroupVersion.String(), "kind": "IOChaos",
+				"metadata": map[string]any{"name": "io-zero-percent", "namespace": "default"},
+				"spec": map[string]any{
+					"mode": "one", "selector": map[string]any{}, "action": "latency",
+					"volumePath": "/data", "percent": int64(0),
+				},
+			}}
+			ctx := context.Background()
+			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+			DeferCleanup(k8sClient.Delete, ctx, obj)
+			key := client.ObjectKeyFromObject(obj)
+			var experiment IOChaos
+			Expect(k8sClient.Get(ctx, key, &experiment)).To(Succeed())
+			experiment.Labels = map[string]string{"updated": "true"}
+			Expect(k8sClient.Update(ctx, &experiment)).To(Succeed())
+			Expect(k8sClient.Get(ctx, key, obj)).To(Succeed())
+			Expect(obj.Object["spec"]).To(HaveKeyWithValue("percent", int64(0)))
+		})
+
 		It("rejects fault without an errno", func() {
 			expectRejected(&IOChaos{ObjectMeta: meta("cel-io-no-errno"), Spec: *ioChaos(IoFaults, 0)}, ioErrnoMessage)
 		})
@@ -333,19 +360,19 @@ var _ = Describe("CRD validation rules", func() {
 
 		It("rejects a percent above 100", func() {
 			spec := ioChaos(IoLatency, 0)
-			spec.Percent = 101
+			spec.Percent = new(101)
 			expectRejected(&IOChaos{ObjectMeta: meta("cel-io-percent-high"), Spec: *spec}, ioPercentMessage)
 		})
 
 		It("rejects a negative percent", func() {
 			spec := ioChaos(IoLatency, 0)
-			spec.Percent = -1
+			spec.Percent = new(-1)
 			expectRejected(&IOChaos{ObjectMeta: meta("cel-io-percent-negative"), Spec: *spec}, ioPercentMessage)
 		})
 
 		It("accepts latency without an errno at 100 percent", func() {
 			spec := ioChaos(IoLatency, 0)
-			spec.Percent = 100
+			spec.Percent = new(100)
 			expectAccepted(&IOChaos{ObjectMeta: meta("cel-io-percent"), Spec: *spec})
 		})
 	})
