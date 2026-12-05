@@ -240,7 +240,9 @@ wait "$worker"
 			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: second.InstanceUid, Actions: "[]"})).
 				To(Equal(&pb.ApplyIOChaosResponse{}))
 			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(second.Instance), CreateTime: second.StartTime})).To(BeEmpty())
-			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(other.Instance), CreateTime: other.StartTime})).To(Equal(other.InstanceUid))
+			uid, found := server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(other.Instance), CreateTime: other.StartTime})
+			Expect(found).To(BeTrue())
+			Expect(uid).To(Equal(other.InstanceUid))
 			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: other.InstanceUid, Actions: "[]"})).
 				To(Equal(&pb.ApplyIOChaosResponse{}))
 		}, SpecTimeout(10*time.Second))
