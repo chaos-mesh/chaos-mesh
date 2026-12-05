@@ -4040,7 +4040,12 @@ export const getPostSchedulesResponseMock = (
               http: {
                 ...{
                   body: faker.string.alpha({ length: { min: 10, max: 20 } }),
-                  criteria: { ...{ statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+                  criteria: {
+                    ...{
+                      expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                    },
+                  },
                   headers: {
                     ...{
                       [faker.string.alphanumeric(5)]: Array.from(
@@ -5303,7 +5308,12 @@ export const getPostTemplatesStatuschecksResponseMock = (
     http: {
       ...{
         body: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        criteria: { ...{ statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+        criteria: {
+          ...{
+            expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+        },
         headers: {
           ...{
             [faker.string.alphanumeric(5)]: Array.from(
@@ -5343,7 +5353,12 @@ export const getGetTemplatesStatuschecksStatuscheckResponseMock = (
     http: {
       ...{
         body: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        criteria: { ...{ statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+        criteria: {
+          ...{
+            expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+        },
         headers: {
           ...{
             [faker.string.alphanumeric(5)]: Array.from(
@@ -5379,7 +5394,12 @@ export const getPutTemplatesStatuschecksStatuscheckResponseMock = (
     http: {
       ...{
         body: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        criteria: { ...{ statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+        criteria: {
+          ...{
+            expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+        },
         headers: {
           ...{
             [faker.string.alphanumeric(5)]: Array.from(
@@ -7905,7 +7925,12 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
       http: {
         ...{
           body: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          criteria: { ...{ statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+          criteria: {
+            ...{
+              expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              statusCode: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            },
+          },
           headers: {
             ...{
               [faker.string.alphanumeric(5)]: Array.from(
