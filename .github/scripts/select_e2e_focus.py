@@ -30,16 +30,15 @@ groups = [
     ("jvmchaos", "[Basic] [JVMChaos]"),
 ]
 
-dedicated_controllers = {
+dedicated_prefixes = {
     "controllers/podhttpchaos/": "httpchaos",
     "controllers/podnetworkchaos/": "networkchaos",
+    "pkg/chaosdaemon/iochaos_": "iochaos",
 }
 
 dedicated_daemon_files = {
     "pkg/chaosdaemon/dns_server.go": "dnschaos",
     "pkg/chaosdaemon/httpchaos_server.go": "httpchaos",
-    "pkg/chaosdaemon/iochaos_server.go": "iochaos",
-    "pkg/chaosdaemon/iochaos_toda.go": "iochaos",
     "pkg/chaosdaemon/jvm_server.go": "jvmchaos",
     "pkg/chaosdaemon/stress_server_linux.go": "stresschaos",
 }
@@ -48,7 +47,7 @@ def file_scope(path):
     shared_io_manager = "controllers/chaosimpl/iochaos/podiochaosmanager/"
     if not isinstance(path, str) or path.startswith(shared_io_manager):
         return None
-    for prefix, scope in dedicated_controllers.items():
+    for prefix, scope in dedicated_prefixes.items():
         if path.startswith(prefix):
             return scope
     for scope, _ in groups:
