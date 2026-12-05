@@ -198,7 +198,7 @@ wait "$worker"
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(mock.With("MockProcessBuild", func(_ context.Context, command string, args ...string) *exec.Cmd {
 				Expect(command).To(Equal(todaBin))
-				Expect(args).To(Equal([]string{"--path", "/fixture", "--verbose", "info"}))
+				Expect(args).To(Or(Equal([]string{"--path", "/fixture", "--verbose", "info"}), Equal([]string{"--path", "/more", "--verbose", "info"})))
 				child := exec.CommandContext(ctx, executable, "-test.run=^TestIOHelperFixture$")
 				child.Env = append(os.Environ(), "CHAOS_MESH_IO_TEST_MODE="+mode)
 				return child
@@ -225,6 +225,10 @@ wait "$worker"
 			Expect(first.GetInstance()).To(BeNumerically(">", 0))
 			Expect(first.GetStartTime()).To(BeNumerically(">", 0))
 
+			other, err := server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{ContainerId: req.ContainerId, Volume: "/more", Actions: req.Actions})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(other.InstanceUid).NotTo(Equal(first.InstanceUid))
+
 			// A replacement from an older controller identifies the first process by PID and start time.
 			req.Instance, req.StartTime = first.Instance, first.StartTime
 			second, err := server.ApplyIOChaos(ctx, req)
@@ -236,6 +240,9 @@ wait "$worker"
 			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: second.InstanceUid, Actions: "[]"})).
 				To(Equal(&pb.ApplyIOChaosResponse{}))
 			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(second.Instance), CreateTime: second.StartTime})).To(BeEmpty())
+			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(other.Instance), CreateTime: other.StartTime})).To(Equal(other.InstanceUid))
+			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: other.InstanceUid, Actions: "[]"})).
+				To(Equal(&pb.ApplyIOChaosResponse{}))
 		}, SpecTimeout(10*time.Second))
 	}
 })
