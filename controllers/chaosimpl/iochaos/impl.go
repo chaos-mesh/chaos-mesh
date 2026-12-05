@@ -259,17 +259,18 @@ func targetError(child *v1alpha1.PodIOChaos, target v1alpha1.PodIOTarget) error 
 	if child.Status.FailedMessage == "" {
 		return nil
 	}
+	var targetErr error
 	scoped := false
 	for _, state := range child.Status.Targets {
 		if state.FailedMessage == child.Status.FailedMessage {
 			scoped = true
 		}
 		if state.PodIOTarget == target && state.FailedMessage != "" {
-			return errors.New(state.FailedMessage)
+			targetErr = errors.New(state.FailedMessage)
 		}
 	}
 	if scoped {
-		return nil
+		return targetErr
 	}
 	return errors.New(child.Status.FailedMessage)
 }

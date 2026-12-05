@@ -49,15 +49,19 @@ type ioDaemon struct {
 	requests     []*pb.ApplyIOChaosRequest
 	err          error
 	failedVolume string
+	onApply      func()
 	closes       int
 }
 
 func (d *ioDaemon) ApplyIOChaos(_ context.Context, req *pb.ApplyIOChaosRequest, _ ...grpc.CallOption) (*pb.ApplyIOChaosResponse, error) {
 	d.requests = append(d.requests, req)
+	if d.onApply != nil {
+		d.onApply()
+	}
 	if d.err != nil && (d.failedVolume == "" || d.failedVolume == req.Volume) {
 		return nil, d.err
 	}
-	if req.Actions == "null" || req.Actions == "[]" {
+	if req.Actions == "[]" {
 		return &pb.ApplyIOChaosResponse{}, nil
 	}
 	pid := int64(28 + len(d.requests))
@@ -165,6 +169,7 @@ var _ = Describe("Reconciling PodIOChaos", func() {
 		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
 		Expect(daemon.requests).To(HaveLen(5))
 		Expect(daemon.requests[4].Volume).To(Equal("/more"))
+		Expect(daemon.requests[4].Actions).To(Equal("[]"))
 		Expect(daemon.requests[4].Instance).To(Equal(int64(32)))
 		Expect(daemon.requests[4].StartTime).To(Equal(int64(301)))
 		Expect(kube.Get(ctx, key, chaos)).To(Succeed())
@@ -203,5 +208,13 @@ var _ = Describe("Reconciling PodIOChaos", func() {
 		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
 		Expect(daemon.requests).To(HaveLen(1))
 		Expect(daemon.requests[0].ContainerId).To(Equal("containerd://replacement"))
+	})
+
+	It("ignores concurrent deletion while updating status", func() {
+		daemon.err = errors.New("daemon unavailable")
+		daemon.onApply = func() {
+			Expect(kube.Delete(ctx, chaos)).To(Succeed())
+		}
+		Expect(reconciler.Reconcile(ctx, request)).To(Equal(ctrl.Result{}))
 	})
 })

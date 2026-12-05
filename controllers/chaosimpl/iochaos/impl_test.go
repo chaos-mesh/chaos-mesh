@@ -338,4 +338,27 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
 	})
 
+	It("surfaces a pod-wide error over a stale per-target error", func() {
+		container := "main"
+		primary := v1alpha1.PodIOTarget{Container: container, VolumeMountPath: "/data"}
+		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data",
+				Actions: []v1alpha1.IOChaosAction{{Target: &primary, Source: source}}}}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		child.Status.FailedMessage = "daemon client unavailable"
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: primary, FailedMessage: "stale target error"}}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+
+		records := []*v1alpha1.Record{record}
+		record.Phase = waitForApplySync
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(phase).To(Equal(waitForApplySync))
+		Expect(err).To(MatchError("daemon client unavailable"))
+
+		record.Phase = waitForRecoverSync
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(phase).To(Equal(waitForRecoverSync))
+		Expect(err).To(MatchError("daemon client unavailable"))
+	})
+
 })

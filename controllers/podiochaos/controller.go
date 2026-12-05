@@ -95,19 +95,27 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		r.Recorder.Event(obj, "Warning", "Failed", status.FailedMessage)
 	}
 	if !reflect.DeepEqual(obj.Status, *status) {
+		persisted := false
 		err = retry.RetryOnConflict(retry.DefaultBackoff, func() error {
 			current := &v1alpha1.PodIOChaos{}
 			if err := r.Client.Get(ctx, req.NamespacedName, current); err != nil {
-				return err
+				return client.IgnoreNotFound(err)
 			}
 			if current.UID != obj.UID {
 				return nil
 			}
 			current.Status = *status
-			return r.Client.Status().Update(ctx, current)
+			if err := r.Client.Status().Update(ctx, current); err != nil {
+				return client.IgnoreNotFound(err)
+			}
+			persisted = true
+			return nil
 		})
 		if err != nil {
 			return ctrl.Result{}, err
+		}
+		if !persisted {
+			return ctrl.Result{}, nil
 		}
 	}
 	return ctrl.Result{Requeue: status.FailedMessage != ""}, nil
@@ -178,11 +186,17 @@ func syncTarget(ctx context.Context, daemon daemonclient.ChaosDaemonClientInterf
 			return errors.Errorf("cannot find container with name %s", state.Container)
 		}
 	}
+	if rules == nil {
+		rules = []v1alpha1.IOChaosAction{}
+	}
 	data, err := json.Marshal(rules)
 	if err != nil {
 		return err
 	}
-	hash := fmt.Sprintf("%x", sha256.Sum256(append(data, containerID...)))
+	sum := sha256.New()
+	sum.Write(data)
+	sum.Write([]byte(containerID))
+	hash := fmt.Sprintf("%x", sum.Sum(nil))
 	if state.RulesHash == hash && state.FailedMessage == "" {
 		return nil
 	}
