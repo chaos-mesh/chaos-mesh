@@ -274,14 +274,18 @@ var _ = Describe("Scheduling workflows with Forbid concurrency", func() {
 		events := recorder.NewDebugRecorder()
 		r := &Reconciler{Client: kube, Log: logr.Discard(), ActiveLister: utils.NewActiveLister(kube, logr.Discard()), Recorder: events}
 		req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(schedule)}
-		Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{}))
+		forbidden, err := r.Reconcile(ctx, req)
+		Expect(err).NotTo(HaveOccurred())
+		// The schedule has to come back by itself once the active run finishes.
+		Expect(forbidden.RequeueAfter).To(BeNumerically(">", 0))
+		Expect(forbidden.RequeueAfter).To(BeNumerically("<=", 10*time.Minute))
 		Expect(events.Events[req.NamespacedName]).To(ConsistOf(recorder.ScheduleForbid{RunningName: active.Name}))
 		Expect(updates).To(BeZero())
 
 		active.Status.Conditions = []v1alpha1.WorkflowCondition{{Type: v1alpha1.WorkflowConditionAccomplished, Status: corev1.ConditionTrue}}
 		Expect(kube.Status().Update(ctx, active)).To(Succeed())
 		failCreate = true
-		_, err := r.Reconcile(ctx, req)
+		_, err = r.Reconcile(ctx, req)
 		Expect(err).To(MatchError("workflow creation failed"))
 		Expect(events.Events[req.NamespacedName]).To(ContainElement(recorder.Failed{Activity: "create new object", Err: "workflow creation failed"}))
 		Expect(kube.Get(ctx, req.NamespacedName, schedule)).To(Succeed())
