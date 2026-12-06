@@ -9,8 +9,6 @@ The Maintainers of Chaos Mesh, along with their emails, are listed below:
 | Name | Email | Org |
 | --- | --- | --- |
 | Cwen Yin ([cwen0](https://github.com/cwen0)) | [cwen@pingcap.com](mailto:cwen@pingcap.com) | [PingCAP](https://www.pingcap.com/) |
-| Keao Yang ([YangKeao](https://github.com/YangKeao)) | [yangkeao@pingcap.com](mailto:yangkeao@pingcap.com) | [PingCAP](https://www.pingcap.com/) |
-| Calvin Weng ([dcalvin](https://github.com/dcalvin)) | [wenghao@pingcap.com](mailto:wenghao@pingcap.com) | [PingCAP](https://www.pingcap.com/) |
 | Zhiqiang Zhou ([STRRL](https://github.com/STRRL)) | [im@strrl.dev](mailto:im@strrl.dev) | Freelancer |
 | Glen Yang ([g1eny0ung](https://github.com/g1eny0ung)) | [g1enyy0ung@gmail.com](mailto:g1enyy0ung@gmail.com) | Freelancer |
 
