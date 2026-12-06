@@ -79,6 +79,9 @@
                 "imagePullPolicy": {
                     "type": "string"
                 },
+                "iptablesMode": {
+                    "type": "string"
+                },
                 "mtls": {
                     "type": "object",
                     "properties": {

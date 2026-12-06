@@ -72,6 +72,10 @@ spec:
             - /usr/local/bin/chaos-daemon
             - --runtime
             - {{ .Values.chaosDaemon.runtime }}
+          {{- if .Values.chaosDaemon.iptablesMode }}
+            - --iptables-mode
+            - {{ .Values.chaosDaemon.iptablesMode }}
+          {{- end }}
             - --http-port
             - !!str {{ .Values.chaosDaemon.httpPort }}
             - --grpc-port

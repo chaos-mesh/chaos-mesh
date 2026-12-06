@@ -24,12 +24,14 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
 )
 
-func GetIptablesContentByNetNS(pid uint32) (tables iptables.Tables, err error) {
-	return getIptablesContent(true, pid)
+// GetIptablesContentByNetNS dumps the iptables rules in the network namespace
+// of pid with the given iptables-save binary.
+func GetIptablesContentByNetNS(saveCmd string, pid uint32) (tables iptables.Tables, err error) {
+	return getIptablesContent(saveCmd, true, pid)
 }
 
-func getIptablesContent(enterNS bool, pid uint32) (tables iptables.Tables, err error) {
-	builder := bpm.DefaultProcessBuilder("iptables-save", "-c")
+func getIptablesContent(saveCmd string, enterNS bool, pid uint32) (tables iptables.Tables, err error) {
+	builder := bpm.DefaultProcessBuilder(saveCmd, "-c")
 	if enterNS {
 		builder = builder.SetNS(pid, bpm.NetNS)
 	}
