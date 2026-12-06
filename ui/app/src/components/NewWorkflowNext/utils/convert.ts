@@ -23,7 +23,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { Schedule, scheduleInitialValues } from '@/components/AutoForm/data'
 
 import { parsePodsOrPhysicalMachines } from '@/lib/formikhelpers'
-import { arrToObjBySep, isDeepEmpty, objToArrBySep } from '@/lib/utils'
+import { arrToObjBySep, isCloudChaos, isDeepEmpty, objToArrBySep } from '@/lib/utils'
 
 export enum ExperimentKind {
   AWSChaos = 'AWSChaos',
@@ -81,6 +81,13 @@ export interface Template {
 
 export function nodeExperimentToTemplate(node: NodeExperiment): Template {
   const { id, kind, name, templateType, deadline, scheduled, ...rest } = JSON.parse(JSON.stringify(node))
+
+  if (isCloudChaos(templateType)) {
+    // Cloud chaos targets cloud resources instead of pods, so it has no selector, mode, or value fields.
+    delete rest.selector
+    delete rest.mode
+    delete rest.value
+  }
 
   if (scheduled) {
     const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...restrest } = rest

@@ -83,3 +83,17 @@ export function sanitize(obj: any) {
 export function concatKindAction(kind: string, action?: string) {
   return `${kind}${action ? ` / ${action}` : ''}`
 }
+
+/**
+ * Check if the kind is a cloud chaos (AWSChaos, GCPChaos, or AzureChaos).
+ *
+ * Cloud chaos targets cloud resources instead of pods,
+ * so its spec has no `selector`, `mode`, or `value` fields.
+ *
+ * @export
+ * @param {string} kind
+ * @return {boolean}
+ */
+export function isCloudChaos(kind: string): boolean {
+  return kind === 'AWSChaos' || kind === 'GCPChaos' || kind === 'AzureChaos'
+}
