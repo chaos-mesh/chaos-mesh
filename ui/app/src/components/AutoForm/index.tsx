@@ -33,7 +33,7 @@ import Scope from '@/components/Scope'
 import Mode from '@/components/Scope/Mode'
 import { T } from '@/components/T'
 
-import { concatKindAction } from '@/lib/utils'
+import { concatKindAction, isCloudChaos } from '@/lib/utils'
 
 import Info from './Info'
 import Schedule from './Schedule'
@@ -76,7 +76,10 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
 
   const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
   const noScope =
-    kind === SpecialTemplateType.Suspend || kind === SpecialTemplateType.Serial || kind === SpecialTemplateType.Parallel
+    kind === SpecialTemplateType.Suspend ||
+    kind === SpecialTemplateType.Serial ||
+    kind === SpecialTemplateType.Parallel ||
+    isCloudChaos(kind)
 
   const [initialValues, setInitialValues] = useState<FormikValues>({
     id,
@@ -355,7 +358,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                   <Typography variant="h6">
                     <T id="newE.steps.scope" />
                   </Typography>
-                  {hasSelector ? (
+                  {hasSelector || isCloudChaos(kind) ? (
                     <Scope
                       env={kind === 'PhysicalMachineChaos' ? 'physic' : 'k8s'}
                       kind={kind}

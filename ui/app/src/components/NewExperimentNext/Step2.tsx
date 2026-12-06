@@ -34,6 +34,8 @@ import { Fields as ScheduleSpecificFields, data as scheduleSpecificData } from '
 import Scope from '@/components/Scope'
 import i18n from '@/components/T'
 
+import { isCloudChaos } from '@/lib/utils'
+
 import basicData, { schema as basicSchema } from './data/basic'
 import Scheduler from './form/Scheduler'
 
@@ -50,7 +52,7 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
     basic,
   } = useExperimentStore()
   const { setBasic, setStep2 } = useExperimentActions()
-  const scopeDisabled = kind === 'AWSChaos' || kind === 'GCPChaos'
+  const scopeDisabled = isCloudChaos(kind)
   const schema = basicSchema({ env, scopeDisabled, scheduled: inSchedule, needDeadline: inWorkflow })
   const originalInit = useMemo(
     () =>
