@@ -16,11 +16,14 @@
 package chaosdaemon
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"os/exec"
 	"strings"
 
+	"github.com/go-logr/logr"
 	"github.com/golang/protobuf/ptypes/empty"
 	"github.com/pkg/errors"
 
@@ -29,9 +32,7 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/util"
 )
 
-const (
-	chainAlreadyExistErr = "Chain already exists."
-)
+const iptablesChainAlreadyExistErr = "Chain already exists"
 
 var filterTableUnavailableSubstrings = []string{
 	"Table does not exist",
@@ -54,8 +55,8 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 		}
 	}
 
-	iptables := iptablesClient{ctx: ctx, enterNS: req.EnterNS, pid: pid}
-	if err := iptables.reconcileChains(req.Chains); err != nil {
+	iptables := s.buildIptablesClient(ctx, req.EnterNS, pid)
+	if err := iptables.reconcileChains(log, req.Chains); err != nil {
 		log.Error(err, "error while reconciling iptables chains")
 		return nil, err
 	}
@@ -67,11 +68,16 @@ type iptablesClient struct {
 	ctx     context.Context
 	enterNS bool
 	pid     uint32
+	mode    IPTablesMode
 }
 
 type iptablesChain struct {
 	Name  string
 	Rules []string
+}
+
+func (s *DaemonServer) buildIptablesClient(ctx context.Context, enterNS bool, pid uint32) iptablesClient {
+	return iptablesClient{ctx: ctx, enterNS: enterNS, pid: pid, mode: s.iptablesMode}
 }
 
 func isFirewallFamilyUnavailable(out []byte, err error) bool {
@@ -106,7 +112,7 @@ func (iptables *iptablesClient) probeFamily(version pb.IpVersion) (unavailErr er
 	return wrapped, nil
 }
 
-func (iptables *iptablesClient) reconcileChains(chains []*pb.Chain) error {
+func (iptables *iptablesClient) reconcileChains(log logr.Logger, chains []*pb.Chain) error {
 	for _, chain := range chains {
 		if chain.IpVersion != pb.IpVersion_IPv4 && chain.IpVersion != pb.IpVersion_IPv6 {
 			return errors.Errorf("unknown ip version %d", chain.IpVersion)
@@ -136,8 +142,10 @@ func (iptables *iptablesClient) reconcileChains(chains []*pb.Chain) error {
 	}
 
 	for _, version := range versions {
+		ipv6 := version == pb.IpVersion_IPv6
+		iptables.removeChaosChainsFromBackend(log, ipv6, iptables.mode.other())
 		if unavailable[version] == nil {
-			if err := iptables.initializeEnv(version == pb.IpVersion_IPv6); err != nil {
+			if err := iptables.initializeEnv(ipv6); err != nil {
 				return err
 			}
 		}
@@ -152,6 +160,95 @@ func (iptables *iptablesClient) reconcileChains(chains []*pb.Chain) error {
 	}
 
 	return nil
+}
+
+// removeChaosChainsFromBackend removes the chaos chains from the filter table
+// of the given backend. It is best effort: the backend may be unavailable on
+// the node, so failures are logged and never returned.
+func (iptables *iptablesClient) removeChaosChainsFromBackend(log logr.Logger, ipv6 bool, mode IPTablesMode) {
+	if mode == IPTablesModeInstalled {
+		return
+	}
+
+	// Do not pass "-t filter": with the legacy backend it could make the
+	// kernel create the table. Dumping all tables only reads existing ones.
+	out, err := iptables.command(mode.iptablesSaveBinary(ipv6)).Output()
+	if err != nil {
+		log.V(1).Info("skip removing chaos chains from the other iptables backend", "backend", mode, "error", err.Error())
+		return
+	}
+
+	commands := buildChaosChainsRemoval(ipv6, out)
+	if len(commands) == 0 {
+		return
+	}
+
+	log.Info("removing chaos chains left in the other iptables backend", "backend", mode)
+	cmd := mode.iptablesBinary(ipv6)
+	for _, args := range commands {
+		if out, err := iptables.command(cmd, append([]string{"-w"}, args...)...).CombinedOutput(); err != nil {
+			log.Error(util.EncodeOutputToError(out, err), "fail to remove chaos chain from the other iptables backend", "backend", mode, "args", args)
+		}
+	}
+}
+
+// buildChaosChainsRemoval parses iptables-save output and returns the
+// arguments which remove the chaos chains from the filter table: the jumps
+// from the built-in chains first, then the chaos chains and the chains they
+// jump to.
+func buildChaosChainsRemoval(ipv6 bool, save []byte) [][]string {
+	inputChain := chaosChainName(ipv6, "INPUT")
+	outputChain := chaosChainName(ipv6, "OUTPUT")
+	definedChains := map[string]bool{}
+	ruleLines := map[string]bool{}
+	var childChains []string
+	seenChildren := map[string]bool{}
+
+	inFilter := false
+	scanner := bufio.NewScanner(bytes.NewReader(save))
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		switch {
+		case strings.HasPrefix(line, "*"):
+			inFilter = line == "*filter"
+		case !inFilter:
+		case strings.HasPrefix(line, ":"):
+			if fields := strings.Fields(line[1:]); len(fields) > 0 {
+				definedChains[fields[0]] = true
+			}
+		case strings.HasPrefix(line, "-A "):
+			ruleLines[line] = true
+			fields := strings.Fields(line)
+			if len(fields) == 4 && fields[2] == "-j" && (fields[1] == inputChain || fields[1] == outputChain) && !seenChildren[fields[3]] {
+				seenChildren[fields[3]] = true
+				childChains = append(childChains, fields[3])
+			}
+		}
+	}
+
+	var commands [][]string
+	var roots []string
+	for _, direction := range []string{"INPUT", "OUTPUT"} {
+		chain := chaosChainName(ipv6, direction)
+		if ruleLines["-A "+direction+" -j "+chain] {
+			commands = append(commands, []string{"-D", direction, "-j", chain})
+		}
+		if definedChains[chain] {
+			roots = append(roots, chain)
+			commands = append(commands, []string{"-F", chain})
+		}
+	}
+	for _, child := range childChains {
+		if definedChains[child] {
+			commands = append(commands, []string{"-F", child}, []string{"-X", child})
+		}
+	}
+	for _, root := range roots {
+		commands = append(commands, []string{"-X", root})
+	}
+
+	return commands
 }
 
 func (iptables *iptablesClient) setIptablesChains(chains []*pb.Chain) error {
@@ -281,12 +378,18 @@ func chaosChainName(ipv6 bool, direction string) string {
 	return "CHAOS-" + direction
 }
 
-func (iptables *iptablesClient) run(ipv6 bool, args ...string) ([]byte, error) {
-	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd(ipv6), append([]string{"-w"}, args...)...).SetContext(iptables.ctx)
+// command builds a command which runs in the target network namespace when
+// enterNS is set.
+func (iptables *iptablesClient) command(name string, args ...string) *bpm.ManagedCommand {
+	processBuilder := bpm.DefaultProcessBuilder(name, args...).SetContext(iptables.ctx)
 	if iptables.enterNS {
 		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
 	}
-	return processBuilder.Build(iptables.ctx).CombinedOutput()
+	return processBuilder.Build(iptables.ctx)
+}
+
+func (iptables *iptablesClient) run(ipv6 bool, args ...string) ([]byte, error) {
+	return iptables.command(iptables.mode.iptablesBinary(ipv6), append([]string{"-w"}, args...)...).CombinedOutput()
 }
 
 // createNewChain will cover existing chain
@@ -294,7 +397,7 @@ func (iptables *iptablesClient) createNewChain(ipv6 bool, chain *iptablesChain) 
 	out, err := iptables.run(ipv6, "-N", chain.Name)
 
 	if (err == nil && len(out) == 0) ||
-		(err != nil && strings.Contains(string(out), chainAlreadyExistErr)) {
+		(err != nil && strings.Contains(string(out), iptablesChainAlreadyExistErr)) {
 		return iptables.deleteAndWriteRules(ipv6, chain)
 	}
 
@@ -346,11 +449,4 @@ func (iptables *iptablesClient) flushIptablesChain(ipv6 bool, chain *iptablesCha
 	}
 
 	return nil
-}
-
-func iptablesCmd(ipv6 bool) string {
-	if ipv6 {
-		return "ip6tables"
-	}
-	return "iptables"
 }

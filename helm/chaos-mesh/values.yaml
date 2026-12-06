@@ -214,6 +214,10 @@ chaosDaemon:
   # runtime specifies which container runtime to use. Currently
   # we only supports docker, containerd and CRI-O.
   runtime: docker
+  # iptablesMode specifies which iptables backend chaos-daemon uses.
+  # Available values: auto, legacy, nft.
+  # "auto" detects the backend used by the host at startup.
+  iptablesMode: auto
   # socketPath specifies the path of container runtime socket on the host.
   socketPath: /var/run/docker.sock
 
