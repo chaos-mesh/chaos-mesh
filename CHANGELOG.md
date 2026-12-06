@@ -14,7 +14,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
-- Nothing
+- Package [Toda v0.4.1](https://github.com/chaos-mesh/toda/releases/tag/v0.4.1) in the chaos-daemon image to support IOChaos on ARM64 nodes and preserve rules that use symlinked mount paths [#5304](https://github.com/chaos-mesh/chaos-mesh/pull/5304)
 
 ### Deprecated
 
