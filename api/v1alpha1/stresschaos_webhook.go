@@ -38,7 +38,7 @@ func (in *StressChaosSpec) Validate(_ any, path *field.Path) field.ErrorList {
 		}
 	}
 	if in.Stressors != nil && in.Stressors.MemoryStressor != nil {
-		if err := in.Stressors.MemoryStressor.validateSize(path.Child("stressors", "memory"), in.StressngStressors == ""); err != nil {
+		if err := in.Stressors.MemoryStressor.ValidateSize(path.Child("stressors", "memory"), in.StressngStressors == ""); err != nil {
 			return field.ErrorList{err}
 		}
 	}
@@ -107,7 +107,9 @@ func memorySizeOverride(options []string) (*string, error) {
 	return size, nil
 }
 
-func (in *MemoryStressor) validateSize(path *field.Path, active bool) *field.Error {
+// ValidateSize checks the size field and requires a positive effective size when
+// the memory stressor is active and has workers.
+func (in *MemoryStressor) ValidateSize(path *field.Path, active bool) *field.Error {
 	sizePath := path.Child("size")
 	size := in.Size
 	positive, err := positiveMemorySize(size)

@@ -113,14 +113,16 @@ type Stressors struct {
 	CPUStressor *CPUStressor `json:"cpu,omitempty"`
 }
 
-// Normalize the stressors to comply with stress-ng
+// Normalize returns the stress-ng CPU arguments and memStress memory arguments.
+//
+// Deprecated: The StressChaos controller builds daemon arguments from the structured stressors.
 func (in *Stressors) Normalize() (cpuStressors string, memoryStressors string, err error) {
 	cpuStressors = ""
 	memoryStressors = ""
 	err = nil
 
 	if memory := in.MemoryStressor; memory != nil && memory.Workers != 0 {
-		if err := memory.validateSize(field.NewPath("stressors", "memory"), true); err != nil {
+		if err := memory.ValidateSize(field.NewPath("stressors", "memory"), true); err != nil {
 			return "", "", err
 		}
 		args := []string{"--workers", strconv.Itoa(memory.Workers)}
