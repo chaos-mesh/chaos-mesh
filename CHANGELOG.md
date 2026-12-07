@@ -30,7 +30,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
-- Package [Toda v0.5.0](https://github.com/chaos-mesh/toda/releases/tag/v0.5.0) in the chaos-daemon image to support read-only ioctl passthrough and fault injection, fix inode identity, and preserve operations on open files after unlink or rename-overwrite
+- Package [Toda v0.5.0](https://github.com/chaos-mesh/toda/releases/tag/v0.5.0) in the chaos-daemon image to support read-only ioctl passthrough and fault injection, fix inode identity, and preserve operations on open files after unlink or rename-overwrite [#5311](https://github.com/chaos-mesh/chaos-mesh/pull/5311)
 - Package [Toda v0.4.1](https://github.com/chaos-mesh/toda/releases/tag/v0.4.1) in the chaos-daemon image to support IOChaos on ARM64 nodes and preserve rules that use symlinked mount paths [#5304](https://github.com/chaos-mesh/chaos-mesh/pull/5304)
 - Detect the host iptables backend (`nft` or `legacy`) at runtime in `chaos-daemon` instead of forcing `iptables-legacy` at image build time, with a `--iptables-mode` / `chaosDaemon.iptablesMode` (`auto`, `legacy`, `nft`) override. Stale Chaos Mesh rules left in the other backend are cleaned up automatically, though finishing active `NetworkChaos` experiments before upgrading is still recommended [#4959](https://github.com/chaos-mesh/chaos-mesh/pull/4959)
 - Avoid unnecessary Pod rollouts when cert-manager manages the certificates [#5246](https://github.com/chaos-mesh/chaos-mesh/pull/5246)
