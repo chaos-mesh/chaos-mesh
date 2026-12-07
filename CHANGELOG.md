@@ -75,6 +75,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Deprecated
 
+- Deprecate the `Stressors.Normalize()` Go method while preserving compatibility for existing callers [#5310](https://github.com/chaos-mesh/chaos-mesh/pull/5310)
 - Remove install.sh [#4853](https://github.com/chaos-mesh/chaos-mesh/pull/4853)
 
 ### Removed
