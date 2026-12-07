@@ -79,6 +79,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Removed
 
+- Remove the Dashboard StatusCheck template ConfigMap helpers from the `api/v1alpha1` Go package. Existing templates continue to use the same ConfigMap format [#5309](https://github.com/chaos-mesh/chaos-mesh/pull/5309)
 - Remove unused `source_port` and `egress_port` fields from the chaos-daemon `Tc` protobuf message; they were never set by the Kubernetes controllers [#5056](https://github.com/chaos-mesh/chaos-mesh/pull/5056)
 - Remove unused `CopyTaskMap` function [#4983](https://github.com/chaos-mesh/chaos-mesh/pull/4983)
 
