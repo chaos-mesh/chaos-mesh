@@ -22,7 +22,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Removed
 
-- Nothing
+- Remove the Dashboard StatusCheck template ConfigMap helpers from the `api/v1alpha1` Go package. Existing templates continue to use the same ConfigMap format [#5309](https://github.com/chaos-mesh/chaos-mesh/pull/5309)
 
 ### Fixed
 
