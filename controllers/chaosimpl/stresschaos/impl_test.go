@@ -175,7 +175,7 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
 )
 
 var _ = Describe("StressChaos memoryHigh and pageCache", func() {
-	It("forwards memoryHigh and pageCache specs and recovers them cleanly", func(ctx SpecContext) {
+	It("forwards memoryHigh and pageCache specs, requires daemon ack, and recovers the original container", func(ctx SpecContext) {
 		var applyReq *pb.ExecStressRequest
 		var cancelReq *pb.CancelStressRequest
 		daemon := &memoryCacheStressDaemon{
@@ -183,7 +183,9 @@ var _ = Describe("StressChaos memoryHigh and pageCache", func() {
 				applyReq = req
 				return &pb.ExecStressResponse{
 					MemoryHighApplied:    true,
-					PageCacheInstanceUid: "pc-worker-1",
+					MemoryHighOriginal:   "805306368",
+					PageCacheApplied:     true,
+					PageCacheInstanceUid: req.InjectionId,
 				}, nil
 			},
 			onCancel: func(req *pb.CancelStressRequest) error {
@@ -191,8 +193,9 @@ var _ = Describe("StressChaos memoryHigh and pageCache", func() {
 				return nil
 			},
 		}
-		_, impl := newStressTestImpl(daemon)
+		cli, impl := newStressTestImpl(daemon)
 		chaos := &v1alpha1.StressChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "mem-cache", UID: "stress-uid-1"},
 			Spec: v1alpha1.StressChaosSpec{
 				Stressors: &v1alpha1.Stressors{
 					MemoryHigh: &v1alpha1.MemoryHighStressor{Limit: "60%"},
@@ -208,22 +211,63 @@ var _ = Describe("StressChaos memoryHigh and pageCache", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(phase).To(Equal(v1alpha1.Injected))
 		Expect(applyReq).NotTo(BeNil())
+		Expect(applyReq.InjectionId).To(Equal("stress-uid-1/" + stressTarget))
 		Expect(applyReq.MemoryHigh).To(Equal(&pb.MemoryHighSpec{LimitPercent: 60}))
 		Expect(applyReq.PageCache).To(Equal(&pb.PageCacheSpec{
 			Paths:      []string{"/milvus/data"},
 			IntervalNs: int64(5 * time.Second),
 		}))
 		Expect(chaos.Status.Instances[stressTarget].MemoryHighApplied).To(BeTrue())
-		Expect(chaos.Status.Instances[stressTarget].PageCacheUID).To(Equal("pc-worker-1"))
+		Expect(chaos.Status.Instances[stressTarget].MemoryHighTarget).To(Equal("containerd://app"))
+		Expect(chaos.Status.Instances[stressTarget].MemoryHighOriginal).To(Equal("805306368"))
+		Expect(chaos.Status.Instances[stressTarget].PageCacheApplied).To(BeTrue())
+		Expect(chaos.Status.Instances[stressTarget].PageCacheUID).To(Equal("stress-uid-1/" + stressTarget))
+
+		// Simulate container restart: pod now has a replacement container ID,
+		// but recovery must still send the originally injected container ID.
+		pod := &v1.Pod{}
+		Expect(cli.Get(ctx, client.ObjectKey{Namespace: "default", Name: "target"}, pod)).To(Succeed())
+		pod.Status.ContainerStatuses[0].ContainerID = "containerd://replacement"
+		Expect(cli.Update(ctx, pod)).To(Succeed())
 
 		phase, err = impl.Impl.Recover(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, chaos)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(phase).To(Equal(v1alpha1.NotInjected))
 		Expect(cancelReq).NotTo(BeNil())
 		Expect(cancelReq.Target).To(Equal("containerd://app"))
+		Expect(cancelReq.InjectionId).To(Equal("stress-uid-1/" + stressTarget))
 		Expect(cancelReq.RecoverMemoryHigh).To(BeTrue())
-		Expect(cancelReq.PageCacheInstanceUid).To(Equal("pc-worker-1"))
+		Expect(cancelReq.MemoryHighOriginal).To(Equal("805306368"))
+		Expect(cancelReq.HasMemoryHighOriginal).To(BeTrue())
+		Expect(cancelReq.PageCacheInstanceUid).To(Equal("stress-uid-1/" + stressTarget))
 		Expect(chaos.Status.Instances).To(BeEmpty())
+	})
+
+	It("rejects unacknowledged memoryHigh or one-shot pageCache responses from older daemons", func(ctx SpecContext) {
+		oldDaemon := &execStressDaemon{requests: make(chan *pb.ExecStressRequest, 2)}
+		_, impl := newStressTestImpl(oldDaemon)
+
+		mhChaos := &v1alpha1.StressChaos{
+			Spec: v1alpha1.StressChaosSpec{
+				Stressors: &v1alpha1.Stressors{
+					MemoryHigh: &v1alpha1.MemoryHighStressor{Limit: "50%"},
+				},
+			},
+		}
+		phase, err := impl.Impl.Apply(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, mhChaos)
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(err).To(MatchError(ContainSubstring("did not acknowledge memoryHigh")))
+
+		pcChaos := &v1alpha1.StressChaos{
+			Spec: v1alpha1.StressChaosSpec{
+				Stressors: &v1alpha1.Stressors{
+					PageCache: &v1alpha1.PageCacheStressor{Paths: []string{"/data"}},
+				},
+			},
+		}
+		phase, err = impl.Impl.Apply(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, pcChaos)
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(err).To(MatchError(ContainSubstring("did not acknowledge pageCache")))
 	})
 })
 

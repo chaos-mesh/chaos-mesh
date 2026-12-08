@@ -57,7 +57,7 @@ func (s *DaemonServer) ExecStressors(ctx context.Context,
 	}
 
 	// cgroup v2 memory.high pressure
-	memoryHighApplied, err := s.applyMemoryHigh(ctx, req)
+	memoryHighApplied, memoryHighOriginal, err := s.applyMemoryHigh(ctx, req)
 	if err != nil {
 		if cpuProc != nil {
 			err = errors.Join(err, stopUnreportedStressor(ctx, cpuProc))
@@ -69,10 +69,16 @@ func (s *DaemonServer) ExecStressors(ctx context.Context,
 	}
 
 	// page cache eviction
-	pageCacheUID, err := s.applyPageCacheEviction(ctx, req)
+	pageCacheApplied, pageCacheUID, err := s.applyPageCacheEviction(ctx, req)
 	if err != nil {
 		if memoryHighApplied {
-			err = errors.Join(err, s.recoverMemoryHigh(ctx, req.Target))
+			err = errors.Join(err, s.recoverMemoryHigh(ctx, &pb.CancelStressRequest{
+				Target:                req.Target,
+				RecoverMemoryHigh:     true,
+				InjectionId:           req.InjectionId,
+				MemoryHighOriginal:    memoryHighOriginal,
+				HasMemoryHighOriginal: memoryHighOriginal != "",
+			}))
 		}
 		if cpuProc != nil {
 			err = errors.Join(err, stopUnreportedStressor(ctx, cpuProc))
@@ -95,6 +101,8 @@ func (s *DaemonServer) ExecStressors(ctx context.Context,
 		resp.MemoryInstanceUid = memoryProc.UID
 	}
 	resp.MemoryHighApplied = memoryHighApplied
+	resp.MemoryHighOriginal = memoryHighOriginal
+	resp.PageCacheApplied = pageCacheApplied
 	resp.PageCacheInstanceUid = pageCacheUID
 
 	return resp, nil
@@ -142,11 +150,13 @@ func (s *DaemonServer) CancelStressors(ctx context.Context,
 	}
 
 	if req.PageCacheInstanceUid != "" {
-		s.cancelPageCacheEviction(req.PageCacheInstanceUid)
+		if err = s.cancelPageCacheEviction(ctx, req.PageCacheInstanceUid); err != nil {
+			return nil, err
+		}
 	}
 
 	if req.RecoverMemoryHigh {
-		if err = s.recoverMemoryHigh(ctx, req.Target); err != nil {
+		if err = s.recoverMemoryHigh(ctx, req); err != nil {
 			return nil, err
 		}
 	}

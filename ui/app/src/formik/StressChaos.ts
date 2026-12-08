@@ -81,11 +81,51 @@ export const actions = [],
                 'Optional. Size specifies N bytes consumed per vm worker, default is the total available memory. One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB.',
             },
             {
+              field: 'text',
+              label: 'time',
+              value: '',
+              helperText:
+                "Optional. Time specifies how long it takes for the workers' total memory usage to grow linearly to Size. The workers then hold that memory until the experiment ends. Duration controls how long the experiment runs. By default, memory is allocated immediately.",
+            },
+            {
               field: 'number',
               label: 'workers',
               value: 0,
               helperText:
                 'Workers specifies N workers to apply the stressor. Maximum 8192 workers can run by stress-ng',
+            },
+          ],
+        },
+        {
+          field: 'ref',
+          label: 'memoryHigh',
+          children: [
+            {
+              field: 'text',
+              label: 'limit',
+              value: '',
+              helperText:
+                'Limit sets the target cgroup v2 memory.high value. Supports absolute byte sizes without spaces (e.g. "512MiB", "1GB", "536870912") or a percentage of the container\'s cgroup v2 memory.max (e.g. "50%").',
+            },
+          ],
+        },
+        {
+          field: 'ref',
+          label: 'pageCache',
+          children: [
+            {
+              field: 'text',
+              label: 'interval',
+              value: '',
+              helperText:
+                'Optional. Interval optionally repeats page cache eviction on a fixed cadence until the experiment ends (e.g. "5s", "500ms"). When omitted, eviction runs once on injection.',
+            },
+            {
+              field: 'label',
+              label: 'paths',
+              value: [],
+              helperText:
+                'Paths lists absolute file or directory paths inside the target container whose OS page cache entries should be evicted.',
             },
           ],
         },

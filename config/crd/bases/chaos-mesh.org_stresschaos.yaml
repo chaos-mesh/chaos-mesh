@@ -389,6 +389,14 @@ spec:
                       description: MemoryHighApplied indicates whether cgroup v2 memory.high
                         pressure was applied
                       type: boolean
+                    memoryHighOriginal:
+                      description: MemoryHighOriginal stores the pre-existing cgroup
+                        v2 memory.high value before injection
+                      type: string
+                    memoryHighTarget:
+                      description: MemoryHighTarget records the immutable runtime
+                        container ID whose cgroup v2 memory.high was modified
+                      type: string
                     memoryStartTime:
                       description: MemoryStartTime specifies when the memStress starts
                       format: date-time
@@ -396,6 +404,10 @@ spec:
                     memoryUid:
                       description: MemoryUID is the memStress identifier
                       type: string
+                    pageCacheApplied:
+                      description: PageCacheApplied indicates whether page cache eviction
+                        was acknowledged by chaos-daemon
+                      type: boolean
                     pageCacheUid:
                       description: PageCacheUID is the identifier for the periodic
                         page cache eviction worker

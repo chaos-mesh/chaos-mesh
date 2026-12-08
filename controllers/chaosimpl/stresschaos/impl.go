@@ -45,6 +45,13 @@ type Impl struct {
 	decoder *utils.ContainerRecordDecoder
 }
 
+func stressInjectionID(stresschaos *v1alpha1.StressChaos, recordID string) string {
+	if stresschaos.UID != "" {
+		return fmt.Sprintf("%s/%s", stresschaos.UID, recordID)
+	}
+	return fmt.Sprintf("%s/%s/%s", stresschaos.Namespace, stresschaos.Name, recordID)
+}
+
 func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
 	decodedContainer, err := impl.decoder.DecodeContainerRecord(ctx, records[index], obj)
 	pbClient := decodedContainer.PbClient
@@ -89,16 +96,30 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		MemoryHigh:      memoryHigh,
 		PageCache:       pageCache,
 	}
+	if memoryHigh != nil || pageCache != nil {
+		req.InjectionId = stressInjectionID(stresschaos, records[index].Id)
+	}
 	if stresschaos.Spec.Stressors != nil && stresschaos.Spec.Stressors.MemoryStressor != nil {
 		req.OomScoreAdj = int32(stresschaos.Spec.Stressors.MemoryStressor.OOMScoreAdj)
 	}
 	res, err := pbClient.ExecStressors(ctx, &req)
-
 	if err != nil {
 		return v1alpha1.NotInjected, err
 	}
-	// TODO: support custom status
-	stresschaos.Status.Instances[records[index].Id] = v1alpha1.StressInstance{
+
+	if memoryHigh != nil && !res.MemoryHighApplied {
+		return v1alpha1.NotInjected, errors.New("chaos-daemon did not acknowledge memoryHigh stressor; ensure chaos-daemon is upgraded")
+	}
+	if pageCache != nil {
+		if !res.PageCacheApplied {
+			return v1alpha1.NotInjected, errors.New("chaos-daemon did not acknowledge pageCache stressor; ensure chaos-daemon is upgraded")
+		}
+		if pageCache.IntervalNs > 0 && res.PageCacheInstanceUid == "" {
+			return v1alpha1.NotInjected, errors.New("chaos-daemon did not return a periodic pageCache worker UID; ensure chaos-daemon is upgraded")
+		}
+	}
+
+	instance := v1alpha1.StressInstance{
 		UID: res.CpuInstance,
 		StartTime: &metav1.Time{
 			Time: time.Unix(res.CpuStartTime/1000, (res.CpuStartTime%1000)*int64(time.Millisecond)),
@@ -108,8 +129,16 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			Time: time.Unix(res.MemoryStartTime/1000, (res.MemoryStartTime%1000)*int64(time.Millisecond)),
 		},
 		MemoryHighApplied: res.MemoryHighApplied,
+		PageCacheApplied:  res.PageCacheApplied,
 		PageCacheUID:      res.PageCacheInstanceUid,
 	}
+	if res.MemoryHighApplied {
+		instance.MemoryHighTarget = containerID
+		instance.MemoryHighOriginal = res.MemoryHighOriginal
+	}
+
+	// TODO: support custom status
+	stresschaos.Status.Instances[records[index].Id] = instance
 
 	return v1alpha1.Injected, nil
 }
@@ -180,6 +209,16 @@ func buildStressArgs(stressors *v1alpha1.Stressors) (cpuArgs, memoryArgs string,
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
+	stresschaos := obj.(*v1alpha1.StressChaos)
+	if stresschaos.Status.Instances == nil {
+		return v1alpha1.NotInjected, nil
+	}
+	instance, ok := stresschaos.Status.Instances[records[index].Id]
+	if !ok {
+		impl.Log.Info("Pod seems already recovered", "record", records[index].Id)
+		return v1alpha1.NotInjected, nil
+	}
+
 	decodedContainer, err := impl.decoder.DecodeContainerRecord(ctx, records[index], obj)
 	pbClient := decodedContainer.PbClient
 	if pbClient != nil {
@@ -187,21 +226,13 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	}
 	if err != nil {
 		if errors.Is(err, utils.ErrContainerNotFound) {
+			delete(stresschaos.Status.Instances, records[index].Id)
 			// pretend the disappeared container has been recovered
 			return v1alpha1.NotInjected, nil
 		}
 		return v1alpha1.Injected, err
 	}
 
-	stresschaos := obj.(*v1alpha1.StressChaos)
-	if stresschaos.Status.Instances == nil {
-		return v1alpha1.NotInjected, nil
-	}
-	instance, ok := stresschaos.Status.Instances[records[index].Id]
-	if !ok {
-		impl.Log.Info("Pod seems already recovered", "pod", decodedContainer.Pod.UID)
-		return v1alpha1.NotInjected, nil
-	}
 	req := &pb.CancelStressRequest{
 		CpuInstance:          instance.UID,
 		MemoryInstance:       instance.MemoryUID,
@@ -209,7 +240,14 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		PageCacheInstanceUid: instance.PageCacheUID,
 	}
 	if instance.MemoryHighApplied {
-		req.Target = decodedContainer.ContainerID
+		target := instance.MemoryHighTarget
+		if target == "" {
+			target = decodedContainer.ContainerID
+		}
+		req.Target = target
+		req.InjectionId = stressInjectionID(stresschaos, records[index].Id)
+		req.MemoryHighOriginal = instance.MemoryHighOriginal
+		req.HasMemoryHighOriginal = instance.MemoryHighOriginal != ""
 	}
 	if instance.StartTime != nil {
 		req.CpuStartTime = instance.StartTime.UnixNano() / int64(time.Millisecond)

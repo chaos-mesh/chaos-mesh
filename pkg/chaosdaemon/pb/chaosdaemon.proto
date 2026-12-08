@@ -205,6 +205,7 @@ message ExecStressRequest {
   int32 oomScoreAdj = 7;
   MemoryHighSpec memoryHigh = 8;
   PageCacheSpec pageCache = 9;
+  string injectionId = 10;
 }
 
 message MemoryHighSpec {
@@ -226,6 +227,8 @@ message ExecStressResponse {
   string memoryInstanceUid = 6;
   bool memoryHighApplied = 7;
   string pageCacheInstanceUid = 8;
+  bool pageCacheApplied = 9;
+  string memoryHighOriginal = 10;
 }
 
 message CancelStressRequest {
@@ -238,6 +241,9 @@ message CancelStressRequest {
   string target = 7;
   bool recoverMemoryHigh = 8;
   string pageCacheInstanceUid = 9;
+  string injectionId = 10;
+  string memoryHighOriginal = 11;
+  bool hasMemoryHighOriginal = 12;
 }
 
 message ApplyIOChaosRequest {

@@ -23,6 +23,10 @@ import (
 	pb "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 )
 
+type memoryHighRegistry struct{}
+
+type pageCacheRegistry struct{}
+
 func (s *DaemonServer) ExecStressors(context.Context, *pb.ExecStressRequest) (*pb.ExecStressResponse, error) {
 	return nil, nil
 }

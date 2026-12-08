@@ -913,7 +913,10 @@ export interface V1alpha1IOChaosSpec {
    * +optional
    */
   value?: string
-  /** VolumePath represents the mount path of injected volume */
+  /**
+   * VolumePath represents the mount path of injected volume
+   * +kubebuilder:validation:MinLength=1
+   */
   volumePath?: string
 }
 
@@ -2375,6 +2378,33 @@ export interface V1alpha1MemoryStressor {
   workers?: number
 }
 
+export interface V1alpha1MemoryHighStressor {
+  /**
+   * Limit sets the target cgroup v2 memory.high value.
+   * Supports absolute byte sizes without spaces (e.g. "512MiB", "1GB", "536870912")
+   * or a percentage of the container's cgroup v2 memory.max (e.g. "50%").
+   * +kubebuilder:validation:MinLength=1
+   * +kubebuilder:validation:MaxLength=64
+   */
+  limit?: string
+}
+
+export interface V1alpha1PageCacheStressor {
+  /**
+   * Interval optionally repeats page cache eviction on a fixed cadence until the
+   * experiment ends (e.g. "5s", "500ms"). When omitted, eviction runs once on injection.
+   * +optional
+   */
+  interval?: string
+  /**
+   * Paths lists absolute file or directory paths inside the target container whose
+   * OS page cache entries should be evicted.
+   * +kubebuilder:validation:MinItems=1
+   * +kubebuilder:validation:MaxItems=64
+   */
+  paths?: string[]
+}
+
 export interface V1alpha1Stressors {
   /**
    * CPUStressor stresses CPU out
@@ -2386,6 +2416,18 @@ export interface V1alpha1Stressors {
    * +optional
    */
   memory?: V1alpha1MemoryStressor
+  /**
+   * MemoryHigh applies gentle cgroup v2 memory pressure by lowering memory.high
+   * without modifying memory.max.
+   * +optional
+   */
+  memoryHigh?: V1alpha1MemoryHighStressor
+  /**
+   * PageCache evicts OS page cache entries for files under the configured paths
+   * inside the target container using posix_fadvise(POSIX_FADV_DONTNEED).
+   * +optional
+   */
+  pageCache?: V1alpha1PageCacheStressor
 }
 
 export interface V1alpha1StressChaosSpec {

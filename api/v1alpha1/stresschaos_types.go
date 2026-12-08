@@ -102,6 +102,15 @@ type StressInstance struct {
 	// MemoryHighApplied indicates whether cgroup v2 memory.high pressure was applied
 	// +optional
 	MemoryHighApplied bool `json:"memoryHighApplied,omitempty"`
+	// MemoryHighTarget records the immutable runtime container ID whose cgroup v2 memory.high was modified
+	// +optional
+	MemoryHighTarget string `json:"memoryHighTarget,omitempty"`
+	// MemoryHighOriginal stores the pre-existing cgroup v2 memory.high value before injection
+	// +optional
+	MemoryHighOriginal string `json:"memoryHighOriginal,omitempty"`
+	// PageCacheApplied indicates whether page cache eviction was acknowledged by chaos-daemon
+	// +optional
+	PageCacheApplied bool `json:"pageCacheApplied,omitempty"`
 	// PageCacheUID is the identifier for the periodic page cache eviction worker
 	// +optional
 	PageCacheUID string `json:"pageCacheUid,omitempty"`
