@@ -52,9 +52,20 @@ type blockDeviceRoots struct {
 func (s *DaemonServer) ApplyBlockChaos(ctx context.Context, req *pb.ApplyBlockChaosRequest) (*pb.ApplyBlockChaosResponse, error) {
 	log := s.getLoggerFromContext(ctx)
 
-	if req.Action != pb.ApplyBlockChaosRequest_Delay {
+	switch req.Action {
+	case pb.ApplyBlockChaosRequest_Delay:
+		return s.applyBlockDelay(ctx, req)
+	case pb.ApplyBlockChaosRequest_Throttle:
+		return s.applyBlockThrottle(ctx, req)
+	default:
+		log.Info("unknown block chaos action", "action", req.Action)
 		return nil, errors.New("unknown action")
 	}
+}
+
+func (s *DaemonServer) applyBlockDelay(ctx context.Context, req *pb.ApplyBlockChaosRequest) (*pb.ApplyBlockChaosResponse, error) {
+	log := s.getLoggerFromContext(ctx)
+
 	if req.Delay == nil {
 		return nil, errors.New("block IO delay specification is required")
 	}
@@ -161,19 +172,26 @@ func enableIOEMElevator(schedulerPath string) error {
 func (s *DaemonServer) RecoverBlockChaos(ctx context.Context, req *pb.RecoverBlockChaosRequest) (*empty.Empty, error) {
 	log := s.getLoggerFromContext(ctx)
 
-	c, err := newBlockChaosDriver()
-	if err != nil {
-		log.Error(err, "create chaos-driver client")
-		return nil, err
-	}
-	defer c.Close()
+	switch req.Action {
+	case pb.ApplyBlockChaosRequest_Delay:
+		c, err := newBlockChaosDriver()
+		if err != nil {
+			log.Error(err, "create chaos-driver client")
+			return nil, err
+		}
+		defer c.Close()
 
-	log.Info("Recovering IOEM", "injectionId", req.InjectionId)
-	err = c.Recover(int(req.InjectionId))
-	if err != nil {
-		log.Error(err, "recover injection", "id", req.InjectionId)
-		return nil, err
-	}
+		log.Info("Recovering IOEM", "injectionId", req.InjectionId)
+		err = c.Recover(int(req.InjectionId))
+		if err != nil {
+			log.Error(err, "recover injection", "id", req.InjectionId)
+			return nil, err
+		}
 
-	return &empty.Empty{}, nil
+		return &empty.Empty{}, nil
+	case pb.ApplyBlockChaosRequest_Throttle:
+		return s.recoverBlockThrottle(ctx, req)
+	default:
+		return nil, errors.New("unknown action")
+	}
 }

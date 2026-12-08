@@ -2795,17 +2795,19 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockChaosAction": {
             "type": "string",
             "enum": [
-                "delay"
+                "delay",
+                "throttle"
             ],
             "x-enum-varnames": [
-                "BlockDelay"
+                "BlockDelay",
+                "BlockThrottle"
             ]
         },
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockChaosSpec": {
             "type": "object",
             "properties": {
                 "action": {
-                    "description": "Action defines the specific block chaos action.\nSupported action: delay\n+kubebuilder:validation:Enum=delay",
+                    "description": "Action defines the specific block chaos action.\nSupported actions: delay, throttle\n+kubebuilder:validation:Enum=delay;throttle",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockChaosAction"
@@ -2851,6 +2853,14 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "throttle": {
+                    "description": "Throttle defines cgroup v2 io.max block I/O throttling limits.\n+optional",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockThrottleSpec"
+                        }
+                    ]
+                },
                 "value": {
                     "description": "Value is required when the mode is set to ` + "`" + `FixedMode` + "`" + ` / ` + "`" + `FixedPercentMode` + "`" + ` / ` + "`" + `RandomMaxPercentMode` + "`" + `.\nIf ` + "`" + `FixedMode` + "`" + `, provide an integer of pods to do chaos action.\nIf ` + "`" + `FixedPercentMode` + "`" + `, provide a number from 0-100 to specify the percent of pods the server can do chaos action.\nIF ` + "`" + `RandomMaxPercentMode` + "`" + `,  provide a number from 0-100 to specify the max percent of pods to do chaos action\n+optional",
                     "type": "string"
@@ -2876,6 +2886,27 @@ const docTemplate = `{
                 "latency": {
                     "description": "Latency defines the latency of every io request.",
                     "type": "string"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockThrottleSpec": {
+            "type": "object",
+            "properties": {
+                "readBytesPerSecond": {
+                    "description": "ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).\nAccepts byte-size strings without spaces such as \"10MB\", \"10MiB\", or \"1048576\".\n+optional",
+                    "type": "string"
+                },
+                "readIOPS": {
+                    "description": "ReadIOPS limits read I/O operations per second (cgroup v2 io.max riops).\n+optional\n+kubebuilder:validation:Minimum=1",
+                    "type": "integer"
+                },
+                "writeBytesPerSecond": {
+                    "description": "WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).\nAccepts byte-size strings without spaces such as \"10MB\", \"10MiB\", or \"1048576\".\n+optional",
+                    "type": "string"
+                },
+                "writeIOPS": {
+                    "description": "WriteIOPS limits write I/O operations per second (cgroup v2 io.max wiops).\n+optional\n+kubebuilder:validation:Minimum=1",
+                    "type": "integer"
                 }
             }
         },

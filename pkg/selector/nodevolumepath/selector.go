@@ -84,8 +84,7 @@ func (impl *SelectImpl) Select(ctx context.Context, selector *v1alpha1.Container
 							Name: pvc.Spec.VolumeName,
 						}, &pv)
 
-						// Only `HostPath` and `LocalVolume` are supported
-						// TODO: Possibly support more PersistentVolume source.
+						// Support HostPath, LocalVolume, and CSI PersistentVolumes.
 						if pv.Spec.HostPath != nil {
 							result = append(result, &NodeVolumePath{
 								Container:  container,
@@ -96,12 +95,33 @@ func (impl *SelectImpl) Select(ctx context.Context, selector *v1alpha1.Container
 								Container:  container,
 								volumePath: pv.Spec.Local.Path,
 							})
+						} else if pv.Spec.CSI != nil {
+							mountPath, ok := containerMountPath(container, volume.Name)
+							if !ok {
+								return nil, errors.Wrapf(errNotSupported, "volume %s is not mounted in container %s", volume.Name, container.ContainerName)
+							}
+							result = append(result, &NodeVolumePath{
+								Container:  container,
+								volumePath: mountPath,
+							})
 						} else {
 							return nil, errors.Wrap(errNotSupported, "unsupported PersistentVolume source")
 						}
 					} else {
 						return nil, errors.Wrapf(errNotSupported, "PVC is not bounded yet: pvc phase: %s", pvc.Status.Phase)
 					}
+				} else if volume.EmptyDir != nil {
+					if volume.EmptyDir.Medium == v1.StorageMediumMemory {
+						return nil, errors.Wrap(errNotSupported, "memory-backed emptyDir volume is not backed by a block device")
+					}
+					mountPath, ok := containerMountPath(container, volume.Name)
+					if !ok {
+						return nil, errors.Wrapf(errNotSupported, "volume %s is not mounted in container %s", volume.Name, container.ContainerName)
+					}
+					result = append(result, &NodeVolumePath{
+						Container:  container,
+						volumePath: mountPath,
+					})
 				} else {
 					return nil, errors.Wrapf(errNotSupported, "volume source is not supported")
 				}
@@ -110,6 +130,20 @@ func (impl *SelectImpl) Select(ctx context.Context, selector *v1alpha1.Container
 	}
 
 	return result, nil
+}
+
+func containerMountPath(c *container.Container, volumeName string) (string, bool) {
+	for _, spec := range c.Spec.Containers {
+		if spec.Name != c.ContainerName {
+			continue
+		}
+		for _, mount := range spec.VolumeMounts {
+			if mount.Name == volumeName && mount.MountPath != "" {
+				return mount.MountPath, true
+			}
+		}
+	}
+	return "", false
 }
 
 type Params struct {

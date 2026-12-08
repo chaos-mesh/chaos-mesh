@@ -162,6 +162,44 @@ var _ = Describe("Fault and recovery requests for selected containers", func() {
 		Expect(experiment.Status.InjectionIds).To(BeEmpty())
 	})
 
+	It("applies and recovers block throttle with cgroup v2 io.max limits", func() {
+		readIOPS := uint64(500)
+		records := []*v1alpha1.Record{{Id: blockRecord}}
+		experiment := &v1alpha1.BlockChaos{Spec: v1alpha1.BlockChaosSpec{
+			Action: v1alpha1.BlockThrottle,
+			Throttle: &v1alpha1.BlockThrottleSpec{
+				ReadBytesPerSecond:  "10MiB",
+				WriteBytesPerSecond: "5MB",
+				ReadIOPS:            &readIOPS,
+			},
+		}}
+
+		Expect(block.Apply(ctx, 0, records, experiment)).To(Equal(v1alpha1.Injected))
+		Expect(daemon.requests).To(HaveLen(1))
+		Expect(proto.Equal(daemon.requests[0], &pb.ApplyBlockChaosRequest{
+			ContainerId: target,
+			VolumePath:  "/mnt/data",
+			Action:      pb.ApplyBlockChaosRequest_Throttle,
+			Throttle: &pb.BlockThrottleSpec{
+				ReadBytesPerSecond:  10 * 1024 * 1024,
+				WriteBytesPerSecond: 5_000_000,
+				ReadIops:            500,
+			},
+			EnterNS: true,
+		})).To(BeTrue())
+		Expect(experiment.Status.InjectionIds).To(HaveKeyWithValue(blockRecord, 71))
+
+		Expect(block.Recover(ctx, 0, records, experiment)).To(Equal(v1alpha1.NotInjected))
+		Expect(daemon.requests).To(HaveLen(2))
+		Expect(proto.Equal(daemon.requests[1], &pb.RecoverBlockChaosRequest{
+			InjectionId: 71,
+			Action:      pb.ApplyBlockChaosRequest_Throttle,
+			ContainerId: target,
+			VolumePath:  "/mnt/data",
+		})).To(BeTrue())
+		Expect(experiment.Status.InjectionIds).To(BeEmpty())
+	})
+
 	DescribeTable("rejects invalid block instructions before calling the daemon",
 		func(id string, action v1alpha1.BlockChaosAction, delay v1alpha1.BlockDelaySpec, message string) {
 			experiment := &v1alpha1.BlockChaos{Spec: v1alpha1.BlockChaosSpec{Action: action, Delay: &delay}}

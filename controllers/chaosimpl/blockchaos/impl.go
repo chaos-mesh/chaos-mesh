@@ -70,7 +70,11 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	}
 
 	var res *pb.ApplyBlockChaosResponse
-	if blockchaos.Spec.Action == v1alpha1.BlockDelay {
+	switch blockchaos.Spec.Action {
+	case v1alpha1.BlockDelay:
+		if blockchaos.Spec.Delay == nil {
+			return v1alpha1.NotInjected, errors.New("block delay spec is required")
+		}
 		delay, err := time.ParseDuration(blockchaos.Spec.Delay.Latency)
 		if err != nil {
 			return v1alpha1.NotInjected, errors.Wrapf(err, "parse latency: %s", blockchaos.Spec.Delay.Latency)
@@ -97,11 +101,54 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			},
 			EnterNS: true,
 		})
-
 		if err != nil {
 			return v1alpha1.NotInjected, err
 		}
-	} else {
+	case v1alpha1.BlockThrottle:
+		if blockchaos.Spec.Throttle == nil {
+			return v1alpha1.NotInjected, errors.New("block throttle spec is required")
+		}
+		rbps, err := v1alpha1.ParseBlockThrottleBytes(blockchaos.Spec.Throttle.ReadBytesPerSecond)
+		if err != nil {
+			return v1alpha1.NotInjected, errors.Wrapf(err, "parse readBytesPerSecond: %s", blockchaos.Spec.Throttle.ReadBytesPerSecond)
+		}
+		wbps, err := v1alpha1.ParseBlockThrottleBytes(blockchaos.Spec.Throttle.WriteBytesPerSecond)
+		if err != nil {
+			return v1alpha1.NotInjected, errors.Wrapf(err, "parse writeBytesPerSecond: %s", blockchaos.Spec.Throttle.WriteBytesPerSecond)
+		}
+		var riops, wiops uint64
+		if blockchaos.Spec.Throttle.ReadIOPS != nil {
+			if *blockchaos.Spec.Throttle.ReadIOPS == 0 {
+				return v1alpha1.NotInjected, errors.New("readIOPS must be greater than 0")
+			}
+			riops = *blockchaos.Spec.Throttle.ReadIOPS
+		}
+		if blockchaos.Spec.Throttle.WriteIOPS != nil {
+			if *blockchaos.Spec.Throttle.WriteIOPS == 0 {
+				return v1alpha1.NotInjected, errors.New("writeIOPS must be greater than 0")
+			}
+			wiops = *blockchaos.Spec.Throttle.WriteIOPS
+		}
+		if rbps == 0 && wbps == 0 && riops == 0 && wiops == 0 {
+			return v1alpha1.NotInjected, errors.New("at least one throttle limit must be set")
+		}
+
+		res, err = pbClient.ApplyBlockChaos(ctx, &pb.ApplyBlockChaosRequest{
+			ContainerId: containerID,
+			VolumePath:  volumePath,
+			Action:      pb.ApplyBlockChaosRequest_Throttle,
+			Throttle: &pb.BlockThrottleSpec{
+				ReadBytesPerSecond:  rbps,
+				WriteBytesPerSecond: wbps,
+				ReadIops:            riops,
+				WriteIops:           wiops,
+			},
+			EnterNS: true,
+		})
+		if err != nil {
+			return v1alpha1.NotInjected, err
+		}
+	default:
 		return v1alpha1.NotInjected, utils.ErrUnknownAction
 	}
 
@@ -136,9 +183,20 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		return v1alpha1.NotInjected, nil
 	}
 
-	if _, err = pbClient.RecoverBlockChaos(ctx, &pb.RecoverBlockChaosRequest{
+	recoverReq := &pb.RecoverBlockChaosRequest{
 		InjectionId: int32(injectionID),
-	}); err != nil {
+	}
+	if blockchaos.Spec.Action == v1alpha1.BlockThrottle {
+		_, _, volumePath, err := controller.ParseNamespacedNameContainerVolumePath(records[index].Id)
+		if err != nil {
+			return v1alpha1.Injected, errors.Wrapf(err, "parse container and volumePath %s", records[index].Id)
+		}
+		recoverReq.Action = pb.ApplyBlockChaosRequest_Throttle
+		recoverReq.ContainerId = decodedContainer.ContainerID
+		recoverReq.VolumePath = volumePath
+	}
+
+	if _, err = pbClient.RecoverBlockChaos(ctx, recoverReq); err != nil {
 		// TODO: check whether the error still exists
 		return v1alpha1.Injected, err
 	}

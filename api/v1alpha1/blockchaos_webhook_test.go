@@ -33,6 +33,8 @@ var _ = Describe("blockchaos_webhook", func() {
 				execute func(chaos *BlockChaos) error
 				expect  string
 			}
+			zeroIOPS := uint64(0)
+			validIOPS := uint64(100)
 			errorDuration := "400S"
 
 			tcs := []TestCase{
@@ -255,6 +257,124 @@ var _ = Describe("blockchaos_webhook", func() {
 						return err
 					},
 					expect: "error",
+				},
+				{
+					name: "validate throttle missing spec",
+					chaos: BlockChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo14",
+						},
+						Spec: BlockChaosSpec{
+							Action:   BlockThrottle,
+							Throttle: nil,
+						},
+					},
+					execute: func(chaos *BlockChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate throttle empty spec",
+					chaos: BlockChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo15",
+						},
+						Spec: BlockChaosSpec{
+							Action:   BlockThrottle,
+							Throttle: &BlockThrottleSpec{},
+						},
+					},
+					execute: func(chaos *BlockChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate throttle invalid byte rate",
+					chaos: BlockChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo16",
+						},
+						Spec: BlockChaosSpec{
+							Action: BlockThrottle,
+							Throttle: &BlockThrottleSpec{
+								ReadBytesPerSecond: "10 MB",
+							},
+						},
+					},
+					execute: func(chaos *BlockChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate throttle percentage rejected",
+					chaos: BlockChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo17",
+						},
+						Spec: BlockChaosSpec{
+							Action: BlockThrottle,
+							Throttle: &BlockThrottleSpec{
+								WriteBytesPerSecond: "50%",
+							},
+						},
+					},
+					execute: func(chaos *BlockChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate throttle zero IOPS rejected",
+					chaos: BlockChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo18",
+						},
+						Spec: BlockChaosSpec{
+							Action: BlockThrottle,
+							Throttle: &BlockThrottleSpec{
+								ReadIOPS: &zeroIOPS,
+							},
+						},
+					},
+					execute: func(chaos *BlockChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate throttle valid spec",
+					chaos: BlockChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo19",
+						},
+						Spec: BlockChaosSpec{
+							Action: BlockThrottle,
+							Throttle: &BlockThrottleSpec{
+								ReadBytesPerSecond:  "10MiB",
+								WriteBytesPerSecond: "5MB",
+								ReadIOPS:            &validIOPS,
+							},
+						},
+					},
+					execute: func(chaos *BlockChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "",
 				},
 			}
 

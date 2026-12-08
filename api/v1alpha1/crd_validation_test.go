@@ -29,33 +29,35 @@ import (
 // without the validating webhook.
 var _ = Describe("CRD validation rules", func() {
 	const (
-		containerKillMessage = "the name of container is required on container-kill action"
-		blockDelayMessage    = "delay should be set on delay action"
-		externalTargetsMsg   = "external targets cannot be used with `from` and `both` direction in netem action yet"
-		emptyTargetMessage   = "`from` and `both` direction cannot be used when targets is empty in netem action"
-		ebsVolumeMessage     = "the ID of EBS volume is required on detach-volume action"
-		awsDeviceMessage     = "the name of device is required on detach-volume action"
-		azureDiskMessage     = "the name of data disk should not be empty on disk-detach action"
-		azureLUNMessage      = "the LUN of data disk should not be empty on disk-detach action"
-		gcpDeviceMessage     = "at least one device name is required on disk-loss action"
-		ioErrnoMessage       = "action fault: errno 0 is not supported"
-		ioPercentMessage     = "percent field should be in 0-100"
-		httpPortMessage      = "port must be greater than 0"
-		httpMethodMessage    = "method is not a supported HTTP method"
-		dnsStaticMessage     = "at least one domain=IP mapping is required for the static action"
-		jvmStressOneMessage  = "must set one of cpu-count and mem-type when action is 'stress'"
-		jvmStressBothMessage = "inject stress on both CPU and memory is not support now"
-		jvmMemTypeMessage    = "value should be 'stack' or 'heap'"
-		jvmClassMessage      = "class not provided"
-		jvmMethodMessage     = "method not provided"
-		jvmExceptionMessage  = "exception not provided"
-		jvmValueMessage      = "value not provided"
-		jvmLatencyMessage    = "latency not provided"
-		jvmRuleDataMessage   = "rule data not provide"
-		jvmMySQLMessage      = "MySQL connector version not provided"
-		jvmMySQLVerMessage   = "MySQL connector version only support 5.X.X(set to 5) and 8.X.X(set to 8)"
-		jvmMySQLFaultMessage = "must set one of exception or latency"
-		missingStressors     = "missing stressors"
+		containerKillMessage  = "the name of container is required on container-kill action"
+		blockDelayMessage     = "delay should be set on delay action"
+		blockThrottleMessage  = "throttle should be set on throttle action"
+		blockThrottleLimitMsg = "should have at least 1 properties"
+		externalTargetsMsg    = "external targets cannot be used with `from` and `both` direction in netem action yet"
+		emptyTargetMessage    = "`from` and `both` direction cannot be used when targets is empty in netem action"
+		ebsVolumeMessage      = "the ID of EBS volume is required on detach-volume action"
+		awsDeviceMessage      = "the name of device is required on detach-volume action"
+		azureDiskMessage      = "the name of data disk should not be empty on disk-detach action"
+		azureLUNMessage       = "the LUN of data disk should not be empty on disk-detach action"
+		gcpDeviceMessage      = "at least one device name is required on disk-loss action"
+		ioErrnoMessage        = "action fault: errno 0 is not supported"
+		ioPercentMessage      = "percent field should be in 0-100"
+		httpPortMessage       = "port must be greater than 0"
+		httpMethodMessage     = "method is not a supported HTTP method"
+		dnsStaticMessage      = "at least one domain=IP mapping is required for the static action"
+		jvmStressOneMessage   = "must set one of cpu-count and mem-type when action is 'stress'"
+		jvmStressBothMessage  = "inject stress on both CPU and memory is not support now"
+		jvmMemTypeMessage     = "value should be 'stack' or 'heap'"
+		jvmClassMessage       = "class not provided"
+		jvmMethodMessage      = "method not provided"
+		jvmExceptionMessage   = "exception not provided"
+		jvmValueMessage       = "value not provided"
+		jvmLatencyMessage     = "latency not provided"
+		jvmRuleDataMessage    = "rule data not provide"
+		jvmMySQLMessage       = "MySQL connector version not provided"
+		jvmMySQLVerMessage    = "MySQL connector version only support 5.X.X(set to 5) and 8.X.X(set to 8)"
+		jvmMySQLFaultMessage  = "must set one of exception or latency"
+		missingStressors      = "missing stressors"
 	)
 
 	meta := func(name string) metav1.ObjectMeta {
@@ -222,6 +224,26 @@ var _ = Describe("CRD validation rules", func() {
 
 		It("accepts the delay action with a delay spec", func() {
 			expectAccepted(&BlockChaos{ObjectMeta: meta("cel-block-delay"), Spec: *blockChaos(&BlockDelaySpec{Latency: "10ms"})})
+		})
+
+		It("rejects the throttle action without a throttle spec", func() {
+			spec := *blockChaos(nil)
+			spec.Action = BlockThrottle
+			expectRejected(&BlockChaos{ObjectMeta: meta("cel-block-no-throttle"), Spec: spec}, blockThrottleMessage)
+		})
+
+		It("rejects the throttle action with an empty throttle spec", func() {
+			spec := *blockChaos(nil)
+			spec.Action = BlockThrottle
+			spec.Throttle = &BlockThrottleSpec{}
+			expectRejected(&BlockChaos{ObjectMeta: meta("cel-block-empty-throttle"), Spec: spec}, blockThrottleLimitMsg)
+		})
+
+		It("accepts the throttle action with a throttle limit", func() {
+			spec := *blockChaos(nil)
+			spec.Action = BlockThrottle
+			spec.Throttle = &BlockThrottleSpec{ReadBytesPerSecond: "10MiB"}
+			expectAccepted(&BlockChaos{ObjectMeta: meta("cel-block-throttle"), Spec: spec})
 		})
 	})
 
