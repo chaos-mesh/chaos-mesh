@@ -216,6 +216,7 @@ export type V1alpha1BlockChaosAction = (typeof V1alpha1BlockChaosAction)[keyof t
 
 export const V1alpha1BlockChaosAction = {
   BlockDelay: 'delay',
+  BlockThrottle: 'throttle',
 } as const
 
 export interface V1alpha1BlockDelaySpec {
@@ -360,11 +361,42 @@ export interface V1alpha1PodSelectorSpec {
   pods?: V1alpha1PodSelectorSpecPods
 }
 
+export interface V1alpha1BlockThrottleSpec {
+  /**
+   * ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+   * Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+   * +optional
+   * +kubebuilder:validation:MinLength=1
+   * +kubebuilder:validation:MaxLength=64
+   */
+  readBytesPerSecond?: string
+  /**
+   * ReadIOPS limits read I/O operations per second (cgroup v2 io.max riops).
+   * +optional
+   * +kubebuilder:validation:Minimum=1
+   */
+  readIOPS?: number
+  /**
+   * WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+   * Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+   * +optional
+   * +kubebuilder:validation:MinLength=1
+   * +kubebuilder:validation:MaxLength=64
+   */
+  writeBytesPerSecond?: string
+  /**
+   * WriteIOPS limits write I/O operations per second (cgroup v2 io.max wiops).
+   * +optional
+   * +kubebuilder:validation:Minimum=1
+   */
+  writeIOPS?: number
+}
+
 export interface V1alpha1BlockChaosSpec {
   /**
    * Action defines the specific block chaos action.
-   * Supported action: delay
-   * +kubebuilder:validation:Enum=delay
+   * Supported actions: delay, throttle
+   * +kubebuilder:validation:Enum=delay;throttle
    */
   action?: V1alpha1BlockChaosAction
   /**
@@ -396,6 +428,11 @@ export interface V1alpha1BlockChaosSpec {
   remoteCluster?: string
   /** Selector is used to select pods that are used to inject chaos action. */
   selector?: V1alpha1PodSelectorSpec
+  /**
+   * Throttle defines cgroup v2 io.max block I/O throttling limits.
+   * +optional
+   */
+  throttle?: V1alpha1BlockThrottleSpec
   /**
    * Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
    * If `FixedMode`, provide an integer of pods to do chaos action.
@@ -913,7 +950,10 @@ export interface V1alpha1IOChaosSpec {
    * +optional
    */
   value?: string
-  /** VolumePath represents the mount path of injected volume */
+  /**
+   * VolumePath represents the mount path of injected volume
+   * +kubebuilder:validation:MinLength=1
+   */
   volumePath?: string
 }
 

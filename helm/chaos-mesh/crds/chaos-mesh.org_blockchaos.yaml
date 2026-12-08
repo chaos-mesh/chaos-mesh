@@ -326,6 +326,30 @@ spec:
                 description: InjectionIds always specifies the number of injected
                   chaos action
                 type: object
+              throttleStates:
+                additionalProperties:
+                  description: BlockThrottleState stores immutable target metadata
+                    for an active block throttle injection.
+                  properties:
+                    containerId:
+                      description: ContainerID is the runtime container ID that was
+                        throttled at apply time.
+                      type: string
+                    device:
+                      description: Device is the resolved whole-disk major:minor identifier
+                        (e.g. "259:0").
+                      type: string
+                    originalRule:
+                      description: OriginalRule is the pre-existing cgroup v2 io.max
+                        rule for Device before Chaos Mesh injection.
+                      type: string
+                  required:
+                  - containerId
+                  - device
+                  type: object
+                description: ThrottleStates stores immutable target metadata for active
+                  block throttle injections.
+                type: object
             required:
             - experiment
             type: object

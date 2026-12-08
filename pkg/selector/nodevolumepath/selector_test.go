@@ -103,12 +103,12 @@ func TestSelectResolvesHostPathCSIPVCAndEmptyDir(t *testing.T) {
 	csiTargets, err := sel.Select(ctx, selectorFor("csi-vol"))
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(csiTargets).To(HaveLen(1))
-	g.Expect(csiTargets[0].Id()).To(Equal("default/db-0/milvus//milvus/data"))
+	g.Expect(csiTargets[0].Id()).To(Equal("default/db-0/milvus/container:/milvus/data"))
 
 	emptyDirTargets, err := sel.Select(ctx, selectorFor("nvme-cache"))
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(emptyDirTargets).To(HaveLen(1))
-	g.Expect(emptyDirTargets[0].Id()).To(Equal("default/db-0/milvus//var/cache/nvme"))
+	g.Expect(emptyDirTargets[0].Id()).To(Equal("default/db-0/milvus/container:/var/cache/nvme"))
 
 	_, err = sel.Select(ctx, selectorFor("tmpfs-vol"))
 	g.Expect(err).To(MatchError(ContainSubstring("memory-backed emptyDir")))

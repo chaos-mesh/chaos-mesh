@@ -33,6 +33,10 @@ import (
 
 var errNotSupported = errors.New("not supported")
 
+// ContainerVolumePathPrefix marks volume paths that live in the target container's mount namespace
+// (e.g. CSI PVCs and disk-backed emptyDir volumes) rather than the host node's filesystem.
+const ContainerVolumePathPrefix = "container:"
+
 type SelectImpl struct {
 	c client.Client
 	r client.Reader
@@ -102,7 +106,7 @@ func (impl *SelectImpl) Select(ctx context.Context, selector *v1alpha1.Container
 							}
 							result = append(result, &NodeVolumePath{
 								Container:  container,
-								volumePath: mountPath,
+								volumePath: ContainerVolumePathPrefix + mountPath,
 							})
 						} else {
 							return nil, errors.Wrap(errNotSupported, "unsupported PersistentVolume source")
@@ -120,7 +124,7 @@ func (impl *SelectImpl) Select(ctx context.Context, selector *v1alpha1.Container
 					}
 					result = append(result, &NodeVolumePath{
 						Container:  container,
-						volumePath: mountPath,
+						volumePath: ContainerVolumePathPrefix + mountPath,
 					})
 				} else {
 					return nil, errors.Wrapf(errNotSupported, "volume source is not supported")

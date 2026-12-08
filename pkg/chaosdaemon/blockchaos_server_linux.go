@@ -69,6 +69,9 @@ func (s *DaemonServer) applyBlockDelay(ctx context.Context, req *pb.ApplyBlockCh
 	if req.Delay == nil {
 		return nil, errors.New("block IO delay specification is required")
 	}
+	if req.VolumePathInContainer {
+		return nil, errors.New("container mount volume paths are only supported for block throttle action")
+	}
 
 	volumeName, err := normalizeVolumeName(ctx, req.VolumePath)
 	if err != nil {

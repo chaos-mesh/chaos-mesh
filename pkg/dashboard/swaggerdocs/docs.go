@@ -2893,7 +2893,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "readBytesPerSecond": {
-                    "description": "ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).\nAccepts byte-size strings without spaces such as \"10MB\", \"10MiB\", or \"1048576\".\n+optional",
+                    "description": "ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).\nAccepts byte-size strings without spaces such as \"10MB\", \"10MiB\", or \"1048576\".\n+optional\n+kubebuilder:validation:MinLength=1\n+kubebuilder:validation:MaxLength=64",
                     "type": "string"
                 },
                 "readIOPS": {
@@ -2901,7 +2901,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "writeBytesPerSecond": {
-                    "description": "WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).\nAccepts byte-size strings without spaces such as \"10MB\", \"10MiB\", or \"1048576\".\n+optional",
+                    "description": "WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).\nAccepts byte-size strings without spaces such as \"10MB\", \"10MiB\", or \"1048576\".\n+optional\n+kubebuilder:validation:MinLength=1\n+kubebuilder:validation:MaxLength=64",
                     "type": "string"
                 },
                 "writeIOPS": {

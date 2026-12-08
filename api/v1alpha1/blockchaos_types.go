@@ -115,13 +115,34 @@ type ContainerNodeVolumePathSelector struct {
 	VolumeName string `json:"volumeName"`
 }
 
-// BlockChaosStatus represents the status of a BlockChaos
-type BlockChaosStatus struct {
-	ChaosStatus `json:",inline"`
+// BlockThrottleState stores immutable target metadata for an active block throttle injection.
+type BlockThrottleState struct {
+	// ContainerID is the runtime container ID that was throttled at apply time.
+	ContainerID string `json:"containerId"`
 
+	// Device is the resolved whole-disk major:minor identifier (e.g. "259:0").
+	Device string `json:"device"`
+
+	// OriginalRule is the pre-existing cgroup v2 io.max rule for Device before Chaos Mesh injection.
+	// +optional
+	OriginalRule string `json:"originalRule,omitempty"`
+}
+
+// BlockChaosCustomStatus holds BlockChaos-specific custom status fields persisted by records.Reconciler.
+type BlockChaosCustomStatus struct {
 	// InjectionIds always specifies the number of injected chaos action
 	// +optional
 	InjectionIds map[string]int `json:"ids,omitempty"`
+
+	// ThrottleStates stores immutable target metadata for active block throttle injections.
+	// +optional
+	ThrottleStates map[string]BlockThrottleState `json:"throttleStates,omitempty"`
+}
+
+// BlockChaosStatus represents the status of a BlockChaos
+type BlockChaosStatus struct {
+	ChaosStatus            `json:",inline"`
+	BlockChaosCustomStatus `json:",inline"`
 }
 
 func (obj *BlockChaos) GetSelectorSpecs() map[string]any {
@@ -131,5 +152,5 @@ func (obj *BlockChaos) GetSelectorSpecs() map[string]any {
 }
 
 func (obj *BlockChaos) GetCustomStatus() any {
-	return &obj.Status.InjectionIds
+	return &obj.Status.BlockChaosCustomStatus
 }
