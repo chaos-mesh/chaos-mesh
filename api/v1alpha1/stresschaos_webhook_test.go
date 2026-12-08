@@ -164,6 +164,149 @@ var _ = Describe("stresschaos_webhook", func() {
 					},
 					expect: "error",
 				},
+				{
+					name: "valid memoryHigh percentage",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo6",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								MemoryHigh: &MemoryHighStressor{Limit: "60%"},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "",
+				},
+				{
+					name: "valid memoryHigh bytes",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo7",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								MemoryHigh: &MemoryHighStressor{Limit: "512MiB"},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "",
+				},
+				{
+					name: "invalid memoryHigh zero percent",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo8",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								MemoryHigh: &MemoryHighStressor{Limit: "0%"},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "valid pageCache with interval",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo9",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								PageCache: &PageCacheStressor{
+									Paths:    []string{"/milvus/data"},
+									Interval: "5s",
+								},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "",
+				},
+				{
+					name: "invalid pageCache relative path",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo10",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								PageCache: &PageCacheStressor{
+									Paths: []string{"relative/data"},
+								},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "invalid pageCache path traversal",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo11",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								PageCache: &PageCacheStressor{
+									Paths: []string{"/data/../etc/passwd"},
+								},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "invalid pageCache zero interval",
+					chaos: StressChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo12",
+						},
+						Spec: StressChaosSpec{
+							Stressors: &Stressors{
+								PageCache: &PageCacheStressor{
+									Paths:    []string{"/data"},
+									Interval: "0s",
+								},
+							},
+						},
+					},
+					execute: func(chaos *StressChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
 			}
 
 			for _, tc := range tcs {

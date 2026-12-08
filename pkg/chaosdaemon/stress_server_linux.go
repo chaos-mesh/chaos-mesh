@@ -56,6 +56,33 @@ func (s *DaemonServer) ExecStressors(ctx context.Context,
 		return nil, err
 	}
 
+	// cgroup v2 memory.high pressure
+	memoryHighApplied, err := s.applyMemoryHigh(ctx, req)
+	if err != nil {
+		if cpuProc != nil {
+			err = errors.Join(err, stopUnreportedStressor(ctx, cpuProc))
+		}
+		if memoryProc != nil {
+			err = errors.Join(err, stopUnreportedStressor(ctx, memoryProc))
+		}
+		return nil, err
+	}
+
+	// page cache eviction
+	pageCacheUID, err := s.applyPageCacheEviction(ctx, req)
+	if err != nil {
+		if memoryHighApplied {
+			err = errors.Join(err, s.recoverMemoryHigh(ctx, req.Target))
+		}
+		if cpuProc != nil {
+			err = errors.Join(err, stopUnreportedStressor(ctx, cpuProc))
+		}
+		if memoryProc != nil {
+			err = errors.Join(err, stopUnreportedStressor(ctx, memoryProc))
+		}
+		return nil, err
+	}
+
 	resp := new(pb.ExecStressResponse)
 	if cpuProc != nil {
 		resp.CpuInstance = strconv.Itoa(cpuProc.Pair.Pid)
@@ -67,6 +94,8 @@ func (s *DaemonServer) ExecStressors(ctx context.Context,
 		resp.MemoryStartTime = memoryProc.Pair.CreateTime
 		resp.MemoryInstanceUid = memoryProc.UID
 	}
+	resp.MemoryHighApplied = memoryHighApplied
+	resp.PageCacheInstanceUid = pageCacheUID
 
 	return resp, nil
 }
@@ -108,6 +137,16 @@ func (s *DaemonServer) CancelStressors(ctx context.Context,
 	if req.MemoryInstanceUid != "" {
 		err = s.backgroundProcessManager.KillBackgroundProcess(ctx, req.MemoryInstanceUid)
 		if err != nil {
+			return nil, err
+		}
+	}
+
+	if req.PageCacheInstanceUid != "" {
+		s.cancelPageCacheEviction(req.PageCacheInstanceUid)
+	}
+
+	if req.RecoverMemoryHigh {
+		if err = s.recoverMemoryHigh(ctx, req.Target); err != nil {
 			return nil, err
 		}
 	}

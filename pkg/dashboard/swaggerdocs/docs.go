@@ -4324,6 +4324,15 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.MemoryHighStressor": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "description": "Limit sets the target cgroup v2 memory.high value.\nSupports absolute byte sizes without spaces (e.g. \"512MiB\", \"1GB\", \"536870912\")\nor a percentage of the container's cgroup v2 memory.max (e.g. \"50%\").\n+kubebuilder:validation:MinLength=1\n+kubebuilder:validation:MaxLength=64",
+                    "type": "string"
+                }
+            }
+        },
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.MemoryStressor": {
             "type": "object",
             "properties": {
@@ -4838,6 +4847,22 @@ const docTemplate = `{
                 "table": {
                     "description": "the match table\ndefault value is \"\", means match all table",
                     "type": "string"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PageCacheStressor": {
+            "type": "object",
+            "properties": {
+                "interval": {
+                    "description": "Interval optionally repeats page cache eviction on a fixed cadence until the\nexperiment ends (e.g. \"5s\", \"500ms\"). When omitted, eviction runs once on injection.\n+optional",
+                    "type": "string"
+                },
+                "paths": {
+                    "description": "Paths lists absolute file or directory paths inside the target container whose\nOS page cache entries should be evicted.\n+kubebuilder:validation:MinItems=1\n+kubebuilder:validation:MaxItems=64",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -6185,6 +6210,22 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.MemoryStressor"
+                        }
+                    ]
+                },
+                "memoryHigh": {
+                    "description": "MemoryHigh applies gentle cgroup v2 memory pressure by lowering memory.high\nwithout modifying memory.max.\n+optional",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.MemoryHighStressor"
+                        }
+                    ]
+                },
+                "pageCache": {
+                    "description": "PageCache evicts OS page cache entries for files under the configured paths\ninside the target container using posix_fadvise(POSIX_FADV_DONTNEED).\n+optional",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PageCacheStressor"
                         }
                     ]
                 }

@@ -178,6 +178,7 @@ spec:
                   Stressors defines plenty of stressors supported to stress system components out.
                   You can use one or more of them to make up various kinds of stresses. At least
                   one of the stressors should be specified.
+                minProperties: 1
                 properties:
                   cpu:
                     description: CPUStressor stresses CPU out
@@ -245,10 +246,45 @@ spec:
                     required:
                     - workers
                     type: object
+                  memoryHigh:
+                    description: |-
+                      MemoryHigh applies gentle cgroup v2 memory pressure by lowering memory.high
+                      without modifying memory.max.
+                    properties:
+                      limit:
+                        description: |-
+                          Limit sets the target cgroup v2 memory.high value.
+                          Supports absolute byte sizes without spaces (e.g. "512MiB", "1GB", "536870912")
+                          or a percentage of the container's cgroup v2 memory.max (e.g. "50%").
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                    required:
+                    - limit
+                    type: object
+                  pageCache:
+                    description: |-
+                      PageCache evicts OS page cache entries for files under the configured paths
+                      inside the target container using posix_fadvise(POSIX_FADV_DONTNEED).
+                    properties:
+                      interval:
+                        description: |-
+                          Interval optionally repeats page cache eviction on a fixed cadence until the
+                          experiment ends (e.g. "5s", "500ms"). When omitted, eviction runs once on injection.
+                        type: string
+                      paths:
+                        description: |-
+                          Paths lists absolute file or directory paths inside the target container whose
+                          OS page cache entries should be evicted.
+                        items:
+                          type: string
+                        maxItems: 64
+                        minItems: 1
+                        type: array
+                    required:
+                    - paths
+                    type: object
                 type: object
-                x-kubernetes-validations:
-                - message: missing stressors
-                  rule: has(self.memory) || has(self.cpu)
               value:
                 description: |-
                   Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -349,12 +385,20 @@ spec:
                 additionalProperties:
                   description: StressInstance is an instance generates stresses
                   properties:
+                    memoryHighApplied:
+                      description: MemoryHighApplied indicates whether cgroup v2 memory.high
+                        pressure was applied
+                      type: boolean
                     memoryStartTime:
                       description: MemoryStartTime specifies when the memStress starts
                       format: date-time
                       type: string
                     memoryUid:
                       description: MemoryUID is the memStress identifier
+                      type: string
+                    pageCacheUid:
+                      description: PageCacheUID is the identifier for the periodic
+                        page cache eviction worker
                       type: string
                     startTime:
                       description: StartTime specifies when the stress-ng starts

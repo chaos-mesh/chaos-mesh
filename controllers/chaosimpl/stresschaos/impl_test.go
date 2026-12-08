@@ -174,6 +174,76 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
 `, "", "", int32(0), "stressors.memory.options"),
 )
 
+var _ = Describe("StressChaos memoryHigh and pageCache", func() {
+	It("forwards memoryHigh and pageCache specs and recovers them cleanly", func(ctx SpecContext) {
+		var applyReq *pb.ExecStressRequest
+		var cancelReq *pb.CancelStressRequest
+		daemon := &memoryCacheStressDaemon{
+			onExec: func(req *pb.ExecStressRequest) (*pb.ExecStressResponse, error) {
+				applyReq = req
+				return &pb.ExecStressResponse{
+					MemoryHighApplied:    true,
+					PageCacheInstanceUid: "pc-worker-1",
+				}, nil
+			},
+			onCancel: func(req *pb.CancelStressRequest) error {
+				cancelReq = req
+				return nil
+			},
+		}
+		_, impl := newStressTestImpl(daemon)
+		chaos := &v1alpha1.StressChaos{
+			Spec: v1alpha1.StressChaosSpec{
+				Stressors: &v1alpha1.Stressors{
+					MemoryHigh: &v1alpha1.MemoryHighStressor{Limit: "60%"},
+					PageCache: &v1alpha1.PageCacheStressor{
+						Paths:    []string{"/milvus/data"},
+						Interval: "5s",
+					},
+				},
+			},
+		}
+
+		phase, err := impl.Impl.Apply(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, chaos)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.Injected))
+		Expect(applyReq).NotTo(BeNil())
+		Expect(applyReq.MemoryHigh).To(Equal(&pb.MemoryHighSpec{LimitPercent: 60}))
+		Expect(applyReq.PageCache).To(Equal(&pb.PageCacheSpec{
+			Paths:      []string{"/milvus/data"},
+			IntervalNs: int64(5 * time.Second),
+		}))
+		Expect(chaos.Status.Instances[stressTarget].MemoryHighApplied).To(BeTrue())
+		Expect(chaos.Status.Instances[stressTarget].PageCacheUID).To(Equal("pc-worker-1"))
+
+		phase, err = impl.Impl.Recover(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, chaos)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(cancelReq).NotTo(BeNil())
+		Expect(cancelReq.Target).To(Equal("containerd://app"))
+		Expect(cancelReq.RecoverMemoryHigh).To(BeTrue())
+		Expect(cancelReq.PageCacheInstanceUid).To(Equal("pc-worker-1"))
+		Expect(chaos.Status.Instances).To(BeEmpty())
+	})
+})
+
+type memoryCacheStressDaemon struct {
+	pb.UnimplementedChaosDaemonServer
+	onExec   func(*pb.ExecStressRequest) (*pb.ExecStressResponse, error)
+	onCancel func(*pb.CancelStressRequest) error
+}
+
+func (d *memoryCacheStressDaemon) ExecStressors(_ context.Context, req *pb.ExecStressRequest) (*pb.ExecStressResponse, error) {
+	return d.onExec(req)
+}
+
+func (d *memoryCacheStressDaemon) CancelStressors(_ context.Context, req *pb.CancelStressRequest) (*emptypb.Empty, error) {
+	if err := d.onCancel(req); err != nil {
+		return nil, err
+	}
+	return &emptypb.Empty{}, nil
+}
+
 var _ = Describe("StressChaos recovery", func() {
 	It("requeues a failed cancellation and clears the instance when the retry succeeds", func(ctx SpecContext) {
 		instance := v1alpha1.StressInstance{UID: "52"}

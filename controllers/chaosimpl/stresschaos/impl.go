@@ -69,10 +69,12 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	stressors := stresschaos.Spec.StressngStressors
 	cpuStressors := ""
 	memoryStressors := ""
+	var memoryHigh *pb.MemoryHighSpec
+	var pageCache *pb.PageCacheSpec
 	if len(stressors) == 0 {
-		cpuStressors, memoryStressors, err = buildStressArgs(stresschaos.Spec.Stressors)
+		cpuStressors, memoryStressors, memoryHigh, pageCache, err = buildStressArgs(stresschaos.Spec.Stressors)
 		if err != nil {
-			impl.Log.Info("fail to ")
+			impl.Log.Info("fail to build stress args", "error", err)
 			// TODO: add an event here
 			return v1alpha1.NotInjected, err
 		}
@@ -84,6 +86,8 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		CpuStressors:    cpuStressors,
 		MemoryStressors: memoryStressors,
 		EnterNS:         true,
+		MemoryHigh:      memoryHigh,
+		PageCache:       pageCache,
 	}
 	if stresschaos.Spec.Stressors != nil && stresschaos.Spec.Stressors.MemoryStressor != nil {
 		req.OomScoreAdj = int32(stresschaos.Spec.Stressors.MemoryStressor.OOMScoreAdj)
@@ -103,15 +107,20 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		MemoryStartTime: &metav1.Time{
 			Time: time.Unix(res.MemoryStartTime/1000, (res.MemoryStartTime%1000)*int64(time.Millisecond)),
 		},
+		MemoryHighApplied: res.MemoryHighApplied,
+		PageCacheUID:      res.PageCacheInstanceUid,
 	}
 
 	return v1alpha1.Injected, nil
 }
 
-func buildStressArgs(stressors *v1alpha1.Stressors) (cpuArgs, memoryArgs string, err error) {
+func buildStressArgs(stressors *v1alpha1.Stressors) (cpuArgs, memoryArgs string, memoryHigh *pb.MemoryHighSpec, pageCache *pb.PageCacheSpec, err error) {
+	if stressors == nil {
+		return "", "", nil, nil, nil
+	}
 	if memory := stressors.MemoryStressor; memory != nil && memory.Workers != 0 {
 		if err := memory.ValidateSize(field.NewPath("stressors", "memory"), true); err != nil {
-			return "", "", err
+			return "", "", nil, nil, err
 		}
 		args := []string{"--workers", strconv.Itoa(memory.Workers)}
 		if memory.Size != "" {
@@ -138,7 +147,36 @@ func buildStressArgs(stressors *v1alpha1.Stressors) (cpuArgs, memoryArgs string,
 		}
 	}
 
-	return cpuArgs, memoryArgs, nil
+	if mh := stressors.MemoryHigh; mh != nil {
+		limitBytes, limitPercent, parseErr := v1alpha1.ParseMemoryHighLimit(mh.Limit)
+		if parseErr != nil {
+			return "", "", nil, nil, field.Invalid(field.NewPath("stressors", "memoryHigh", "limit"), mh.Limit, parseErr.Error())
+		}
+		memoryHigh = &pb.MemoryHighSpec{
+			LimitBytes:   limitBytes,
+			LimitPercent: limitPercent,
+		}
+	}
+
+	if pc := stressors.PageCache; pc != nil {
+		if errs := pc.Validate(field.NewPath("stressors", "pageCache")); len(errs) > 0 {
+			return "", "", nil, nil, errs[0]
+		}
+		var intervalNs int64
+		if pc.Interval != "" {
+			d, parseErr := time.ParseDuration(pc.Interval)
+			if parseErr != nil {
+				return "", "", nil, nil, field.Invalid(field.NewPath("stressors", "pageCache", "interval"), pc.Interval, parseErr.Error())
+			}
+			intervalNs = d.Nanoseconds()
+		}
+		pageCache = &pb.PageCacheSpec{
+			Paths:      append([]string(nil), pc.Paths...),
+			IntervalNs: intervalNs,
+		}
+	}
+
+	return cpuArgs, memoryArgs, memoryHigh, pageCache, nil
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
@@ -165,8 +203,13 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		return v1alpha1.NotInjected, nil
 	}
 	req := &pb.CancelStressRequest{
-		CpuInstance:    instance.UID,
-		MemoryInstance: instance.MemoryUID,
+		CpuInstance:          instance.UID,
+		MemoryInstance:       instance.MemoryUID,
+		RecoverMemoryHigh:    instance.MemoryHighApplied,
+		PageCacheInstanceUid: instance.PageCacheUID,
+	}
+	if instance.MemoryHighApplied {
+		req.Target = decodedContainer.ContainerID
 	}
 	if instance.StartTime != nil {
 		req.CpuStartTime = instance.StartTime.UnixNano() / int64(time.Millisecond)

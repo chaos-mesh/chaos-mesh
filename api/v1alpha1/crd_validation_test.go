@@ -517,11 +517,19 @@ var _ = Describe("CRD validation rules", func() {
 		})
 
 		It("rejects empty stressors", func() {
-			expectRejected(stress("cel-stress-empty", &Stressors{}, ""), missingStressors)
+			expectRejected(stress("cel-stress-empty", &Stressors{}, ""), "should have at least 1 properties")
 		})
 
 		It("accepts a CPU stressor", func() {
 			expectAccepted(stress("cel-stress-cpu", cpuStressors, ""))
+		})
+
+		It("accepts a memoryHigh stressor", func() {
+			expectAccepted(stress("cel-stress-memhigh", &Stressors{MemoryHigh: &MemoryHighStressor{Limit: "60%"}}, ""))
+		})
+
+		It("accepts a pageCache stressor", func() {
+			expectAccepted(stress("cel-stress-pagecache", &Stressors{PageCache: &PageCacheStressor{Paths: []string{"/milvus/data"}}}, ""))
 		})
 	})
 
@@ -703,7 +711,7 @@ var _ = Describe("CRD validation rules", func() {
 		})
 
 		It("rejects embedded empty stressors", func() {
-			expectRejected(workflow("cel-workflow-stress", EmbedChaos{StressChaos: stressChaos(&Stressors{}, "")}, TypeStressChaos), missingStressors)
+			expectRejected(workflow("cel-workflow-stress", EmbedChaos{StressChaos: stressChaos(&Stressors{}, "")}, TypeStressChaos), "should have at least 1 properties")
 		})
 
 		It("rejects an embedded stress-cpu without workers", func() {
