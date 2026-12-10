@@ -292,6 +292,8 @@
       "clustered": "Cluster scoped",
       "role": "Role",
       "roleHelper": "Choose role",
+      "allowPhysicalMachine": "Allow physical machine operations",
+      "allowPhysicalMachineHelp": "Adds cluster-wide permission for physical machine operations.",
       "nameHelper": "Please fill the token name",
       "nameValidation": "The token name is required",
       "token": "Token",

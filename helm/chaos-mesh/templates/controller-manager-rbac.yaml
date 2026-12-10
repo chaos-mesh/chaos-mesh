@@ -90,6 +90,11 @@ rules:
     resources:
       - subjectaccessreviews
     verbs: [ "create" ]
+  {{- if and .Values.dashboard.securityMode (not .Values.clusterScoped) }}
+  - apiGroups: [ "chaos-mesh.org" ]
+    resources: [ "physicalmachinechaos", "workflownodes" ]
+    verbs: [ "use" ]
+  {{- end }}
 
 ---
 kind: Role
