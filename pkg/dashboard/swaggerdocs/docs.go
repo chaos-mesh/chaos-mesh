@@ -830,6 +830,12 @@ const docTemplate = `{
                         "description": "The role of RBAC",
                         "name": "role",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include cluster-wide physical-machine use permission for managers",
+                        "name": "allowPhysicalMachine",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -840,6 +846,12 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
                         }
                     },
                     "500": {

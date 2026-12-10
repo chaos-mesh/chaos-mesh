@@ -6915,6 +6915,10 @@ export type GetCommonRbacConfigParams = {
    * The role of RBAC
    */
   role?: string
+  /**
+   * Include cluster-wide physical-machine use permission for managers
+   */
+  allowPhysicalMachine?: boolean
 }
 
 export type GetCommonRbacConfig200 = { [key: string]: string }

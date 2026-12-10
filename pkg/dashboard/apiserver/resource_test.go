@@ -16,6 +16,8 @@ package apiserver
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	k8syaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -34,6 +37,7 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	"github.com/chaos-mesh/chaos-mesh/pkg/config"
+	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/common"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/experiment"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/schedule"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/workflow"
@@ -123,6 +127,7 @@ func apiRouter(t *testing.T, objects []client.Object, faults interceptor.Funcs, 
 	conf := &config.ChaosDashboardConfig{TargetNamespace: "target"}
 	router := newEngine(conf)
 	api := router.Group("/api")
+	common.Register(api, common.NewService(conf, kube, logr.Discard()))
 	experiment.Register(api, experiment.NewService(apiExperimentStore{err: storeErr}, nil, conf, scheme, logr.Discard()))
 	schedule.Register(api, schedule.NewService(apiScheduleStore{err: storeErr}, nil, conf, scheme, logr.Discard()))
 	workflow.Register(api, workflow.NewService(conf, apiWorkflowStore{err: storeErr}, logr.Discard()))
@@ -150,4 +155,96 @@ func apiResources() []apiResource {
 		{"schedules", `{"apiVersion":"chaos-mesh.org/v1alpha1","kind":"Schedule","metadata":{"name":"example","namespace":"target","annotations":{"keep":"value"}},"spec":{"schedule":"*/5 * * * *","type":"PodChaos","podChaos":{"action":"pod-kill","mode":"one","selector":{"namespaces":["target"]}}}}`, &v1alpha1.Schedule{}},
 		{"workflows", `{"apiVersion":"chaos-mesh.org/v1alpha1","kind":"Workflow","metadata":{"name":"example","namespace":"target","annotations":{"keep":"value"}},"spec":{"entry":"wait","templates":[{"name":"wait","templateType":"Suspend","deadline":"1s"}]}}`, &v1alpha1.Workflow{}},
 	}
+}
+
+func TestCommonRBACScopeAndPermissions(t *testing.T) {
+	for _, namespace := range []string{"", "target", "cluster"} {
+		for _, scenario := range []struct {
+			name                string
+			role                string
+			option              string
+			wantPhysicalMachine bool
+		}{
+			{name: "viewer", role: "viewer"},
+			{name: "manager-default", role: "manager"},
+			{name: "manager-opt-out", role: "manager", option: "&allowPhysicalMachine=false"},
+			{name: "manager-opt-in", role: "manager", option: "&allowPhysicalMachine=true", wantPhysicalMachine: true},
+			{name: "viewer-opt-in", role: "viewer", option: "&allowPhysicalMachine=true"},
+		} {
+			t.Run(namespace+"/"+scenario.name, func(t *testing.T) {
+				router, _ := apiRouter(t, nil, interceptor.Funcs{}, nil)
+				response := apiRequest(t, router, http.MethodGet, "/common/rbac-config?namespace="+namespace+"&role="+scenario.role+scenario.option, "", http.StatusOK)
+				var configs map[string]string
+				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &configs))
+				require.Len(t, configs, 1)
+				for accountName, manifest := range configs {
+					decoder := k8syaml.NewYAMLOrJSONDecoder(strings.NewReader(manifest), 4096)
+					var objects []map[string]any
+					for {
+						var object map[string]any
+						err := decoder.Decode(&object)
+						if err == io.EOF {
+							break
+						}
+						require.NoError(t, err)
+						objects = append(objects, object)
+					}
+					if scenario.wantPhysicalMachine {
+						require.Len(t, objects, 5)
+					} else {
+						require.Len(t, objects, 3)
+					}
+					account, permission, binding := objects[0], objects[1], objects[2]
+					require.Equal(t, "ServiceAccount", account["kind"])
+					require.Equal(t, accountName, account["metadata"].(map[string]any)["name"])
+					expectedNamespace := namespace
+					expectedKind := "Role"
+					if namespace == "" {
+						expectedNamespace = "default"
+					}
+					if namespace == "" || namespace == "cluster" {
+						expectedKind = "ClusterRole"
+					}
+					require.Equal(t, expectedNamespace, account["metadata"].(map[string]any)["namespace"])
+					require.Equal(t, expectedKind, permission["kind"])
+					require.Equal(t, expectedKind+"Binding", binding["kind"])
+					ref := binding["roleRef"].(map[string]any)
+					require.Equal(t, expectedKind, ref["kind"])
+					require.Equal(t, permission["metadata"].(map[string]any)["name"], ref["name"])
+					subjects := binding["subjects"].([]any)
+					require.Len(t, subjects, 1)
+					require.Equal(t, accountName, subjects[0].(map[string]any)["name"])
+					require.Equal(t, expectedNamespace, subjects[0].(map[string]any)["namespace"])
+					rules := permission["rules"].([]any)
+					require.Len(t, rules, 2)
+					verbs := rules[1].(map[string]any)["verbs"]
+					expectedVerbs := []any{"get", "list", "watch"}
+					if scenario.role == "manager" {
+						expectedVerbs = append(expectedVerbs, "create", "delete", "patch", "update")
+					}
+					require.ElementsMatch(t, expectedVerbs, verbs)
+
+					if scenario.wantPhysicalMachine {
+						physicalRole, physicalBinding := objects[3], objects[4]
+						require.Equal(t, "ClusterRole", physicalRole["kind"])
+						require.Equal(t, []any{map[string]any{
+							"apiGroups": []any{"chaos-mesh.org"},
+							"resources": []any{"physicalmachinechaos"},
+							"verbs":     []any{"use"},
+						}}, physicalRole["rules"])
+						require.Equal(t, "ClusterRoleBinding", physicalBinding["kind"])
+						require.Equal(t, map[string]any{
+							"apiGroup": "rbac.authorization.k8s.io",
+							"kind":     "ClusterRole",
+							"name":     physicalRole["metadata"].(map[string]any)["name"],
+						}, physicalBinding["roleRef"])
+						require.Equal(t, subjects, physicalBinding["subjects"])
+					}
+				}
+			})
+		}
+	}
+	router, _ := apiRouter(t, nil, interceptor.Funcs{}, nil)
+	apiRequest(t, router, http.MethodGet, "/common/rbac-config?role=invalid", "", http.StatusBadRequest)
+	apiRequest(t, router, http.MethodGet, "/common/rbac-config?role=manager&allowPhysicalMachine=invalid", "", http.StatusBadRequest)
 }

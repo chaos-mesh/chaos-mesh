@@ -8493,6 +8493,10 @@ paths:
         in: query
         name: role
         type: string
+      - description: Include cluster-wide physical-machine use permission for managers
+        in: query
+        name: allowPhysicalMachine
+        type: boolean
       produces:
       - application/json
       responses:
@@ -8502,6 +8506,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
         "500":
           description: Internal Server Error
           schema:
