@@ -566,10 +566,21 @@ func TestTemplateRejectsUnmanagedConfigMap(t *testing.T) {
 
 func TestCommonRBACScopeAndPermissions(t *testing.T) {
 	for _, namespace := range []string{"", "target", "cluster"} {
-		for _, role := range []string{"viewer", "manager"} {
-			t.Run(namespace+"/"+role, func(t *testing.T) {
+		for _, scenario := range []struct {
+			name                string
+			role                string
+			option              string
+			wantPhysicalMachine bool
+		}{
+			{name: "viewer", role: "viewer"},
+			{name: "manager-default", role: "manager"},
+			{name: "manager-opt-out", role: "manager", option: "&allowPhysicalMachine=false"},
+			{name: "manager-opt-in", role: "manager", option: "&allowPhysicalMachine=true", wantPhysicalMachine: true},
+			{name: "viewer-opt-in", role: "viewer", option: "&allowPhysicalMachine=true"},
+		} {
+			t.Run(namespace+"/"+scenario.name, func(t *testing.T) {
 				router, _ := apiRouter(t, nil, interceptor.Funcs{}, nil)
-				response := apiRequest(t, router, http.MethodGet, "/common/rbac-config?namespace="+namespace+"&role="+role, "", http.StatusOK)
+				response := apiRequest(t, router, http.MethodGet, "/common/rbac-config?namespace="+namespace+"&role="+scenario.role+scenario.option, "", http.StatusOK)
 				var configs map[string]string
 				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &configs))
 				require.Len(t, configs, 1)
@@ -585,7 +596,11 @@ func TestCommonRBACScopeAndPermissions(t *testing.T) {
 						require.NoError(t, err)
 						objects = append(objects, object)
 					}
-					require.Len(t, objects, 3)
+					if scenario.wantPhysicalMachine {
+						require.Len(t, objects, 5)
+					} else {
+						require.Len(t, objects, 3)
+					}
 					account, permission, binding := objects[0], objects[1], objects[2]
 					require.Equal(t, "ServiceAccount", account["kind"])
 					require.Equal(t, accountName, account["metadata"].(map[string]any)["name"])
@@ -609,14 +624,32 @@ func TestCommonRBACScopeAndPermissions(t *testing.T) {
 					require.Len(t, rules, 2)
 					verbs := rules[1].(map[string]any)["verbs"]
 					expectedVerbs := []any{"get", "list", "watch"}
-					if role == "manager" {
+					if scenario.role == "manager" {
 						expectedVerbs = append(expectedVerbs, "create", "delete", "patch", "update")
 					}
 					require.ElementsMatch(t, expectedVerbs, verbs)
+
+					if scenario.wantPhysicalMachine {
+						physicalRole, physicalBinding := objects[3], objects[4]
+						require.Equal(t, "ClusterRole", physicalRole["kind"])
+						require.Equal(t, []any{map[string]any{
+							"apiGroups": []any{"chaos-mesh.org"},
+							"resources": []any{"physicalmachinechaos"},
+							"verbs":     []any{"use"},
+						}}, physicalRole["rules"])
+						require.Equal(t, "ClusterRoleBinding", physicalBinding["kind"])
+						require.Equal(t, map[string]any{
+							"apiGroup": "rbac.authorization.k8s.io",
+							"kind":     "ClusterRole",
+							"name":     physicalRole["metadata"].(map[string]any)["name"],
+						}, physicalBinding["roleRef"])
+						require.Equal(t, subjects, physicalBinding["subjects"])
+					}
 				}
 			})
 		}
 	}
 	router, _ := apiRouter(t, nil, interceptor.Funcs{}, nil)
 	apiRequest(t, router, http.MethodGet, "/common/rbac-config?role=invalid", "", http.StatusBadRequest)
+	apiRequest(t, router, http.MethodGet, "/common/rbac-config?role=manager&allowPhysicalMachine=invalid", "", http.StatusBadRequest)
 }

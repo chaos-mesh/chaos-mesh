@@ -293,6 +293,8 @@
       "clustered": "集群范围",
       "role": "角色",
       "roleHelper": "选择角色",
+      "allowPhysicalMachine": "允许物理机操作",
+      "allowPhysicalMachineHelp": "生成的权限清单将包含集群范围的物理机操作权限。",
       "nameHelper": "请输入令牌名称",
       "nameValidation": "令牌名称不能为空",
       "token": "令牌",

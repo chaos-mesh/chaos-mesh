@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -74,6 +75,15 @@ rules:
 - apiGroups: ["chaos-mesh.org"]
   resources: [ "*" ]
   verbs: [%s]
+`
+	physicalMachineUseRoleTemplate = `kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: %s
+rules:
+- apiGroups: ["chaos-mesh.org"]
+  resources: ["physicalmachinechaos"]
+  verbs: ["use"]
 `
 	roleBindingTemplate = `apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -371,12 +381,19 @@ func (s *Service) getConfig(c *gin.Context) {
 // @Produce json
 // @Param namespace query string false "The namespace of RBAC"
 // @Param role query string false "The role of RBAC"
+// @Param allowPhysicalMachine query bool false "Include cluster-wide physical-machine use permission for managers"
 // @Success 200 {object} map[string]string
 // @Router /common/rbac-config [get]
+// @Failure 400 {object} u.APIError
 // @Failure 500 {object} u.APIError
 func (s *Service) getRbacConfig(c *gin.Context) {
 	namespace := c.Query("namespace")
 	roleType := c.Query("role")
+	allowPhysicalMachine, err := strconv.ParseBool(c.DefaultQuery("allowPhysicalMachine", "false"))
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
 
 	var serviceAccount, role, roleBinding, verbs string
 	randomStr := randomStringWithCharset(5, charset)
@@ -410,10 +427,15 @@ func (s *Service) getRbacConfig(c *gin.Context) {
 		roleBinding = fmt.Sprintf(roleBindingTemplate, roleBindingName, namespace, serviceAccountName, namespace, roleName)
 	}
 
-	rbacMap := make(map[string]string)
-	rbacMap[serviceAccountName] = serviceAccount + "\n---\n" + role + "\n---\n" + roleBinding
+	manifest := serviceAccount + "\n---\n" + role + "\n---\n" + roleBinding
+	if roleType == roleManager && allowPhysicalMachine {
+		physicalRoleName := roleName + "-physical-machine"
+		physicalRole := fmt.Sprintf(physicalMachineUseRoleTemplate, physicalRoleName)
+		physicalBinding := fmt.Sprintf(clusterRoleBindingTemplate, roleBindingName+"-physical-machine", serviceAccountName, namespace, physicalRoleName)
+		manifest += "\n---\n" + physicalRole + "\n---\n" + physicalBinding
+	}
 
-	c.JSON(http.StatusOK, rbacMap)
+	c.JSON(http.StatusOK, map[string]string{serviceAccountName: manifest})
 }
 
 // @Summary Get physicalMachines from Kubernetes cluster.

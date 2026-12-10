@@ -26,7 +26,7 @@ import (
 func TestAffectedNamespaces(t *testing.T) {
 	g := gomega.NewGomegaWithT(t)
 
-	_, namespaces := affectedNamespaces(&v1alpha1.Schedule{
+	scope := authorizationScopeFor(&v1alpha1.Schedule{
 		Spec: v1alpha1.ScheduleSpec{
 			ScheduleItem: v1alpha1.ScheduleItem{
 				EmbedChaos: v1alpha1.EmbedChaos{
@@ -41,12 +41,12 @@ func TestAffectedNamespaces(t *testing.T) {
 			},
 		},
 	})
-	g.Expect(namespaces).To(gomega.Equal(map[string]struct{}{
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
 		"ns1": {},
 		"ns2": {},
 	}))
 
-	_, namespaces = affectedNamespaces(&v1alpha1.Workflow{
+	scope = authorizationScopeFor(&v1alpha1.Workflow{
 		Spec: v1alpha1.WorkflowSpec{
 			Templates: []v1alpha1.Template{
 				{
@@ -65,22 +65,22 @@ func TestAffectedNamespaces(t *testing.T) {
 			},
 		},
 	})
-	g.Expect(namespaces).To(gomega.Equal(map[string]struct{}{
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
 		"ns1": {},
 		"ns2": {},
 	}))
 
-	clusterScoped, _ := affectedNamespaces(&v1alpha1.NetworkChaos{
+	scope = authorizationScopeFor(&v1alpha1.NetworkChaos{
 		Spec: v1alpha1.NetworkChaosSpec{
 			Target: &v1alpha1.PodSelector{},
 		},
 	})
-	g.Expect(clusterScoped).To(gomega.BeTrue())
+	g.Expect(scope.requireClusterPrivileges).To(gomega.BeTrue())
 
-	clusterScoped, _ = affectedNamespaces(&v1alpha1.NetworkChaos{})
-	g.Expect(clusterScoped).To(gomega.BeTrue())
+	scope = authorizationScopeFor(&v1alpha1.NetworkChaos{})
+	g.Expect(scope.requireClusterPrivileges).To(gomega.BeTrue())
 
-	_, namespaces = affectedNamespaces(&v1alpha1.Workflow{
+	scope = authorizationScopeFor(&v1alpha1.Workflow{
 		Spec: v1alpha1.WorkflowSpec{
 			Templates: []v1alpha1.Template{
 				{
@@ -112,14 +112,14 @@ func TestAffectedNamespaces(t *testing.T) {
 			},
 		},
 	})
-	g.Expect(namespaces).To(gomega.Equal(map[string]struct{}{
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
 		"ns1": {},
 		"ns2": {},
 		"ns3": {},
 		"ns4": {},
 	}))
 
-	_, namespaces = affectedNamespaces(&v1alpha1.NetworkChaos{
+	scope = authorizationScopeFor(&v1alpha1.NetworkChaos{
 		Spec: v1alpha1.NetworkChaosSpec{
 			Target: &v1alpha1.PodSelector{
 				Selector: v1alpha1.PodSelectorSpec{
@@ -131,7 +131,7 @@ func TestAffectedNamespaces(t *testing.T) {
 			},
 		},
 	})
-	g.Expect(namespaces).To(gomega.Equal(map[string]struct{}{
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
 		"ns1": {},
 		"ns2": {},
 	}))

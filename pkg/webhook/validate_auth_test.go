@@ -111,6 +111,7 @@ func TestAuthValidatorReviewsTheAffectedScope(t *testing.T) {
 			g.Expect(err).NotTo(gomega.HaveOccurred())
 			req := admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{
 				Kind:      metav1.GroupVersionKind{Group: v1alpha1.SchemeGroupVersion.Group, Version: v1alpha1.SchemeGroupVersion.Version, Kind: v1alpha1.KindPodChaos},
+				Resource:  metav1.GroupVersionResource{Group: v1alpha1.SchemeGroupVersion.Group, Version: v1alpha1.SchemeGroupVersion.Version, Resource: "podchaos"},
 				Operation: example.operation, Object: runtime.RawExtension{Raw: raw},
 				UserInfo: authnv1.UserInfo{Username: "operator", UID: "fixture-id", Groups: []string{"team"},
 					Extra: map[string]authnv1.ExtraValue{"reason": {"testing"}}},

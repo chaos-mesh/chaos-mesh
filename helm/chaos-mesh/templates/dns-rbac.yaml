@@ -41,7 +41,7 @@ rules:
   - apiGroups: [ "chaos-mesh.org" ]
     resources:
       - "*"
-    verbs: [ "*" ]
+    verbs: [ "get", "list", "watch", "create", "update", "patch", "delete", "deletecollection" ]
 
 ---
 kind: ClusterRole
