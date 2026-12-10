@@ -67,6 +67,17 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 		err = impl.Client.Get(ctx, namespacedName, podhttpchaos)
 		if err != nil {
+			if k8sError.IsNotFound(err) && httpchaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase {
+				// A deleted target pod takes its PodHttpChaos child with it, leaving nothing to recover.
+				var pod v1.Pod
+				podErr := impl.Client.Get(ctx, namespacedName, &pod)
+				if k8sError.IsNotFound(podErr) {
+					return v1alpha1.NotInjected, nil
+				}
+				if podErr != nil {
+					return waitForApplySync, podErr
+				}
+			}
 			return waitForApplySync, err
 		}
 
