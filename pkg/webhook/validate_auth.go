@@ -175,7 +175,7 @@ func (v *AuthValidator) Handle(_ context.Context, req admission.Request) admissi
 }
 
 func (v *AuthValidator) isGarbageCollectorCleanup(req admission.Request) bool {
-	if req.Operation != admissionv1.Update || req.SubResource != "" {
+	if req.Operation != admissionv1.Update || req.SubResource != "" || !isGarbageCollectorUser(req.UserInfo.Username) {
 		return false
 	}
 
@@ -197,7 +197,7 @@ func (v *AuthValidator) isGarbageCollectorCleanup(req admission.Request) bool {
 		return reflect.DeepEqual(oldObj.Object, newObj.Object)
 	}
 
-	if isGarbageCollectorUser(req.UserInfo.Username) && removesOnlyOwnerReference(oldObj.GetOwnerReferences(), newObj.GetOwnerReferences()) {
+	if removesOnlyOwnerReference(oldObj.GetOwnerReferences(), newObj.GetOwnerReferences()) {
 		oldObj.SetOwnerReferences(nil)
 		newObj.SetOwnerReferences(nil)
 		return reflect.DeepEqual(oldObj.Object, newObj.Object)

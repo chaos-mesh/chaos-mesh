@@ -246,8 +246,14 @@ var _ = Describe("Physical machine authorization", func() {
 			func(node *v1alpha1.WorkflowNode) { node.Finalizers = []string{"example.com/cleanup"} },
 			false,
 		),
-		Entry("rejects editing the node spec",
+		Entry("rejects tenant user removing foregroundDeletion on a terminating object",
 			"tenant-user",
+			nil,
+			func(node *v1alpha1.WorkflowNode) { node.Finalizers = []string{"example.com/cleanup"} },
+			false,
+		),
+		Entry("rejects editing the node spec",
+			"system:serviceaccount:kube-system:generic-garbage-collector",
 			nil,
 			func(node *v1alpha1.WorkflowNode) {
 				node.Finalizers = []string{"example.com/cleanup"}
@@ -256,7 +262,7 @@ var _ = Describe("Physical machine authorization", func() {
 			false,
 		),
 		Entry("rejects editing metadata",
-			"tenant-user",
+			"system:serviceaccount:kube-system:generic-garbage-collector",
 			nil,
 			func(node *v1alpha1.WorkflowNode) {
 				node.Finalizers = []string{"example.com/cleanup"}
@@ -265,7 +271,7 @@ var _ = Describe("Physical machine authorization", func() {
 			false,
 		),
 		Entry("rejects removing another finalizer",
-			"tenant-user",
+			"system:serviceaccount:kube-system:generic-garbage-collector",
 			nil,
 			func(node *v1alpha1.WorkflowNode) { node.Finalizers = nil },
 			false,

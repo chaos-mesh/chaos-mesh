@@ -84,7 +84,7 @@ const RBACGenerator = () => {
           {i18n('settings.addToken.generatorHelper')}
         </Typography>
         <Formik initialValues={initialValues} onSubmit={() => {}} validate={onValidate} validateOnBlur={false}>
-          {({ values: { clustered, role } }) => (
+          {({ values, setValues }) => (
             <Form>
               <Space>
                 <FormControl>
@@ -97,7 +97,7 @@ const RBACGenerator = () => {
                   name="namespace"
                   label={i18n('k8s.namespace')}
                   helperText={i18n('common.chooseNamespace')}
-                  disabled={clustered}
+                  disabled={values.clustered}
                 >
                   {namespaces?.map((n) => (
                     <MenuItem key={n} value={n}>
@@ -109,6 +109,14 @@ const RBACGenerator = () => {
                   name="role"
                   label={i18n('settings.addToken.role')}
                   helperText={i18n('settings.addToken.roleHelper')}
+                  onChange={(e) => {
+                    const nextRole = e.target.value
+                    setValues({
+                      ...values,
+                      role: nextRole,
+                      allowPhysicalMachine: nextRole === 'manager' ? values.allowPhysicalMachine : false,
+                    })
+                  }}
                 >
                   {['manager', 'viewer'].map((role) => (
                     <MenuItem key={role} value={role}>
@@ -116,7 +124,7 @@ const RBACGenerator = () => {
                     </MenuItem>
                   ))}
                 </SelectField>
-                {role === 'manager' && (
+                {values.role === 'manager' && (
                   <FormControl>
                     <FormControlLabel
                       control={
