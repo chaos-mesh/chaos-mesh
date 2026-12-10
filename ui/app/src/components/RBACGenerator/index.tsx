@@ -18,40 +18,19 @@ import { Stale } from '@/api/queryUtils'
 import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces, useGetCommonRbacConfig } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
-import { Box, Button, Checkbox, FormControl, FormControlLabel, MenuItem, Typography } from '@mui/material'
-import { styled } from '@mui/material/styles'
+import { Box, Checkbox, FormControl, FormControlLabel, FormHelperText, MenuItem, Typography } from '@mui/material'
 import copy from 'copy-text-to-clipboard'
 import { Field, Form, Formik } from 'formik'
 import _ from 'lodash'
-import { useEffect, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
 import { SelectField } from '@/components/FormField'
 import i18n from '@/components/T'
 
-const PREFIX = 'RBACGenerator'
+import CopyableCodeBlock from './CopyableCodeBlock'
 
-const classes = {
-  pre: `${PREFIX}-pre`,
-  copy: `${PREFIX}-copy`,
-}
-
-const Root = styled('div')(({ theme }) => ({
-  [`& .${classes.pre}`]: {
-    padding: theme.spacing(3),
-    background: theme.palette.background.default,
-    borderRadius: 4,
-    whiteSpace: 'pre-wrap',
-  },
-
-  [`& .${classes.copy}`]: {
-    position: 'absolute',
-    top: theme.spacing(6),
-    right: theme.spacing(3),
-  },
-}))
-
-const initialValues = { namespace: 'default', role: 'viewer', clustered: false }
+const initialValues = { namespace: 'default', role: 'viewer', clustered: false, allowPhysicalMachine: false }
 
 const RBACGenerator = () => {
   const intl = useIntl()
@@ -59,51 +38,38 @@ const RBACGenerator = () => {
   const { setAlert } = useComponentActions()
 
   const [params, setParams] = useState(initialValues)
-  const [rbac, setRBAC] = useState({
-    yaml: '',
-    getSecret: '',
-    generateToken: '',
-  })
   const containerRef = useRef(null)
+  const physicalMachineHelpId = useId()
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
-      enabled: false,
       staleTime: Stale.DAY,
     },
   })
   const { data: rbacConfig } = useGetCommonRbacConfig(params)
 
-  useEffect(() => {
-    if (rbacConfig) {
-      const [name, yaml] = Object.entries(rbacConfig)[0]
+  const [name, yaml] = Object.entries(rbacConfig ?? {})[0] ?? ['', '']
+  const isClusterScoped = name.includes('cluster')
+  const serviceAccountNamespace = isClusterScoped ? 'default' : params.namespace
+  const describeNamespaceArg = !isClusterScoped && params.namespace ? ` -n ${params.namespace}` : ''
+  const tokenNamespaceArg = serviceAccountNamespace ? ` -n ${serviceAccountNamespace}` : ''
+  const rbac = {
+    yaml,
+    getSecret: name ? `kubectl describe${describeNamespaceArg} secrets ${name}` : '',
+    generateToken: name ? `kubectl${tokenNamespaceArg} create token ${name}` : '',
+  }
 
-      const isClusterScoped = name.includes('cluster')
-      const serviceAccountNamespace = isClusterScoped ? 'default' : params.namespace
-
-      const describeNamespaceArg = !isClusterScoped && params.namespace ? ` -n ${params.namespace}` : ''
-      const tokenNamespaceArg = serviceAccountNamespace ? ` -n ${serviceAccountNamespace}` : ''
-
-      setRBAC({
-        yaml,
-        getSecret: `kubectl describe${describeNamespaceArg} secrets ${name}`,
-        generateToken: `kubectl${tokenNamespaceArg} create token ${name}`,
-      })
-    }
-  }, [rbacConfig, params])
-
-  const onValidate = ({ namespace, role, clustered }: typeof params) => {
+  const onValidate = ({ namespace, role, clustered, allowPhysicalMachine }: typeof params) => {
     setParams({
       namespace: clustered ? '' : namespace,
       role,
       clustered,
+      allowPhysicalMachine: role === 'manager' && allowPhysicalMachine,
     })
   }
 
-  const copyRBAC = () => {
-    if (rbacConfig?.yaml) {
-      copy(rbacConfig.yaml, { target: containerRef.current! })
-
+  const copyCommand = (text: string) => {
+    if (text && copy(text, { target: containerRef.current! })) {
       setAlert({
         type: 'success',
         message: i18n('common.copied', intl),
@@ -112,13 +78,13 @@ const RBACGenerator = () => {
   }
 
   return (
-    <Root ref={containerRef}>
+    <div ref={containerRef}>
       <Space>
         <Typography variant="body2" color="textSecondary">
           {i18n('settings.addToken.generatorHelper')}
         </Typography>
         <Formik initialValues={initialValues} onSubmit={() => {}} validate={onValidate} validateOnBlur={false}>
-          {({ values: { clustered } }) => (
+          {({ values, setValues }) => (
             <Form>
               <Space>
                 <FormControl>
@@ -131,9 +97,9 @@ const RBACGenerator = () => {
                   name="namespace"
                   label={i18n('k8s.namespace')}
                   helperText={i18n('common.chooseNamespace')}
-                  disabled={clustered}
+                  disabled={values.clustered}
                 >
-                  {namespaces!.map((n) => (
+                  {namespaces?.map((n) => (
                     <MenuItem key={n} value={n}>
                       {n}
                     </MenuItem>
@@ -143,6 +109,14 @@ const RBACGenerator = () => {
                   name="role"
                   label={i18n('settings.addToken.role')}
                   helperText={i18n('settings.addToken.roleHelper')}
+                  onChange={(e) => {
+                    const nextRole = e.target.value
+                    setValues({
+                      ...values,
+                      role: nextRole,
+                      allowPhysicalMachine: nextRole === 'manager' ? values.allowPhysicalMachine : false,
+                    })
+                  }}
                 >
                   {['manager', 'viewer'].map((role) => (
                     <MenuItem key={role} value={role}>
@@ -150,6 +124,24 @@ const RBACGenerator = () => {
                     </MenuItem>
                   ))}
                 </SelectField>
+                {values.role === 'manager' && (
+                  <FormControl>
+                    <FormControlLabel
+                      control={
+                        <Field
+                          as={Checkbox}
+                          type="checkbox"
+                          name="allowPhysicalMachine"
+                          inputProps={{ 'aria-describedby': physicalMachineHelpId }}
+                        />
+                      }
+                      label={<Typography variant="body2">{i18n('settings.addToken.allowPhysicalMachine')}</Typography>}
+                    />
+                    <FormHelperText id={physicalMachineHelpId}>
+                      {i18n('settings.addToken.allowPhysicalMachineHelp')}
+                    </FormHelperText>
+                  </FormControl>
+                )}
               </Space>
             </Form>
           )}
@@ -157,18 +149,17 @@ const RBACGenerator = () => {
         <Typography variant="body2" color="textSecondary">
           {i18n('settings.addToken.generatorHelper2')}
         </Typography>
-        <Box position="relative">
-          <pre className={classes.pre} style={{ height: 300, overflow: 'auto' }}>
-            {rbac.yaml}
-          </pre>
-          <Box className={classes.copy}>
-            <Button onClick={copyRBAC}>{i18n('common.copy')}</Button>
-          </Box>
-        </Box>
+        <CopyableCodeBlock text={rbac.yaml} copyLabel={i18n('common.copy')} onCopy={copyCommand} height={300} />
         <Typography variant="body2" color="textSecondary">
           {i18n('settings.addToken.generatorHelper3')}
         </Typography>
-        <pre className={classes.pre}>kubectl apply -f rbac.yaml</pre>
+
+        <CopyableCodeBlock
+          text="kubectl apply -f rbac.yaml"
+          copyLabel={i18n('common.copy')}
+          onCopy={copyCommand}
+          singleLine
+        />
 
         <Typography variant="body2" color="textSecondary">
           {i18n('settings.addToken.generatorHelperGetTokenHeader')}
@@ -177,14 +168,20 @@ const RBACGenerator = () => {
           <Typography variant="body2" color="textSecondary">
             {i18n('settings.addToken.generatorHelperGetTokenCase1')}
           </Typography>
-          <pre className={classes.pre}>{rbac.generateToken}</pre>
+          <CopyableCodeBlock
+            text={rbac.generateToken}
+            copyLabel={i18n('common.copy')}
+            onCopy={copyCommand}
+            singleLine
+          />
+
           <Typography variant="body2" color="textSecondary">
             {i18n('settings.addToken.generatorHelperGetTokenCase2')}
           </Typography>
-          <pre className={classes.pre}>{rbac.getSecret}</pre>
+          <CopyableCodeBlock text={rbac.getSecret} copyLabel={i18n('common.copy')} onCopy={copyCommand} singleLine />
         </Box>
       </Space>
-    </Root>
+    </div>
   )
 }
 

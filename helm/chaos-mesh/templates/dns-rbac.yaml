@@ -41,7 +41,7 @@ rules:
   - apiGroups: [ "chaos-mesh.org" ]
     resources:
       - "*"
-    verbs: [ "*" ]
+    verbs: [ "get", "list", "watch", "create", "update", "patch", "delete", "deletecollection" ]
 
 ---
 kind: ClusterRole
@@ -58,6 +58,9 @@ rules:
       - services
       - endpoints
       - pods
+    verbs: [ "get", "list", "watch" ]
+  - apiGroups: [ "discovery.k8s.io" ]
+    resources: [ "endpointslices" ]
     verbs: [ "get", "list", "watch" ]
 
 ---

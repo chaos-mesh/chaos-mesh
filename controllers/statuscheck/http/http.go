@@ -17,6 +17,7 @@ package http
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,15 +31,16 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
-type httpExecutor struct {
+// Executor runs an HTTP status check.
+type Executor struct {
 	logger logr.Logger
 
 	timeoutSeconds  int
 	httpStatusCheck v1alpha1.HTTPStatusCheck
 }
 
-func NewExecutor(logger logr.Logger, timeoutSeconds int, httpStatusCheck v1alpha1.HTTPStatusCheck) *httpExecutor {
-	return &httpExecutor{logger: logger, timeoutSeconds: timeoutSeconds, httpStatusCheck: httpStatusCheck}
+func NewExecutor(logger logr.Logger, timeoutSeconds int, httpStatusCheck v1alpha1.HTTPStatusCheck) *Executor {
+	return &Executor{logger: logger, timeoutSeconds: timeoutSeconds, httpStatusCheck: httpStatusCheck}
 }
 
 type response struct {
@@ -46,11 +48,13 @@ type response struct {
 	body       string
 }
 
-func (e *httpExecutor) Type() string {
+// Type identifies this executor as an HTTP status check.
+func (e *Executor) Type() string {
 	return "HTTP"
 }
 
-func (e *httpExecutor) Do() (bool, string, error) {
+// Do runs the configured HTTP status check.
+func (e *Executor) Do() (bool, string, error) {
 	client := &http.Client{
 		Timeout: time.Duration(e.timeoutSeconds) * time.Second,
 	}
@@ -64,7 +68,8 @@ func (e *httpExecutor) Do() (bool, string, error) {
 		httpStatusCheck.Criteria)
 }
 
-func (e *httpExecutor) DoHTTPRequest(client *http.Client, url, method string,
+// DoHTTPRequest sends the request and evaluates its response against criteria.
+func (e *Executor) DoHTTPRequest(client *http.Client, url, method string,
 	headers http.Header, body []byte, criteria v1alpha1.HTTPCriteria) (bool, string, error) {
 	req, err := http.NewRequest(method, url, bytes.NewReader(body))
 	if err != nil {
@@ -94,7 +99,34 @@ func validate(logger logr.Logger, criteria v1alpha1.HTTPCriteria, resp response)
 			"statusCode", resp.statusCode)
 		return false, fmt.Sprintf("unexpected status code: %d", resp.statusCode), nil
 	}
+	if criteria.Expression != "" {
+		return validateExpression(logger, criteria.Expression, resp)
+	}
 	return ok, "", nil
+}
+
+func validateExpression(logger logr.Logger, expression string, resp response) (bool, string, error) {
+	program, err := v1alpha1.CompileHTTPCriteriaExpression(expression)
+	if err != nil {
+		return false, fmt.Sprintf("invalid expression: %s", err), nil
+	}
+	var body any
+	if err := json.Unmarshal([]byte(resp.body), &body); err != nil {
+		return false, fmt.Sprintf("decode response body as JSON: %s", err), nil
+	}
+	out, _, err := program.Eval(map[string]any{v1alpha1.HTTPCriteriaResponseVariable: body})
+	if err != nil {
+		return false, fmt.Sprintf("evaluate expression: %s", err), nil
+	}
+	result, ok := out.Value().(bool)
+	if !ok {
+		return false, fmt.Sprintf("expression returned %s, not a bool", out.Type().TypeName()), nil
+	}
+	if !result {
+		logger.Info("validate expression failed", "expression", expression)
+		return false, "expression evaluated to false", nil
+	}
+	return true, "", nil
 }
 
 // validateStatusCode validate whether the result is as expected.
@@ -105,12 +137,10 @@ func validateStatusCode(criteria string, resp response) bool {
 	if code, err := strconv.Atoi(criteria); err == nil {
 		return code == resp.statusCode
 	}
-	index := strings.Index(criteria, "-")
-	if index == -1 {
+	start, end, ok := strings.Cut(criteria, "-")
+	if !ok {
 		return false
 	}
-	start := criteria[:index]
-	end := criteria[index+1:]
 	startStatusCode, err := strconv.Atoi(start)
 	if err != nil {
 		return false

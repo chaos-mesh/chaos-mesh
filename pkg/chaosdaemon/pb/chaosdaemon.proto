@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package pb;
 
+option go_package = "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb;pb";
+
 import "google/protobuf/empty.proto";
 
 service ChaosDaemon {
@@ -146,6 +148,11 @@ message IptablesChainsRequest {
   string pod_uid = 4;
 }
 
+enum IpVersion {
+    IPv4 = 0;
+    IPv6 = 1;
+}
+
 message Chain {
   string name = 1;
   enum Direction {
@@ -160,6 +167,12 @@ message Chain {
   string destination_ports = 7;
   string tcp_flags = 8;
   string device = 9;
+  // Optional target for packets that did not match the primary rule's
+  // protocol and port constraints.
+  string fallback_target = 10;
+  IpVersion ip_version = 11;
+  // Allows skipping this rule when the filter table for its IP version is unavailable.
+  bool optional = 12;
 }
 
 message TimeRequest {
@@ -238,6 +251,7 @@ message ApplyHttpChaosRequest {
   string instance_uid = 7;
 
   string tls = 8;
+  string pod_uid = 9;
 }
 
 message ApplyHttpChaosResponse {
@@ -266,9 +280,14 @@ message Tc {
   Tbf tbf = 3;
   string ipset = 4;
   string protocol = 5;
-  string source_port = 6;
-  string egress_port = 7;
+  reserved 6, 7;
+  reserved "source_port", "egress_port";
   string device = 9;
+  string ipset_v6 = 10;
+  // Allows skipping the IPv4 filter when the IPv4 filter table is unavailable.
+  bool ipset_optional = 11;
+  // Allows skipping the IPv6 filter when the IPv6 filter table is unavailable.
+  bool ipset_v6_optional = 12;
 }
 
 message SetDNSServerRequest {

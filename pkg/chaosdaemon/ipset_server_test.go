@@ -19,6 +19,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -33,15 +34,20 @@ import (
 )
 
 var _ = Describe("ipset server", func() {
+	BeforeEach(func() {
+		if runtime.GOOS != "linux" {
+			Skip("network namespaces require Linux")
+		}
+	})
+
 	defer mock.With("MockContainerdClient", &test.MockClient{})()
-	logger, err := log.NewDefaultZapLogger()
-	Expect(err).To(BeNil())
+	logger := log.NewZapLoggerWithWriter(GinkgoWriter)
 	s, _ := newDaemonServer(&crclients.CrClientConfig{
 		Runtime: crclients.ContainerRuntimeContainerd}, nil, logger)
 
 	Context("createIPSet", func() {
 		It("should work", func() {
-			defer mock.With("MockProcessBuild", func(ctx context.Context, cmd string, args ...string) *exec.Cmd {
+			defer mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
 				Expect(cmd).To(Equal("/usr/local/bin/nsexec"))
 				Expect(args[0]).To(Equal("-n"))
 				Expect(args[1]).To(Equal("/proc/1/ns/net"))
@@ -56,6 +62,31 @@ var _ = Describe("ipset server", func() {
 			Expect(err).To(BeNil())
 		})
 
+		It("should create IPv6 hash:net ipset with family inet6", func() {
+			defer mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
+				Expect(cmd).To(Equal("/usr/local/bin/nsexec"))
+				Expect(args[3:]).To(Equal([]string{"ipset", "create", "name6", "hash:net", "family", "inet6"}))
+				return exec.Command("echo", "mock command")
+			})()
+			err := createIPSet(context.TODO(), logger, true, 1, "name6", v1alpha1.NetIPSetV6)
+			Expect(err).To(BeNil())
+		})
+
+		It("should create IPv6 hash:net,port ipset with family inet6", func() {
+			defer mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
+				Expect(cmd).To(Equal("/usr/local/bin/nsexec"))
+				Expect(args[3:]).To(Equal([]string{"ipset", "create", "namep6", "hash:net,port", "family", "inet6"}))
+				return exec.Command("echo", "mock command")
+			})()
+			err := createIPSet(context.TODO(), logger, true, 1, "namep6", v1alpha1.NetPortIPSetV6)
+			Expect(err).To(BeNil())
+		})
+
+		It("should fail on unknown ipset type in createIPSet", func() {
+			err := createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.IPSetType("invalid"))
+			Expect(err).To(MatchError("unknown ipset type: invalid"))
+		})
+
 		It("should work since ipset exist", func() {
 			// The mockfail.sh will fail only once
 			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
@@ -68,7 +99,7 @@ exit 1
 			`), 0755)
 			Expect(err).To(BeNil())
 			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(ctx context.Context, cmd string, args ...string) *exec.Cmd {
+			defer mock.With("MockProcessBuild", func(_ context.Context, _ string, _ ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
 			})()
 			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)

@@ -19,6 +19,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"os/exec"
+	"runtime"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -32,6 +34,9 @@ import (
 )
 
 func Test_SetDNSServer_Enable(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("network namespaces require Linux")
+	}
 	g := NewWithT(t)
 
 	// Create a temp directory for testing
@@ -45,6 +50,10 @@ func Test_SetDNSServer_Enable(t *testing.T) {
 	originalConfFile := chaosdaemon.DNSServerConfFile
 	chaosdaemon.DNSServerConfFile = tempResolvConf
 	defer func() { chaosdaemon.DNSServerConfFile = originalConfFile }()
+	mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
+		executedCommands = append(executedCommands, mockCmd{cmd, args})
+		return exec.Command("echo", "mock command")
+	})
 
 	mock.With("MockContainerdClient", &test.MockClient{})
 
@@ -81,6 +90,11 @@ func Test_SetDNSServer_Enable_InvalidIP(t *testing.T) {
 
 	cases := []string{"", "127.0.0.b", " 127.0.0.1", "127.0.0.1 ", ":g:1", "127.0.0.1;"}
 
+	mock.With("MockProcessBuild", func(_ context.Context, _ string, _ ...string) *exec.Cmd {
+		g.Fail("no process should be executed")
+		return exec.Command("echo", "mock command")
+	})
+
 	mock.With("MockContainerdClient", &test.MockClient{})
 
 	crc, err := crclients.CreateContainerRuntimeInfoClient(&crclients.CrClientConfig{
@@ -103,6 +117,9 @@ func Test_SetDNSServer_Enable_InvalidIP(t *testing.T) {
 }
 
 func Test_SetDNSServer_Disable(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("network namespaces require Linux")
+	}
 	g := NewWithT(t)
 
 	// Create a temp directory for testing
@@ -121,6 +138,10 @@ func Test_SetDNSServer_Disable(t *testing.T) {
 	originalConfFile := chaosdaemon.DNSServerConfFile
 	chaosdaemon.DNSServerConfFile = tempResolvConf
 	defer func() { chaosdaemon.DNSServerConfFile = originalConfFile }()
+	mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
+		executedCommands = append(executedCommands, mockCmd{cmd, args})
+		return exec.Command("echo", "mock command")
+	})
 
 	mock.With("MockContainerdClient", &test.MockClient{})
 

@@ -50,7 +50,7 @@ type Reconciler struct {
 
 	Log                      logr.Logger
 	AllowHostNetworkTesting  bool
-	ChaosDaemonClientBuilder *chaosdaemon.ChaosDaemonClientBuilder
+	ChaosDaemonClientBuilder *chaosdaemon.ClientBuilder
 }
 
 func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -204,25 +204,66 @@ func (r *Reconciler) SetIPSets(ctx context.Context, pod *corev1.Pod, chaos *v1al
 func (r *Reconciler) SetIptables(ctx context.Context, pod *corev1.Pod, chaos *v1alpha1.PodNetworkChaos, chaosdaemonClient chaosdaemonclient.ChaosDaemonClientInterface) error {
 	chains := []*pb.Chain{}
 	for _, chain := range chaos.Spec.Iptables {
-		var direction pb.Chain_Direction
-		if chain.Direction == v1alpha1.Input {
-			direction = pb.Chain_INPUT
-		} else if chain.Direction == v1alpha1.Output {
-			direction = pb.Chain_OUTPUT
-		} else {
-			err := errors.Errorf("unknown direction %s", string(chain.Direction))
-			r.Log.Error(err, "unknown direction")
+		pbChain, err := buildIptablesChain(chain)
+		if err != nil {
+			r.Log.Error(err, "invalid iptables chain")
 			return err
 		}
-		chains = append(chains, &pb.Chain{
-			Name:      chain.Name,
-			Ipsets:    chain.IPSets,
-			Direction: direction,
-			Target:    "DROP",
-			Device:    chain.Device,
-		})
+		chains = append(chains, pbChain)
 	}
 	return iptable.SetIptablesChains(ctx, chaosdaemonClient, pod, chains)
+}
+
+func buildIptablesChain(chain v1alpha1.RawIptables) (*pb.Chain, error) {
+	var direction pb.Chain_Direction
+	switch chain.Direction {
+	case v1alpha1.Input:
+		direction = pb.Chain_INPUT
+	case v1alpha1.Output:
+		direction = pb.Chain_OUTPUT
+	default:
+		return nil, errors.Errorf("unknown direction %s", string(chain.Direction))
+	}
+
+	var target, protocol, fallbackTarget string
+	switch chain.PartitionBehavior {
+	case "", v1alpha1.DropPartitionBehavior:
+		target = "DROP"
+	case v1alpha1.RejectPartitionBehavior:
+		target = "REJECT --reject-with tcp-reset"
+		protocol = "tcp"
+		fallbackTarget = "REJECT"
+	default:
+		return nil, errors.Errorf("unknown partition behavior %s", string(chain.PartitionBehavior))
+	}
+
+	ipVersion, err := parseIPVersion(chain.IPVersion)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.Chain{
+		Name:           chain.Name,
+		Ipsets:         chain.IPSets,
+		Direction:      direction,
+		Target:         target,
+		Protocol:       protocol,
+		Device:         chain.Device,
+		FallbackTarget: fallbackTarget,
+		IpVersion:      ipVersion,
+		Optional:       chain.Optional,
+	}, nil
+}
+
+func parseIPVersion(version v1alpha1.IPVersion) (pb.IpVersion, error) {
+	switch version {
+	case "", v1alpha1.IPv4:
+		return pb.IpVersion_IPv4, nil
+	case v1alpha1.IPv6:
+		return pb.IpVersion_IPv6, nil
+	default:
+		return pb.IpVersion_IPv4, errors.Errorf("unknown ip version %s", string(version))
+	}
 }
 
 // SetTcs sets traffic control related chaos on pod
@@ -235,10 +276,13 @@ func (r *Reconciler) SetTcs(ctx context.Context, pod *corev1.Pod, chaos *v1alpha
 				return err
 			}
 			tcs = append(tcs, &pb.Tc{
-				Type:   pb.Tc_BANDWIDTH,
-				Tbf:    tbf,
-				Ipset:  tc.IPSet,
-				Device: tc.Device,
+				Type:            pb.Tc_BANDWIDTH,
+				Tbf:             tbf,
+				Ipset:           tc.IPSet,
+				IpsetV6:         tc.IPSetV6,
+				Device:          tc.Device,
+				IpsetOptional:   tc.IPSetOptional,
+				IpsetV6Optional: tc.IPSetV6Optional,
 			})
 		} else if tc.Type == v1alpha1.Netem {
 			netem, err := mergeNetem(tc.TcParameter)
@@ -246,10 +290,13 @@ func (r *Reconciler) SetTcs(ctx context.Context, pod *corev1.Pod, chaos *v1alpha
 				return err
 			}
 			tcs = append(tcs, &pb.Tc{
-				Type:   pb.Tc_NETEM,
-				Netem:  netem,
-				Ipset:  tc.IPSet,
-				Device: tc.Device,
+				Type:            pb.Tc_NETEM,
+				Netem:           netem,
+				Ipset:           tc.IPSet,
+				IpsetV6:         tc.IPSetV6,
+				Device:          tc.Device,
+				IpsetOptional:   tc.IPSetOptional,
+				IpsetV6Optional: tc.IPSetV6Optional,
 			})
 		} else {
 			return errors.New("unknown tc type")

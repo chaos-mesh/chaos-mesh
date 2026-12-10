@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/golang/protobuf/ptypes/empty"
@@ -81,18 +82,18 @@ func getAllInterfaces(ctx context.Context, log logr.Logger, pid uint32, enterNS 
 		if err != nil {
 			return []string{}, err
 		}
-		var data []map[string]interface{}
+		var data []map[string]any
 
 		err = json.Unmarshal(ipOutput, &data)
 		if err != nil {
 			return []string{}, err
 		}
 		for _, iface := range data {
-			name, ok := iface["ifname"]
-			if !ok {
+			name, ok := iface["ifname"].(string)
+			if !ok || name == "" {
 				return []string{}, errors.New("fail to read ifname from ip -j addr show")
 			}
-			ifaces = append(ifaces, name.(string))
+			ifaces = append(ifaces, name)
 		}
 		log.Info("get interfaces from ip command", "ifaces", ifaces)
 	} else {
@@ -130,14 +131,17 @@ func (s *DaemonServer) SetTcs(ctx context.Context, in *pb.TcsRequest) (*empty.Em
 		log.Error(err, "error while getting interfaces")
 		return nil, err
 	}
+	var flushErr error
 	for _, iface := range ifaces {
-		err = tcCli.flush(iface)
-		if err != nil {
+		if err := tcCli.flush(iface); err != nil {
 			log.Error(err, "fail to flush tc rules on device", "device", iface)
+			if flushErr == nil {
+				flushErr = err
+			}
 		}
 	}
-	if err != nil {
-		return &empty.Empty{}, err
+	if flushErr != nil {
+		return &empty.Empty{}, flushErr
 	}
 
 	for device, rules := range s.groupRulesAccordingToDevices(in.Tcs) {
@@ -185,7 +189,7 @@ func (s *DaemonServer) SetTcs(ctx context.Context, in *pb.TcsRequest) (*empty.Em
 		}
 
 		if len(filterTc) > 0 {
-			iptablesCli := buildIptablesClient(ctx, in.EnterNS, pid)
+			iptablesCli := s.buildIptablesClient(ctx, in.EnterNS, pid)
 			if err := s.setFilterTcs(log, tcCli, iptablesCli, filterTc, device, len(globalTc)); err != nil {
 				log.Error(err, "error while setting filter tc")
 				return &empty.Empty{}, err
@@ -211,10 +215,10 @@ func (s *DaemonServer) setGlobalTcs(log logr.Logger, cli tcClient, tcs []*pb.Tc,
 	for index, tc := range tcs {
 		parentArg := "root"
 		if index > 0 {
-			parentArg = fmt.Sprintf("parent %d:", index)
+			parentArg = fmt.Sprintf("parent %x:", index)
 		}
 
-		handleArg := fmt.Sprintf("handle %d:", index+1)
+		handleArg := fmt.Sprintf("handle %x:", index+1)
 
 		err := cli.addTc(device, parentArg, handleArg, tc)
 		if err != nil {
@@ -226,6 +230,12 @@ func (s *DaemonServer) setGlobalTcs(log logr.Logger, cli tcClient, tcs []*pb.Tc,
 	return nil
 }
 
+type tcFilterGroup struct {
+	tcs   []*pb.Tc
+	useV4 bool
+	useV6 bool
+}
+
 func (s *DaemonServer) setFilterTcs(
 	log logr.Logger,
 	tcCli tcClient,
@@ -234,30 +244,118 @@ func (s *DaemonServer) setFilterTcs(
 	device string,
 	baseIndex int,
 ) error {
+	var anyOptional bool
+	for _, tcs := range filterTc {
+		if tcGroupHasV4(tcs[0]) && allTcsMatch(tcs, func(tc *pb.Tc) bool { return tc.IpsetOptional }) {
+			anyOptional = true
+			break
+		}
+		if len(tcs[0].IpsetV6) > 0 && allTcsMatch(tcs, func(tc *pb.Tc) bool { return tc.IpsetV6Optional }) {
+			anyOptional = true
+			break
+		}
+	}
+
+	unavailable := make(map[pb.IpVersion]error)
+	probed := make(map[pb.IpVersion]bool)
+	probeOnce := func(version pb.IpVersion) (error, error) {
+		if !probed[version] {
+			probed[version] = true
+			unavailErr, fatalErr := iptablesCli.probeFamily(version)
+			if fatalErr != nil {
+				return nil, fatalErr
+			}
+			if unavailErr != nil {
+				unavailable[version] = unavailErr
+			}
+		}
+		return unavailable[version], nil
+	}
+
+	var skippedErr error
+	groups := make([]tcFilterGroup, 0, len(filterTc))
+	for _, tcs := range filterTc {
+		tc := tcs[0]
+		useV4 := tcGroupHasV4(tc)
+		useV6 := len(tc.IpsetV6) > 0
+
+		if anyOptional {
+			v4Optional := useV4 && allTcsMatch(tcs, func(item *pb.Tc) bool { return item.IpsetOptional })
+			v6Optional := useV6 && allTcsMatch(tcs, func(item *pb.Tc) bool { return item.IpsetV6Optional })
+
+			if useV4 {
+				unavailErr, fatalErr := probeOnce(pb.IpVersion_IPv4)
+				if fatalErr != nil {
+					return fatalErr
+				}
+				if unavailErr != nil {
+					if !v4Optional {
+						return unavailErr
+					}
+					if skippedErr == nil {
+						skippedErr = unavailErr
+					}
+					useV4 = false
+				}
+			}
+
+			if useV6 {
+				unavailErr, fatalErr := probeOnce(pb.IpVersion_IPv6)
+				if fatalErr != nil {
+					return fatalErr
+				}
+				if unavailErr != nil {
+					if !v6Optional {
+						return unavailErr
+					}
+					if skippedErr == nil {
+						skippedErr = unavailErr
+					}
+					useV6 = false
+				}
+			}
+		}
+
+		if !useV4 && !useV6 {
+			continue
+		}
+		groups = append(groups, tcFilterGroup{
+			tcs:   tcs,
+			useV4: useV4,
+			useV6: useV6,
+		})
+	}
+
+	if len(groups) == 0 {
+		if baseIndex == 0 && skippedErr != nil {
+			return skippedErr
+		}
+		return nil
+	}
+
 	parent := baseIndex
-	band := 3 + len(filterTc) // 3 handlers for normal sfq on prio qdisc
+	band := 3 + len(groups) // 3 handlers for normal sfq on prio qdisc
 	if err := tcCli.addPrio(device, parent, band); err != nil {
 		log.Error(err, "error while adding prio")
 		return err
 	}
 
 	parent++
-	index := 0
 	currentHandler := parent + 3 // 3 handlers for sfq on prio qdisc
 
 	// iptables chain has been initialized by previous grpc request to set iptables
 	// and iptables rules are recovered by previous call too, so there is no need
 	// to remove these rules here
 	chains := []*pb.Chain{}
-	for _, tcs := range filterTc {
-		for i, tc := range tcs {
-			parentArg := fmt.Sprintf("parent %d:%d", parent, index+4)
+	for index, group := range groups {
+		for i, tc := range group.tcs {
+			parentArg := fmt.Sprintf("parent %x:%x", parent, index+4)
 			if i > 0 {
-				parentArg = fmt.Sprintf("parent %d:", currentHandler)
+				parentArg = fmt.Sprintf("parent %x:", currentHandler)
 			}
 
 			currentHandler++
-			handleArg := fmt.Sprintf("handle %d:", currentHandler)
+			handleArg := fmt.Sprintf("handle %x:", currentHandler)
 
 			err := tcCli.addTc(device, parentArg, handleArg, tc)
 			if err != nil {
@@ -266,25 +364,38 @@ func (s *DaemonServer) setFilterTcs(
 			}
 		}
 
-		ch := &pb.Chain{
-			Name:      fmt.Sprintf("TC-TABLES-%d", index),
-			Direction: pb.Chain_OUTPUT,
-			Target:    fmt.Sprintf("CLASSIFY --set-class %d:%d", parent, index+4),
-			Device:    device,
+		tc := group.tcs[0]
+		target := fmt.Sprintf("CLASSIFY --set-class %x:%x", parent, index+4)
+
+		if group.useV4 {
+			ch := &pb.Chain{
+				Name:      fmt.Sprintf("TC-TABLES-%d", index),
+				Direction: pb.Chain_OUTPUT,
+				Target:    target,
+				Device:    device,
+				Protocol:  tc.Protocol,
+				IpVersion: pb.IpVersion_IPv4,
+			}
+			if len(tc.Ipset) > 0 {
+				ch.Ipsets = []string{tc.Ipset}
+			}
+			chains = append(chains, ch)
 		}
 
-		tc := tcs[0]
-		if len(tc.Ipset) > 0 {
-			ch.Ipsets = []string{tc.Ipset}
+		if group.useV6 {
+			ch := &pb.Chain{
+				Name:      fmt.Sprintf("TC-TABLES-%d/6", index),
+				Direction: pb.Chain_OUTPUT,
+				Target:    target,
+				Device:    device,
+				Protocol:  tc.Protocol,
+				IpVersion: pb.IpVersion_IPv6,
+			}
+			if len(tc.IpsetV6) > 0 {
+				ch.Ipsets = []string{tc.IpsetV6}
+			}
+			chains = append(chains, ch)
 		}
-
-		ch.Protocol = tc.Protocol
-		ch.SourcePorts = tc.SourcePort
-		ch.DestinationPorts = tc.EgressPort
-
-		chains = append(chains, ch)
-
-		index++
 	}
 	if err := iptablesCli.setIptablesChains(chains); err != nil {
 		log.Error(err, "error while setting iptables")
@@ -360,9 +471,9 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 
 	parentArg := "root"
 	if parent > 0 {
-		parentArg = fmt.Sprintf("parent %d:", parent)
+		parentArg = fmt.Sprintf("parent %x:", parent)
 	}
-	args := fmt.Sprintf("qdisc add dev %s %s handle %d: prio bands %d priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1", device, parentArg, parent+1, band)
+	args := fmt.Sprintf("qdisc add dev %s %s handle %x: prio bands %d priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1", device, parentArg, parent+1, band)
 
 	processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 	if c.enterNS {
@@ -375,7 +486,7 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 	}
 
 	for index := 1; index <= 3; index++ {
-		args := fmt.Sprintf("qdisc add dev %s parent %d:%d handle %d: sfq", device, parent+1, index, parent+1+index)
+		args := fmt.Sprintf("qdisc add dev %s parent %x:%x handle %x: sfq", device, parent+1, index, parent+1+index)
 
 		processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 		if c.enterNS {
@@ -394,7 +505,12 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 func (c *tcClient) addNetem(device string, parent string, handle string, netem *pb.Netem) error {
 	c.log.Info("adding netem", "device", device, "parent", parent, "handle", handle)
 
-	args := fmt.Sprintf("qdisc add dev %s %s %s netem %s", device, parent, handle, convertNetemToArgs(netem))
+	netemArgs, err := convertNetemToArgs(netem)
+	if err != nil {
+		return err
+	}
+
+	args := fmt.Sprintf("qdisc add dev %s %s %s netem %s", device, parent, handle, netemArgs)
 	processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 	if c.enterNS {
 		processBuilder = processBuilder.SetNS(c.pid, bpm.NetNS)
@@ -423,12 +539,72 @@ func (c *tcClient) addTbf(device string, parent string, handle string, tbf *pb.T
 	return nil
 }
 
-func convertNetemToArgs(netem *pb.Netem) string {
+// optionalDuration parses an optional duration field of Netem. An empty value
+// means the field is not set, and is reported as a zero duration. A negative
+// value is rejected, so that it cannot be mistaken for an unset field and
+// silently ignored.
+func optionalDuration(value string) (time.Duration, error) {
+	if len(value) == 0 {
+		return 0, nil
+	}
+
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, err
+	}
+
+	if duration < 0 {
+		return 0, errors.Errorf("negative duration %s", value)
+	}
+
+	return duration, nil
+}
+
+// formatTcDuration renders a non-negative duration with a unit understood by
+// tc.
+//
+// The duration fields of Netem carry any format accepted by
+// time.ParseDuration, which knows the "ns", "us", "ms", "s", "m" and "h" units
+// and compound values like "0m30s". tc only knows three time scales, seconds,
+// milliseconds and microseconds, and rejects everything else with
+// `Illegal "latency"`, so the value cannot be forwarded as is. Its output is
+// therefore restricted to "s"/"ms"/"us", the scales both sides understand.
+func formatTcDuration(duration time.Duration) string {
+	switch {
+	case duration%time.Second == 0:
+		return fmt.Sprintf("%ds", int64(duration/time.Second))
+	case duration%time.Millisecond == 0:
+		return fmt.Sprintf("%dms", int64(duration/time.Millisecond))
+	default:
+		// A microsecond is the finest scale tc can be given with a unit. Round
+		// up, so that a shorter non-zero duration does not turn into a no-op.
+		microseconds := int64(duration / time.Microsecond)
+		if duration%time.Microsecond != 0 {
+			microseconds++
+		}
+		return fmt.Sprintf("%dus", microseconds)
+	}
+}
+
+func convertNetemToArgs(netem *pb.Netem) (string, error) {
+	// Durations must be parsed instead of being compared and forwarded as
+	// strings: comparing the raw strings drops valid values like "0.5s", which
+	// is lexicographically smaller than "0ms" while being greater than zero.
+	delay, err := optionalDuration(netem.Time)
+	if err != nil {
+		return "", errors.Wrapf(err, "parse netem delay %s", netem.Time)
+	}
+
+	jitter, err := optionalDuration(netem.Jitter)
+	if err != nil {
+		return "", errors.Wrapf(err, "parse netem jitter %s", netem.Jitter)
+	}
+
 	args := ""
-	if netem.Time > "0ms" {
-		args = fmt.Sprintf("delay %s", netem.Time)
-		if netem.Jitter > "0ms" {
-			args = fmt.Sprintf("%s %s", args, netem.Jitter)
+	if delay > 0 {
+		args = fmt.Sprintf("delay %s", formatTcDuration(delay))
+		if jitter > 0 {
+			args = fmt.Sprintf("%s %s", args, formatTcDuration(jitter))
 
 			if netem.DelayCorr > 0 {
 				args = fmt.Sprintf("%s %f", args, netem.DelayCorr)
@@ -479,13 +655,13 @@ func convertNetemToArgs(netem *pb.Netem) string {
 
 	trimedArgs := []string{}
 
-	for _, part := range strings.Split(args, " ") {
+	for part := range strings.SplitSeq(args, " ") {
 		if len(part) > 0 {
 			trimedArgs = append(trimedArgs, part)
 		}
 	}
 
-	return strings.Join(trimedArgs, " ")
+	return strings.Join(trimedArgs, " "), nil
 }
 
 func convertTbfToArgs(tbf *pb.Tbf) string {
@@ -500,20 +676,25 @@ func convertTbfToArgs(tbf *pb.Tbf) string {
 	return args
 }
 
+func tcGroupHasV4(tc *pb.Tc) bool {
+	return len(tc.Ipset) > 0 || (len(tc.IpsetV6) == 0 && len(tc.Protocol) > 0)
+}
+
+func allTcsMatch(tcs []*pb.Tc, predicate func(*pb.Tc) bool) bool {
+	if len(tcs) == 0 {
+		return false
+	}
+	for _, tc := range tcs {
+		if !predicate(tc) {
+			return false
+		}
+	}
+	return true
+}
+
 func abstractTcFilter(tc *pb.Tc) string {
-	filter := tc.Ipset
-
-	if len(tc.Protocol) > 0 {
-		filter += "-" + tc.Protocol
+	if len(tc.Ipset) == 0 && len(tc.IpsetV6) == 0 && len(tc.Protocol) == 0 {
+		return ""
 	}
-
-	if len(tc.EgressPort) > 0 {
-		filter += "-" + tc.EgressPort
-	}
-
-	if len(tc.SourcePort) > 0 {
-		filter += "-" + tc.EgressPort
-	}
-
-	return filter
+	return tc.Ipset + "\x00" + tc.IpsetV6 + "\x00" + tc.Protocol
 }

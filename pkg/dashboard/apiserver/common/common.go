@@ -16,12 +16,13 @@
 package common
 
 import (
-	"context"
 	"crypto/rand"
 	"fmt"
 	"math/big"
 	"net/http"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -74,6 +75,15 @@ rules:
 - apiGroups: ["chaos-mesh.org"]
   resources: [ "*" ]
   verbs: [%s]
+`
+	physicalMachineUseRoleTemplate = `kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: %s
+rules:
+- apiGroups: ["chaos-mesh.org"]
+  resources: ["physicalmachinechaos"]
+  verbs: ["use"]
 `
 	roleBindingTemplate = `apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -153,21 +163,18 @@ func Register(r *gin.RouterGroup, s *Service) {
 func (s *Service) listPods(c *gin.Context) {
 	kubeCli, err := clientpool.ExtractTokenAndGetClient(c.Request.Header)
 	if err != nil {
-		_ = c.Error(u.ErrBadRequest.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 		return
 	}
 
 	selector := v1alpha1.PodSelectorSpec{}
-	if err := c.ShouldBindJSON(&selector); err != nil {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrBadRequest.WrapWithNoMessage(err))
+	if err := u.ShouldBindBodyWithJSON(c, &selector); err != nil {
 		return
 	}
-	ctx := context.TODO()
+	ctx := c.Request.Context()
 	filteredPods, err := pod.SelectPods(ctx, kubeCli, nil, selector, s.conf.ClusterScoped, s.conf.TargetNamespace, s.conf.EnableFilterNamespace)
 	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 
@@ -196,9 +203,8 @@ func (s *Service) listNamespaces(c *gin.Context) {
 	var namespaces sort.StringSlice
 
 	var nsList v1.NamespaceList
-	if err := s.kubeCli.List(context.Background(), &nsList); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+	if err := s.kubeCli.List(c.Request.Context(), &nsList); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 	namespaces = make(sort.StringSlice, 0, len(nsList.Items))
@@ -222,14 +228,13 @@ func (s *Service) getChaosAvailableNamespaces(c *gin.Context) {
 
 	if s.conf.ClusterScoped {
 		var nsList v1.NamespaceList
-		if err := s.kubeCli.List(context.Background(), &nsList); err != nil {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+		if err := s.kubeCli.List(c.Request.Context(), &nsList); err != nil {
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 			return
 		}
 		namespaces = make(sort.StringSlice, 0, len(nsList.Items))
 		for _, ns := range nsList.Items {
-			if s.conf.EnableFilterNamespace && !namespace.CheckNamespace(context.TODO(), s.kubeCli, ns.Name, s.logger) {
+			if s.conf.EnableFilterNamespace && !namespace.CheckNamespace(c.Request.Context(), s.kubeCli, ns.Name, s.logger) {
 				continue
 			}
 			namespaces = append(namespaces, ns.Name)
@@ -272,15 +277,14 @@ func (s *Service) getKinds(c *gin.Context) {
 func (s *Service) getLabels(c *gin.Context) {
 	kubeCli, err := clientpool.ExtractTokenAndGetClient(c.Request.Header)
 	if err != nil {
-		_ = c.Error(u.ErrBadRequest.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 		return
 	}
 
 	podNamespaceList := c.Query("podNamespaceList")
 
 	if len(podNamespaceList) == 0 {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(errors.New("podNamespaceList is required")))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(errors.New("podNamespaceList is required")))
 		return
 	}
 
@@ -288,11 +292,10 @@ func (s *Service) getLabels(c *gin.Context) {
 	nsList := strings.Split(podNamespaceList, ",")
 	selector.Namespaces = nsList
 
-	ctx := context.TODO()
+	ctx := c.Request.Context()
 	filteredPods, err := pod.SelectPods(ctx, kubeCli, nil, selector, s.conf.ClusterScoped, s.conf.TargetNamespace, s.conf.EnableFilterNamespace)
 	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 
@@ -323,15 +326,14 @@ func (s *Service) getLabels(c *gin.Context) {
 func (s *Service) getAnnotations(c *gin.Context) {
 	kubeCli, err := clientpool.ExtractTokenAndGetClient(c.Request.Header)
 	if err != nil {
-		_ = c.Error(u.ErrBadRequest.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 		return
 	}
 
 	podNamespaceList := c.Query("podNamespaceList")
 
 	if len(podNamespaceList) == 0 {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(errors.New("podNamespaceList is required")))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(errors.New("podNamespaceList is required")))
 		return
 	}
 
@@ -339,11 +341,10 @@ func (s *Service) getAnnotations(c *gin.Context) {
 	nsList := strings.Split(podNamespaceList, ",")
 	selector.Namespaces = nsList
 
-	ctx := context.TODO()
+	ctx := c.Request.Context()
 	filteredPods, err := pod.SelectPods(ctx, kubeCli, nil, selector, s.conf.ClusterScoped, s.conf.TargetNamespace, s.conf.EnableFilterNamespace)
 	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 
@@ -380,18 +381,26 @@ func (s *Service) getConfig(c *gin.Context) {
 // @Produce json
 // @Param namespace query string false "The namespace of RBAC"
 // @Param role query string false "The role of RBAC"
+// @Param allowPhysicalMachine query bool false "Include cluster-wide physical-machine use permission for managers"
 // @Success 200 {object} map[string]string
 // @Router /common/rbac-config [get]
+// @Failure 400 {object} u.APIError
 // @Failure 500 {object} u.APIError
 func (s *Service) getRbacConfig(c *gin.Context) {
 	namespace := c.Query("namespace")
 	roleType := c.Query("role")
+	allowPhysicalMachine, err := strconv.ParseBool(c.DefaultQuery("allowPhysicalMachine", "false"))
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
 
 	var serviceAccount, role, roleBinding, verbs string
 	randomStr := randomStringWithCharset(5, charset)
 
 	scope := namespace
-	if len(namespace) == 0 {
+	clusterScoped := len(namespace) == 0
+	if clusterScoped {
 		namespace = "default"
 		scope = "cluster"
 	}
@@ -401,8 +410,7 @@ func (s *Service) getRbacConfig(c *gin.Context) {
 	case roleViewer:
 		verbs = `"get", "list", "watch"`
 	default:
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrBadRequest.WrapWithNoMessage(errors.New("roleType is neither manager nor viewer")))
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(errors.New("roleType is neither manager nor viewer")))
 		return
 	}
 
@@ -411,7 +419,7 @@ func (s *Service) getRbacConfig(c *gin.Context) {
 	roleBindingName := fmt.Sprintf("bind-%s-%s-%s", scope, roleType, randomStr)
 
 	serviceAccount = fmt.Sprintf(serviceAccountTemplate, namespace, serviceAccountName)
-	if scope == "cluster" {
+	if clusterScoped {
 		role = fmt.Sprintf(clusterRoleTemplate, roleName, verbs)
 		roleBinding = fmt.Sprintf(clusterRoleBindingTemplate, roleBindingName, serviceAccountName, namespace, roleName)
 	} else {
@@ -419,10 +427,15 @@ func (s *Service) getRbacConfig(c *gin.Context) {
 		roleBinding = fmt.Sprintf(roleBindingTemplate, roleBindingName, namespace, serviceAccountName, namespace, roleName)
 	}
 
-	rbacMap := make(map[string]string)
-	rbacMap[serviceAccountName] = serviceAccount + "\n---\n" + role + "\n---\n" + roleBinding
+	manifest := serviceAccount + "\n---\n" + role + "\n---\n" + roleBinding
+	if roleType == roleManager && allowPhysicalMachine {
+		physicalRoleName := roleName + "-physical-machine"
+		physicalRole := fmt.Sprintf(physicalMachineUseRoleTemplate, physicalRoleName)
+		physicalBinding := fmt.Sprintf(clusterRoleBindingTemplate, roleBindingName+"-physical-machine", serviceAccountName, namespace, physicalRoleName)
+		manifest += "\n---\n" + physicalRole + "\n---\n" + physicalBinding
+	}
 
-	c.JSON(http.StatusOK, rbacMap)
+	c.JSON(http.StatusOK, map[string]string{serviceAccountName: manifest})
 }
 
 // @Summary Get physicalMachines from Kubernetes cluster.
@@ -441,11 +454,10 @@ func (s *Service) listPhysicalMachines(c *gin.Context) {
 	}
 
 	selector := v1alpha1.PhysicalMachineSelectorSpec{}
-	if err := c.ShouldBindJSON(&selector); err != nil {
-		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+	if err := u.ShouldBindBodyWithJSON(c, &selector); err != nil {
 		return
 	}
-	ctx := context.TODO()
+	ctx := c.Request.Context()
 	filtered, err := physicalmachine.SelectPhysicalMachines(ctx, kubeCli, nil, selector, s.conf.ClusterScoped, s.conf.TargetNamespace, s.conf.EnableFilterNamespace, s.logger)
 	if err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
@@ -491,7 +503,7 @@ func (s *Service) getPhysicalMachineLabels(c *gin.Context) {
 	nsList := strings.Split(physicalMachineNamespaceList, ",")
 	selector.Namespaces = nsList
 
-	ctx := context.TODO()
+	ctx := c.Request.Context()
 	filtered, err := physicalmachine.SelectPhysicalMachines(ctx, kubeCli, nil, selector, s.conf.ClusterScoped, s.conf.TargetNamespace, s.conf.EnableFilterNamespace, s.logger)
 	if err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
@@ -540,7 +552,7 @@ func (s *Service) getPhysicalMachineAnnotations(c *gin.Context) {
 	nsList := strings.Split(physicalMachineNamespaceList, ",")
 	selector.Namespaces = nsList
 
-	ctx := context.TODO()
+	ctx := c.Request.Context()
 	filtered, err := physicalmachine.SelectPhysicalMachines(ctx, kubeCli, nil, selector, s.conf.ClusterScoped, s.conf.TargetNamespace, s.conf.EnableFilterNamespace, s.logger)
 	if err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
@@ -565,12 +577,7 @@ func (s *Service) getPhysicalMachineAnnotations(c *gin.Context) {
 
 // inSlice checks given string in string slice or not.
 func inSlice(v string, sl []string) bool {
-	for _, vv := range sl {
-		if vv == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(sl, v)
 }
 
 const charset = "abcdefghijklmnopqrstuvwxyz"

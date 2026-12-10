@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
+	"path"
 	"time"
 
 	"github.com/creachadair/jrpc2"
@@ -73,12 +73,12 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	}
 
 	// TODO: make this log level configurable
-	args := fmt.Sprintf("--path %s --verbose info", in.Volume)
-	log.Info("executing", "cmd", todaBin+" "+args)
+	args := []string{"--path", in.Volume, "--verbose", "info"}
+	log.Info("executing", "cmd", todaBin, "args", args)
 
-	processBuilder := bpm.DefaultProcessBuilder(todaBin, strings.Split(args, " ")...).
+	processBuilder := bpm.DefaultProcessBuilder(todaBin, args...).
 		EnableLocalMnt().
-		SetIdentifier(fmt.Sprintf("toda-%s", in.ContainerId))
+		SetIdentifier(fmt.Sprintf("toda-%s:%s", in.ContainerId, path.Clean(in.Volume)))
 
 	if in.EnterNS {
 		processBuilder = processBuilder.SetNS(pid, bpm.MountNS).SetNS(pid, bpm.PidNS)
@@ -102,10 +102,10 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	maxWaitTime := time.Millisecond * 2000
 	timeOut, cancel := context.WithTimeout(ctx, maxWaitTime)
 	defer cancel()
-	if err := client.CallResult(timeOut, "update", []any{actions}, &result); err != nil {
+	if err := client.CallResult(timeOut, "update", todaUpdateParams(actions), &result); err != nil {
 		log.Error(err, "update RPC call failed")
 
-		if kerr := s.killIOChaos(ctx, proc.Uid); kerr != nil {
+		if kerr := s.killIOChaos(ctx, proc.UID); kerr != nil {
 			log.Error(kerr, "kill toda", "request", in)
 		}
 
@@ -115,7 +115,7 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	if rpcError != nil || result != "ok" {
 		log.Info("Starting toda takes too long or encounter an error")
 
-		if kerr := s.killIOChaos(ctx, proc.Uid); kerr != nil {
+		if kerr := s.killIOChaos(ctx, proc.UID); kerr != nil {
 			log.Error(kerr, "kill toda", "request", in)
 		}
 
@@ -125,7 +125,7 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	return &pb.ApplyIOChaosResponse{
 		Instance:    int64(proc.Pair.Pid),
 		StartTime:   proc.Pair.CreateTime,
-		InstanceUid: proc.Uid,
+		InstanceUid: proc.UID,
 	}, nil
 }
 

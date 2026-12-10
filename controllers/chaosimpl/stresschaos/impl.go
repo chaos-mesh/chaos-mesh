@@ -17,12 +17,16 @@ package stresschaos
 
 import (
 	"context"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
 	"go.uber.org/fx"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -44,7 +48,7 @@ type Impl struct {
 func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
 	decodedContainer, err := impl.decoder.DecodeContainerRecord(ctx, records[index], obj)
 	pbClient := decodedContainer.PbClient
-	containerId := decodedContainer.ContainerId
+	containerID := decodedContainer.ContainerID
 	if pbClient != nil {
 		defer pbClient.Close()
 	}
@@ -66,7 +70,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	cpuStressors := ""
 	memoryStressors := ""
 	if len(stressors) == 0 {
-		cpuStressors, memoryStressors, err = stresschaos.Spec.Stressors.Normalize()
+		cpuStressors, memoryStressors, err = buildStressArgs(stresschaos.Spec.Stressors)
 		if err != nil {
 			impl.Log.Info("fail to ")
 			// TODO: add an event here
@@ -76,12 +80,12 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 
 	req := pb.ExecStressRequest{
 		Scope:           pb.ExecStressRequest_CONTAINER,
-		Target:          containerId,
+		Target:          containerID,
 		CpuStressors:    cpuStressors,
 		MemoryStressors: memoryStressors,
 		EnterNS:         true,
 	}
-	if stresschaos.Spec.Stressors.MemoryStressor != nil {
+	if stresschaos.Spec.Stressors != nil && stresschaos.Spec.Stressors.MemoryStressor != nil {
 		req.OomScoreAdj = int32(stresschaos.Spec.Stressors.MemoryStressor.OOMScoreAdj)
 	}
 	res, err := pbClient.ExecStressors(ctx, &req)
@@ -102,6 +106,39 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	}
 
 	return v1alpha1.Injected, nil
+}
+
+func buildStressArgs(stressors *v1alpha1.Stressors) (cpuArgs, memoryArgs string, err error) {
+	if memory := stressors.MemoryStressor; memory != nil && memory.Workers != 0 {
+		if err := memory.ValidateSize(field.NewPath("stressors", "memory"), true); err != nil {
+			return "", "", err
+		}
+		args := []string{"--workers", strconv.Itoa(memory.Workers)}
+		if memory.Size != "" {
+			args = append(args, "--size", memory.Size)
+		}
+		if memory.Time != "" {
+			args = append(args, "--time", memory.Time)
+		}
+		for _, option := range memory.Options {
+			args = append(args, strings.Fields(option)...)
+		}
+		memoryArgs = strings.Join(args, " ")
+	}
+
+	if cpu := stressors.CPUStressor; cpu != nil && cpu.Workers != 0 {
+		// These defaults help multiple workers reach the pod's CPU limit.
+		// See https://github.com/chaos-mesh/chaos-mesh/issues/3100.
+		cpuArgs = fmt.Sprintf(" --cpu-load-slice 10 --cpu-method sqrt --cpu %d", cpu.Workers)
+		if cpu.Load != nil {
+			cpuArgs += fmt.Sprintf(" --cpu-load %d", *cpu.Load)
+		}
+		for _, option := range cpu.Options {
+			cpuArgs += " " + option + " "
+		}
+	}
+
+	return cpuArgs, memoryArgs, nil
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
@@ -139,7 +176,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	}
 	if _, err = pbClient.CancelStressors(ctx, req); err != nil {
 		impl.Log.Error(err, "cancel stressors")
-		return v1alpha1.Injected, nil
+		return v1alpha1.Injected, err
 	}
 	delete(stresschaos.Status.Instances, records[index].Id)
 	return v1alpha1.NotInjected, nil
