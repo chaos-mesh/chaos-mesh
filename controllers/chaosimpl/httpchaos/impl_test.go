@@ -161,6 +161,37 @@ var _ = Describe("HTTP chaos synchronization", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue())
 		Expect(phase).To(Equal(v1alpha1.NotInjected))
 	})
+
+	It("finishes a stopped experiment when the pending child and target pod are gone", func() {
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodHttpChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(kube.Delete(ctx, child)).To(Succeed())
+		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}}
+		Expect(kube.Delete(ctx, pod)).To(Succeed())
+		record.Phase = waitForApplySync
+
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		Expect(phase).To(Equal(waitForApplySync))
+
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	})
+
+	It("keeps waiting when the pending child is gone but the target pod remains", func() {
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodHttpChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(kube.Delete(ctx, child)).To(Succeed())
+		record.Phase = waitForApplySync
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		Expect(phase).To(Equal(waitForApplySync))
+	})
+
 	It("finishes recovery when the target has stopped and there is no child configuration", func() {
 		var pod corev1.Pod
 		Expect(kube.Get(ctx, key, &pod)).To(Succeed())
