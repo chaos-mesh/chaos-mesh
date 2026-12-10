@@ -319,7 +319,7 @@ func (it *ChaosNodeReconciler) createChaos(ctx context.Context, node v1alpha1.Wo
 	if err != nil {
 		it.eventRecorder.Event(&node, recorder.ChaosCustomResourceCreateFailed{})
 		it.logger.Error(err, "failed to create chaos")
-		return nil
+		return err
 	}
 	it.logger.Info("chaos object created", "namespace", chaosObject.GetNamespace(), "name", chaosObject.GetName(), "parent node", node)
 	it.eventRecorder.Event(&node, recorder.ChaosCustomResourceCreated{
