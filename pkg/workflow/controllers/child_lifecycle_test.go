@@ -403,6 +403,51 @@ func TestWorkflowScheduleRetainsExperimentAndRetriesCreation(t *testing.T) {
 	}
 }
 
+func TestWorkflowChaosNodeRetriesCreation(t *testing.T) {
+	g := NewWithT(t)
+	ctx := t.Context()
+	node := &v1alpha1.WorkflowNode{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "chaos", UID: "node-uid"},
+		Spec: v1alpha1.WorkflowNodeSpec{
+			WorkflowName: "chaos-workflow", Type: v1alpha1.TypePodChaos,
+			EmbedChaos: &v1alpha1.EmbedChaos{PodChaos: &v1alpha1.PodChaosSpec{
+				Action: v1alpha1.PodKillAction,
+				ContainerSelector: v1alpha1.ContainerSelector{PodSelector: v1alpha1.PodSelector{
+					Mode:     v1alpha1.AllMode,
+					Selector: v1alpha1.PodSelectorSpec{GenericSelectorSpec: v1alpha1.GenericSelectorSpec{Namespaces: []string{"test"}}},
+				}},
+			}},
+		},
+	}
+	kube := workflowUnitClient(t, node)
+	failure := errors.New("chaos admission temporarily unavailable")
+	attempts := 0
+	wrapped := interceptor.NewClient(kube, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			attempts++
+			if attempts == 1 {
+				return failure
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+	})
+	r := NewChaosNodeReconciler(wrapped, recorder.NewDebugRecorder(), logr.Discard())
+	req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(node)}
+	_, err := r.Reconcile(ctx, req)
+	g.Expect(err).To(MatchError(failure))
+	var injected v1alpha1.PodChaosList
+	g.Expect(kube.List(ctx, &injected, client.InNamespace(node.Namespace))).To(Succeed())
+	g.Expect(injected.Items).To(BeEmpty())
+
+	for range 2 {
+		_, err = r.Reconcile(ctx, req)
+		g.Expect(err).NotTo(HaveOccurred())
+	}
+	g.Expect(attempts).To(Equal(2))
+	g.Expect(kube.List(ctx, &injected, client.InNamespace(node.Namespace))).To(Succeed())
+	g.Expect(injected.Items).To(HaveLen(1))
+}
+
 func TestChaosNodeChildReconciliation(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
