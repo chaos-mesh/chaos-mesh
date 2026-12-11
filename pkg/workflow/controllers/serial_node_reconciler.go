@@ -130,7 +130,7 @@ func (it *SerialNodeReconciler) Reconcile(ctx context.Context, request reconcile
 			it.logger.Info("warning: serial node has more than 1 active children", "namespace", nodeNeedUpdate.Namespace, "name", nodeNeedUpdate.Name, "children", nodeNeedUpdate.Status.ActiveChildren)
 		}
 
-		if len(activeChildren) == 0 && matched == len(ordered) && matched == len(nodeNeedUpdate.Spec.Children) {
+		if len(activeChildren) == 0 && matched == len(ordered) && matched == len(nodeNeedUpdate.Spec.Children) && findAbortedChildNode(finishedChildren) == nil {
 			if !WorkflowNodeFinished(nodeNeedUpdate.Status) {
 				it.eventRecorder.Event(&nodeNeedUpdate, recorder.NodeAccomplished{})
 			}
@@ -172,6 +172,12 @@ func (it *SerialNodeReconciler) syncChildNodes(ctx context.Context, node v1alpha
 	if len(active) > 0 {
 		return false, nil
 	}
+	if abortedChild := findAbortedChildNode(finished); abortedChild != nil {
+		it.logger.Info("not spawning new child because a child node is aborted",
+			"node", fmt.Sprintf("%s/%s", node.Namespace, node.Name),
+			"abortedChild", fmt.Sprintf("%s/%s", abortedChild.Namespace, abortedChild.Name))
+		return false, nil
+	}
 
 	ordered, matched := matchSerialChildren(node.Spec.Children, finished)
 	if stale := ordered[matched:]; len(stale) > 0 {
@@ -195,6 +201,12 @@ func (it *SerialNodeReconciler) syncChildNodes(ctx context.Context, node v1alpha
 			"node", fmt.Sprintf("%s/%s", node.Namespace, node.Name),
 			"workflow name", node.Spec.WorkflowName)
 		return false, err
+	}
+	if WorkflowAborted(parentWorkflow) {
+		it.logger.Info("not spawning new child because parent workflow is aborted",
+			"node", fmt.Sprintf("%s/%s", node.Namespace, node.Name),
+			"workflow", fmt.Sprintf("%s/%s", parentWorkflow.Namespace, parentWorkflow.Name))
+		return false, nil
 	}
 	// TODO: using ordered id instead of random suffix is better, like StatefulSet, also related to the sorting
 	childNodes, err := renderNodesByTemplates(&parentWorkflow, &node, taskToStartup)
