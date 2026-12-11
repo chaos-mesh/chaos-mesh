@@ -1695,6 +1695,17 @@ spec:
                     required:
                     - latency
                     type: object
+                  destinationPorts:
+                    description: |-
+                      DestinationPorts restricts the chaos to packets whose destination
+                      port, as seen on the pod where the chaos is applied, is in this list.
+                      For the partition action this selects the matching iptables ports;
+                      for traffic control actions it scopes the ipset filter to the given
+                      destination ports of the targets. Each port must be between 1 and
+                      65535.
+                    items:
+                      type: integer
+                    type: array
                   device:
                     description: Device represents the network device to be affected.
                     type: string
@@ -1756,6 +1767,17 @@ spec:
                     enum:
                     - drop
                     - reject
+                    type: string
+                  protocol:
+                    description: |-
+                      Protocol represents the transport protocol matched by SourcePorts and
+                      DestinationPorts. It is required by the partition action when ports
+                      are specified, because iptables can only match ports for a specific
+                      protocol. Traffic control actions match destination ports through
+                      ipsets and do not use this field.
+                    enum:
+                    - tcp
+                    - udp
                     type: string
                   rate:
                     description: Rate represents the detail about rate control action
@@ -1868,6 +1890,15 @@ spec:
                           and the each values is a set of pod names.
                         type: object
                     type: object
+                  sourcePorts:
+                    description: |-
+                      SourcePorts restricts the chaos to packets whose source port, as seen
+                      on the pod where the chaos is applied, is in this list. It is only
+                      supported by the partition action; traffic control actions filter on
+                      destination ports only. Each port must be between 1 and 65535.
+                    items:
+                      type: integer
+                    type: array
                   target:
                     description: Target represents network target, this applies on
                       netem and network partition action
@@ -4877,6 +4908,17 @@ spec:
                         required:
                         - latency
                         type: object
+                      destinationPorts:
+                        description: |-
+                          DestinationPorts restricts the chaos to packets whose destination
+                          port, as seen on the pod where the chaos is applied, is in this list.
+                          For the partition action this selects the matching iptables ports;
+                          for traffic control actions it scopes the ipset filter to the given
+                          destination ports of the targets. Each port must be between 1 and
+                          65535.
+                        items:
+                          type: integer
+                        type: array
                       device:
                         description: Device represents the network device to be affected.
                         type: string
@@ -4940,6 +4982,17 @@ spec:
                         enum:
                         - drop
                         - reject
+                        type: string
+                      protocol:
+                        description: |-
+                          Protocol represents the transport protocol matched by SourcePorts and
+                          DestinationPorts. It is required by the partition action when ports
+                          are specified, because iptables can only match ports for a specific
+                          protocol. Traffic control actions match destination ports through
+                          ipsets and do not use this field.
+                        enum:
+                        - tcp
+                        - udp
                         type: string
                       rate:
                         description: Rate represents the detail about rate control
@@ -5053,6 +5106,15 @@ spec:
                               and the each values is a set of pod names.
                             type: object
                         type: object
+                      sourcePorts:
+                        description: |-
+                          SourcePorts restricts the chaos to packets whose source port, as seen
+                          on the pod where the chaos is applied, is in this list. It is only
+                          supported by the partition action; traffic control actions filter on
+                          destination ports only. Each port must be between 1 and 65535.
+                        items:
+                          type: integer
+                        type: array
                       target:
                         description: Target represents network target, this applies
                           on netem and network partition action
@@ -8529,6 +8591,17 @@ spec:
                                   required:
                                   - latency
                                   type: object
+                                destinationPorts:
+                                  description: |-
+                                    DestinationPorts restricts the chaos to packets whose destination
+                                    port, as seen on the pod where the chaos is applied, is in this list.
+                                    For the partition action this selects the matching iptables ports;
+                                    for traffic control actions it scopes the ipset filter to the given
+                                    destination ports of the targets. Each port must be between 1 and
+                                    65535.
+                                  items:
+                                    type: integer
+                                  type: array
                                 device:
                                   description: Device represents the network device
                                     to be affected.
@@ -8594,6 +8667,17 @@ spec:
                                   enum:
                                   - drop
                                   - reject
+                                  type: string
+                                protocol:
+                                  description: |-
+                                    Protocol represents the transport protocol matched by SourcePorts and
+                                    DestinationPorts. It is required by the partition action when ports
+                                    are specified, because iptables can only match ports for a specific
+                                    protocol. Traffic control actions match destination ports through
+                                    ipsets and do not use this field.
+                                  enum:
+                                  - tcp
+                                  - udp
                                   type: string
                                 rate:
                                   description: Rate represents the detail about rate
@@ -8707,6 +8791,15 @@ spec:
                                         and the each values is a set of pod names.
                                       type: object
                                   type: object
+                                sourcePorts:
+                                  description: |-
+                                    SourcePorts restricts the chaos to packets whose source port, as seen
+                                    on the pod where the chaos is applied, is in this list. It is only
+                                    supported by the partition action; traffic control actions filter on
+                                    destination ports only. Each port must be between 1 and 65535.
+                                  items:
+                                    type: integer
+                                  type: array
                                 target:
                                   description: Target represents network target, this
                                     applies on netem and network partition action
@@ -11833,6 +11926,17 @@ spec:
                                       required:
                                       - latency
                                       type: object
+                                    destinationPorts:
+                                      description: |-
+                                        DestinationPorts restricts the chaos to packets whose destination
+                                        port, as seen on the pod where the chaos is applied, is in this list.
+                                        For the partition action this selects the matching iptables ports;
+                                        for traffic control actions it scopes the ipset filter to the given
+                                        destination ports of the targets. Each port must be between 1 and
+                                        65535.
+                                      items:
+                                        type: integer
+                                      type: array
                                     device:
                                       description: Device represents the network device
                                         to be affected.
@@ -11899,6 +12003,17 @@ spec:
                                       enum:
                                       - drop
                                       - reject
+                                      type: string
+                                    protocol:
+                                      description: |-
+                                        Protocol represents the transport protocol matched by SourcePorts and
+                                        DestinationPorts. It is required by the partition action when ports
+                                        are specified, because iptables can only match ports for a specific
+                                        protocol. Traffic control actions match destination ports through
+                                        ipsets and do not use this field.
+                                      enum:
+                                      - tcp
+                                      - udp
                                       type: string
                                     rate:
                                       description: Rate represents the detail about
@@ -12013,6 +12128,15 @@ spec:
                                             and the each values is a set of pod names.
                                           type: object
                                       type: object
+                                    sourcePorts:
+                                      description: |-
+                                        SourcePorts restricts the chaos to packets whose source port, as seen
+                                        on the pod where the chaos is applied, is in this list. It is only
+                                        supported by the partition action; traffic control actions filter on
+                                        destination ports only. Each port must be between 1 and 65535.
+                                      items:
+                                        type: integer
+                                      type: array
                                     target:
                                       description: Target represents network target,
                                         this applies on netem and network partition

@@ -17,6 +17,7 @@ package trafficcontrol
 
 import (
 	"context"
+	"net"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -261,9 +262,34 @@ func (impl *Impl) ApplyTc(ctx context.Context, m *podnetworkchaosmanager.PodNetw
 		return errors.Wrapf(utils.ErrUnknownAction, "action: %s", spec.Action)
 	}
 
+	if len(spec.SourcePorts) > 0 {
+		return errors.New("sourcePorts is only supported by the partition action")
+	}
+	for _, port := range spec.DestinationPorts {
+		if port == 0 {
+			return errors.New("destination port must be between 1 and 65535")
+		}
+	}
+
 	externalCidrs, err := netutils.ResolveCidrs(networkchaos.Spec.ExternalTargets)
 	if err != nil {
 		return err
+	}
+
+	// Without targets or external targets the traffic control rule is a
+	// catch-all. When destination ports are specified, scope the catch-all
+	// to those ports with wildcard (cidr, port) ipset entries instead.
+	wildcardDestinationPorts := len(targets)+len(externalCidrs) == 0 && len(spec.DestinationPorts) > 0
+	if wildcardDestinationPorts {
+		for _, cidr := range []string{"0.0.0.0/0", "::/0"} {
+			_, network, err := net.ParseCIDR(cidr)
+			if err != nil {
+				return err
+			}
+			for _, port := range spec.DestinationPorts {
+				externalCidrs = append(externalCidrs, netutils.Target{Network: network, Port: port})
+			}
+		}
 	}
 
 	if len(targets)+len(externalCidrs) == 0 {
@@ -293,8 +319,13 @@ func (impl *Impl) ApplyTc(ctx context.Context, m *podnetworkchaosmanager.PodNetw
 		targetPods = append(targetPods, pod)
 	}
 	ipSetWithTcPostFix := string(tcType[0:2]) + ipSetPostFix
-	v4IPSets, v6IPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetWithTcPostFix, m.Source)
+	v4IPSets, v6IPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetWithTcPostFix, m.Source, spec.DestinationPorts)
 	v4DNSOnly, v6DNSOnly := ipset.FamilyFromDNSOnly(targetPods, externalCidrs)
+	if wildcardDestinationPorts {
+		// The wildcard filters are synthetic: allow either address family
+		// to be skipped on hosts without that iptables table.
+		v4DNSOnly, v6DNSOnly = true, true
+	}
 
 	var v4SetName, v6SetName string
 	if len(v4IPSets) > 0 {

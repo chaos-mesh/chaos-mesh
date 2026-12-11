@@ -33,8 +33,12 @@ import (
 
 var log = ctrl.Log.WithName("ipset")
 
-// BuildIPSets builds IP sets separated by address family.
-func BuildIPSets(pods []v1.Pod, externalCidrs []netutils.Target, networkchaos *v1alpha1.NetworkChaos, namePostFix string, source string) (v4Sets []v1alpha1.RawIPSet, v6Sets []v1alpha1.RawIPSet) {
+// BuildIPSets builds IP sets separated by address family. When
+// destinationPorts is non-empty, pod CIDRs and port-less external CIDRs are
+// expanded into (cidr, port) entries so the resulting hash:net,port sets
+// only match traffic to those destination ports. External targets that
+// already carry a port keep that port.
+func BuildIPSets(pods []v1.Pod, externalCidrs []netutils.Target, networkchaos *v1alpha1.NetworkChaos, namePostFix string, source string, destinationPorts []uint16) (v4Sets []v1alpha1.RawIPSet, v6Sets []v1alpha1.RawIPSet) {
 	netName := GenerateIPSetName(networkchaos, "net_"+namePostFix)
 	netPortName := GenerateIPSetName(networkchaos, "netport_"+namePostFix)
 	net6Name := GenerateIPSetName(networkchaos, "net6_"+namePostFix)
@@ -58,11 +62,23 @@ func BuildIPSets(pods []v1.Pod, externalCidrs []netutils.Target, networkchaos *v
 	}
 
 	for _, target := range externalCidrs {
+		if target.Port == 0 && len(destinationPorts) > 0 {
+			for _, port := range destinationPorts {
+				add(target.Network, port)
+			}
+			continue
+		}
 		add(target.Network, target.Port)
 	}
 	for _, pod := range pods {
 		for _, ip := range podIPs(pod) {
-			add(netutils.IPToCidr(ip), 0)
+			if len(destinationPorts) == 0 {
+				add(netutils.IPToCidr(ip), 0)
+				continue
+			}
+			for _, port := range destinationPorts {
+				add(netutils.IPToCidr(ip), port)
+			}
 		}
 	}
 
