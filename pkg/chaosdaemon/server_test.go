@@ -30,6 +30,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc/metadata"
 
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/test"
 	"github.com/chaos-mesh/chaos-mesh/pkg/log"
@@ -168,4 +169,36 @@ func TestMetadataExtractorCarriesExperimentIdentity(t *testing.T) {
 	g.Expect(extract(t.Context(), request, nil, handler)).Error().To(HaveOccurred())
 	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs(string(log.MetaNamespacedName), "work/experiment", string(log.MetaNamespacedName), "ignored"))
 	g.Expect(extract(ctx, request, nil, handler)).To(Equal("work/experiment"))
+}
+
+func TestDaemonServerOpenContainerRoot(t *testing.T) {
+	g := NewWithT(t)
+
+	// Default opener validates pid when enterNS is true.
+	defaultServer := &DaemonServer{}
+	root, err := defaultServer.openContainerRoot(0, true)
+	g.Expect(err).To(MatchError(containerfs.ErrInvalidPID))
+	g.Expect(root).To(BeNil())
+
+	// Per-instance override isolates tests to a temporary directory without global state.
+	rootDir := t.TempDir()
+	var gotPID uint32
+	var gotEnterNS bool
+	server := &DaemonServer{
+		containerRootOpener: func(pid uint32, enterNS bool) (*containerfs.Root, error) {
+			gotPID = pid
+			gotEnterNS = enterNS
+			return containerfs.OpenDir(rootDir)
+		},
+	}
+
+	root, err = server.openContainerRoot(4242, true)
+	g.Expect(err).NotTo(HaveOccurred())
+	t.Cleanup(func() { g.Expect(root.Close()).To(Succeed()) })
+	g.Expect(gotPID).To(Equal(uint32(4242)))
+	g.Expect(gotEnterNS).To(BeTrue())
+
+	g.Expect(root.MkdirAll("/etc", 0o755)).To(Succeed())
+	g.Expect(root.WriteFile("/etc/resolv.conf", []byte("nameserver 8.6.4.2\n"), 0o644)).To(Succeed())
+	g.Expect(os.ReadFile(filepath.Join(rootDir, "etc", "resolv.conf"))).To(Equal([]byte("nameserver 8.6.4.2\n")))
 }
