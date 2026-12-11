@@ -18,8 +18,8 @@ package chaosdaemon_test
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -50,10 +50,6 @@ func Test_SetDNSServer_Enable(t *testing.T) {
 	originalConfFile := chaosdaemon.DNSServerConfFile
 	chaosdaemon.DNSServerConfFile = tempResolvConf
 	defer func() { chaosdaemon.DNSServerConfFile = originalConfFile }()
-	mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
-		executedCommands = append(executedCommands, mockCmd{cmd, args})
-		return exec.Command("echo", "mock command")
-	})
 
 	mock.With("MockContainerdClient", &test.MockClient{})
 
@@ -138,10 +134,6 @@ func Test_SetDNSServer_Disable(t *testing.T) {
 	originalConfFile := chaosdaemon.DNSServerConfFile
 	chaosdaemon.DNSServerConfFile = tempResolvConf
 	defer func() { chaosdaemon.DNSServerConfFile = originalConfFile }()
-	mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
-		executedCommands = append(executedCommands, mockCmd{cmd, args})
-		return exec.Command("echo", "mock command")
-	})
 
 	mock.With("MockContainerdClient", &test.MockClient{})
 
