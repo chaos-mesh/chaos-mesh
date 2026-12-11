@@ -4476,6 +4476,13 @@
                         }
                     ]
                 },
+                "destinationPorts": {
+                    "description": "DestinationPorts restricts the chaos to packets whose destination\nport, as seen on the pod where the chaos is applied, is in this list.\nFor the partition action this selects the matching iptables ports;\nfor traffic control actions it scopes the ipset filter to the given\ndestination ports of the targets. Each port must be between 1 and\n65535.\n+optional",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "device": {
                     "description": "Device represents the network device to be affected.\n+optional",
                     "type": "string"
@@ -4531,6 +4538,10 @@
                         }
                     ]
                 },
+                "protocol": {
+                    "description": "Protocol represents the transport protocol matched by SourcePorts and\nDestinationPorts. It is required by the partition action when ports\nare specified, because iptables can only match ports for a specific\nprotocol. Traffic control actions match destination ports through\nipsets and do not use this field.\n+optional\n+kubebuilder:validation:Enum=tcp;udp",
+                    "type": "string"
+                },
                 "rate": {
                     "description": "Rate represents the detail about rate control action\n+ui:form:ignore\n+optional",
                     "allOf": [
@@ -4550,6 +4561,13 @@
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PodSelectorSpec"
                         }
                     ]
+                },
+                "sourcePorts": {
+                    "description": "SourcePorts restricts the chaos to packets whose source port, as seen\non the pod where the chaos is applied, is in this list. It is only\nsupported by the partition action; traffic control actions filter on\ndestination ports only. Each port must be between 1 and 65535.\n+optional",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 },
                 "target": {
                     "description": "Target represents network target, this applies on netem and network partition action\n+optional",

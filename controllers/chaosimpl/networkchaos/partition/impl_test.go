@@ -108,6 +108,30 @@ var _ = Describe("Partition rules", func() {
 		}
 	})
 
+	It("propagates protocol and source/destination ports to every rule", func() {
+		chaos.Spec.PartitionBehavior = v1alpha1.DropPartitionBehavior
+		chaos.Spec.Protocol = "tcp"
+		chaos.Spec.SourcePorts = []uint16{12345}
+		chaos.Spec.DestinationPorts = []uint16{8080, 9090}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		Expect(impl.Apply(ctx, 1, records, chaos)).To(Equal(waitForApplySync))
+
+		for _, key := range []client.ObjectKey{sourceKey, targetKey} {
+			child := &v1alpha1.PodNetworkChaos{}
+			Expect(kube.Get(ctx, key, child)).To(Succeed())
+			Expect(child.Spec.Iptables).To(HaveLen(2))
+			for _, rule := range child.Spec.Iptables {
+				Expect(rule.Protocol).To(Equal("tcp"))
+				Expect(rule.SourcePorts).To(Equal([]uint16{12345}))
+				Expect(rule.DestinationPorts).To(Equal([]uint16{8080, 9090}))
+			}
+			// port filtering lives on the iptables chain, the ipset stays IP-only
+			for _, set := range child.Spec.IPSets {
+				Expect(set.CidrAndPorts).To(BeEmpty())
+			}
+		}
+	})
+
 	It("preserves source rules when a pod matches both selectors", func() {
 		records[1].Id = records[0].Id
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))

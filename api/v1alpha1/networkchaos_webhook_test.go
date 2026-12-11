@@ -288,6 +288,121 @@ var _ = Describe("networkchaos_webhook", func() {
 					expect: "error",
 				},
 				{
+					name: "validate partition with ports and protocol",
+					chaos: NetworkChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo-ports",
+						},
+						Spec: NetworkChaosSpec{
+							Action:           PartitionAction,
+							Protocol:         "tcp",
+							SourcePorts:      []uint16{12345},
+							DestinationPorts: []uint16{8080, 9090},
+						},
+					},
+					execute: func(chaos *NetworkChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "",
+				},
+				{
+					name: "validate partition ports require a protocol",
+					chaos: NetworkChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo-ports-noproto",
+						},
+						Spec: NetworkChaosSpec{
+							Action:           PartitionAction,
+							DestinationPorts: []uint16{8080},
+						},
+					},
+					execute: func(chaos *NetworkChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate zero port",
+					chaos: NetworkChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo-zero-port",
+						},
+						Spec: NetworkChaosSpec{
+							Action:           PartitionAction,
+							Protocol:         "udp",
+							DestinationPorts: []uint16{0},
+						},
+					},
+					execute: func(chaos *NetworkChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate partition ports with reject behavior",
+					chaos: NetworkChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo-reject-ports",
+						},
+						Spec: NetworkChaosSpec{
+							Action:            PartitionAction,
+							PartitionBehavior: RejectPartitionBehavior,
+							Protocol:          "tcp",
+							DestinationPorts:  []uint16{8080},
+						},
+					},
+					execute: func(chaos *NetworkChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate source ports are partition only",
+					chaos: NetworkChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo-delay-srcport",
+						},
+						Spec: NetworkChaosSpec{
+							Action:      DelayAction,
+							SourcePorts: []uint16{12345},
+							TcParameter: TcParameter{Delay: &DelaySpec{Latency: "10ms"}},
+						},
+					},
+					execute: func(chaos *NetworkChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "validate delay with destination ports",
+					chaos: NetworkChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo-delay-dstport",
+						},
+						Spec: NetworkChaosSpec{
+							Action:           DelayAction,
+							DestinationPorts: []uint16{8080},
+							TcParameter:      TcParameter{Delay: &DelaySpec{Latency: "10ms"}},
+						},
+					},
+					execute: func(chaos *NetworkChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "",
+				},
+				{
 					name: "validate direction and externalTargets",
 					chaos: NetworkChaos{
 						ObjectMeta: metav1.ObjectMeta{

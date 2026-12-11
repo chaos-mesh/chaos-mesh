@@ -17,6 +17,8 @@ package podnetworkchaos
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
@@ -225,10 +227,15 @@ func buildIptablesChain(chain v1alpha1.RawIptables) (*pb.Chain, error) {
 		return nil, errors.Errorf("unknown direction %s", string(chain.Direction))
 	}
 
+	if err := validateRawIptablesPorts(chain); err != nil {
+		return nil, err
+	}
+
 	var target, protocol, fallbackTarget string
 	switch chain.PartitionBehavior {
 	case "", v1alpha1.DropPartitionBehavior:
 		target = "DROP"
+		protocol = chain.Protocol
 	case v1alpha1.RejectPartitionBehavior:
 		target = "REJECT --reject-with tcp-reset"
 		protocol = "tcp"
@@ -243,16 +250,56 @@ func buildIptablesChain(chain v1alpha1.RawIptables) (*pb.Chain, error) {
 	}
 
 	return &pb.Chain{
-		Name:           chain.Name,
-		Ipsets:         chain.IPSets,
-		Direction:      direction,
-		Target:         target,
-		Protocol:       protocol,
-		Device:         chain.Device,
-		FallbackTarget: fallbackTarget,
-		IpVersion:      ipVersion,
-		Optional:       chain.Optional,
+		Name:             chain.Name,
+		Ipsets:           chain.IPSets,
+		Direction:        direction,
+		Target:           target,
+		Protocol:         protocol,
+		SourcePorts:      joinPorts(chain.SourcePorts),
+		DestinationPorts: joinPorts(chain.DestinationPorts),
+		Device:           chain.Device,
+		FallbackTarget:   fallbackTarget,
+		IpVersion:        ipVersion,
+		Optional:         chain.Optional,
 	}, nil
+}
+
+func joinPorts(ports []uint16) string {
+	if len(ports) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(ports))
+	for _, port := range ports {
+		parts = append(parts, strconv.Itoa(int(port)))
+	}
+	return strings.Join(parts, ",")
+}
+
+// validateRawIptablesPorts mirrors the NetworkChaos webhook rules for
+// PodNetworkChaos rules created directly, so invalid port filters fail
+// instead of silently matching all traffic.
+func validateRawIptablesPorts(chain v1alpha1.RawIptables) error {
+	for _, port := range append(append([]uint16{}, chain.SourcePorts...), chain.DestinationPorts...) {
+		if port == 0 {
+			return errors.Errorf("port must be between 1 and 65535")
+		}
+	}
+	if chain.Protocol != "" && chain.Protocol != "tcp" && chain.Protocol != "udp" {
+		return errors.Errorf("unknown protocol %s", chain.Protocol)
+	}
+	hasPorts := len(chain.SourcePorts) > 0 || len(chain.DestinationPorts) > 0
+	if hasPorts && chain.Protocol == "" {
+		return errors.Errorf("protocol must be specified when sourcePorts or destinationPorts is set")
+	}
+	if chain.PartitionBehavior == v1alpha1.RejectPartitionBehavior {
+		if hasPorts {
+			return errors.Errorf("sourcePorts and destinationPorts cannot be used with reject partition behavior")
+		}
+		if chain.Protocol != "" && chain.Protocol != "tcp" {
+			return errors.Errorf("protocol must be tcp when partition behavior is reject")
+		}
+	}
+	return nil
 }
 
 func parseIPVersion(version v1alpha1.IPVersion) (pb.IpVersion, error) {
