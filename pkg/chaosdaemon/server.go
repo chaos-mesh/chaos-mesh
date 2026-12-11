@@ -39,6 +39,7 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tasks"
@@ -94,6 +95,17 @@ type DaemonServer struct {
 
 	// iptablesMode is the resolved iptables backend used to manage rules.
 	iptablesMode IPTablesMode
+
+	// containerRootOpener opens a target container's root filesystem.
+	// Nil defaults to containerfs.OpenForTarget; tests may override per instance.
+	containerRootOpener func(pid uint32, enterNS bool) (*containerfs.Root, error)
+}
+
+func (s *DaemonServer) openContainerRoot(pid uint32, enterNS bool) (*containerfs.Root, error) {
+	if s.containerRootOpener != nil {
+		return s.containerRootOpener(pid, enterNS)
+	}
+	return containerfs.OpenForTarget(pid, enterNS)
 }
 
 func (s *DaemonServer) getLoggerFromContext(ctx context.Context) logr.Logger {
