@@ -92,6 +92,9 @@ type DaemonServer struct {
 	IPSetLocker     *locker.Locker
 	timeChaosServer TimeChaosServer
 
+	// blockThrottle coordinates active cgroup v2 io.max block throttle injections and baselines.
+	blockThrottle blockThrottleRegistry
+
 	// iptablesMode is the resolved iptables backend used to manage rules.
 	iptablesMode IPTablesMode
 }

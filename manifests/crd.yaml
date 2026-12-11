@@ -427,9 +427,10 @@ spec:
               action:
                 description: |-
                   Action defines the specific block chaos action.
-                  Supported action: delay
+                  Supported actions: delay, throttle
                 enum:
                 - delay
+                - throttle
                 type: string
               containerNames:
                 description: |-
@@ -563,6 +564,38 @@ spec:
                       and the each values is a set of pod names.
                     type: object
                 type: object
+              throttle:
+                description: Throttle defines cgroup v2 io.max block I/O throttling
+                  limits.
+                minProperties: 1
+                properties:
+                  readBytesPerSecond:
+                    description: |-
+                      ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                      Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                    maxLength: 64
+                    minLength: 1
+                    type: string
+                  readIOPS:
+                    description: ReadIOPS limits read I/O operations per second (cgroup
+                      v2 io.max riops).
+                    format: int64
+                    minimum: 1
+                    type: integer
+                  writeBytesPerSecond:
+                    description: |-
+                      WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                      Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                    maxLength: 64
+                    minLength: 1
+                    type: string
+                  writeIOPS:
+                    description: WriteIOPS limits write I/O operations per second
+                      (cgroup v2 io.max wiops).
+                    format: int64
+                    minimum: 1
+                    type: integer
+                type: object
               value:
                 description: |-
                   Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -581,6 +614,8 @@ spec:
             x-kubernetes-validations:
             - message: delay should be set on delay action
               rule: self.action != 'delay' || has(self.delay)
+            - message: throttle should be set on throttle action
+              rule: self.action != 'throttle' || has(self.throttle)
           status:
             description: BlockChaosStatus represents the status of a BlockChaos
             properties:
@@ -667,6 +702,30 @@ spec:
                   type: integer
                 description: InjectionIds always specifies the number of injected
                   chaos action
+                type: object
+              throttleStates:
+                additionalProperties:
+                  description: BlockThrottleState stores immutable target metadata
+                    for an active block throttle injection.
+                  properties:
+                    containerId:
+                      description: ContainerID is the runtime container ID that was
+                        throttled at apply time.
+                      type: string
+                    device:
+                      description: Device is the resolved whole-disk major:minor identifier
+                        (e.g. "259:0").
+                      type: string
+                    originalRule:
+                      description: OriginalRule is the pre-existing cgroup v2 io.max
+                        rule for Device before Chaos Mesh injection.
+                      type: string
+                  required:
+                  - containerId
+                  - device
+                  type: object
+                description: ThrottleStates stores immutable target metadata for active
+                  block throttle injections.
                 type: object
             required:
             - experiment
@@ -5879,9 +5938,10 @@ spec:
                   action:
                     description: |-
                       Action defines the specific block chaos action.
-                      Supported action: delay
+                      Supported actions: delay, throttle
                     enum:
                     - delay
+                    - throttle
                     type: string
                   containerNames:
                     description: |-
@@ -6015,6 +6075,38 @@ spec:
                           and the each values is a set of pod names.
                         type: object
                     type: object
+                  throttle:
+                    description: Throttle defines cgroup v2 io.max block I/O throttling
+                      limits.
+                    minProperties: 1
+                    properties:
+                      readBytesPerSecond:
+                        description: |-
+                          ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                          Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                      readIOPS:
+                        description: ReadIOPS limits read I/O operations per second
+                          (cgroup v2 io.max riops).
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      writeBytesPerSecond:
+                        description: |-
+                          WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                          Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                      writeIOPS:
+                        description: WriteIOPS limits write I/O operations per second
+                          (cgroup v2 io.max wiops).
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    type: object
                   value:
                     description: |-
                       Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -6033,6 +6125,8 @@ spec:
                 x-kubernetes-validations:
                 - message: delay should be set on delay action
                   rule: self.action != 'delay' || has(self.delay)
+                - message: throttle should be set on throttle action
+                  rule: self.action != 'throttle' || has(self.throttle)
               concurrencyPolicy:
                 default: Forbid
                 enum:
@@ -9446,9 +9540,10 @@ spec:
                             action:
                               description: |-
                                 Action defines the specific block chaos action.
-                                Supported action: delay
+                                Supported actions: delay, throttle
                               enum:
                               - delay
+                              - throttle
                               type: string
                             containerNames:
                               description: |-
@@ -9584,6 +9679,38 @@ spec:
                                     and the each values is a set of pod names.
                                   type: object
                               type: object
+                            throttle:
+                              description: Throttle defines cgroup v2 io.max block
+                                I/O throttling limits.
+                              minProperties: 1
+                              properties:
+                                readBytesPerSecond:
+                                  description: |-
+                                    ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                                    Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                  maxLength: 64
+                                  minLength: 1
+                                  type: string
+                                readIOPS:
+                                  description: ReadIOPS limits read I/O operations
+                                    per second (cgroup v2 io.max riops).
+                                  format: int64
+                                  minimum: 1
+                                  type: integer
+                                writeBytesPerSecond:
+                                  description: |-
+                                    WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                                    Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                  maxLength: 64
+                                  minLength: 1
+                                  type: string
+                                writeIOPS:
+                                  description: WriteIOPS limits write I/O operations
+                                    per second (cgroup v2 io.max wiops).
+                                  format: int64
+                                  minimum: 1
+                                  type: integer
+                              type: object
                             value:
                               description: |-
                                 Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -9602,6 +9729,8 @@ spec:
                           x-kubernetes-validations:
                           - message: delay should be set on delay action
                             rule: self.action != 'delay' || has(self.delay)
+                          - message: throttle should be set on throttle action
+                            rule: self.action != 'throttle' || has(self.throttle)
                         children:
                           description: Children describes the children steps of serial
                             or parallel node. Only used when Type is TypeSerial or
@@ -12722,9 +12851,10 @@ spec:
                                 action:
                                   description: |-
                                     Action defines the specific block chaos action.
-                                    Supported action: delay
+                                    Supported actions: delay, throttle
                                   enum:
                                   - delay
+                                  - throttle
                                   type: string
                                 containerNames:
                                   description: |-
@@ -12860,6 +12990,38 @@ spec:
                                         and the each values is a set of pod names.
                                       type: object
                                   type: object
+                                throttle:
+                                  description: Throttle defines cgroup v2 io.max block
+                                    I/O throttling limits.
+                                  minProperties: 1
+                                  properties:
+                                    readBytesPerSecond:
+                                      description: |-
+                                        ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                                        Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                      maxLength: 64
+                                      minLength: 1
+                                      type: string
+                                    readIOPS:
+                                      description: ReadIOPS limits read I/O operations
+                                        per second (cgroup v2 io.max riops).
+                                      format: int64
+                                      minimum: 1
+                                      type: integer
+                                    writeBytesPerSecond:
+                                      description: |-
+                                        WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                                        Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                      maxLength: 64
+                                      minLength: 1
+                                      type: string
+                                    writeIOPS:
+                                      description: WriteIOPS limits write I/O operations
+                                        per second (cgroup v2 io.max wiops).
+                                      format: int64
+                                      minimum: 1
+                                      type: integer
+                                  type: object
                                 value:
                                   description: |-
                                     Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -12878,6 +13040,8 @@ spec:
                               x-kubernetes-validations:
                               - message: delay should be set on delay action
                                 rule: self.action != 'delay' || has(self.delay)
+                              - message: throttle should be set on throttle action
+                                rule: self.action != 'throttle' || has(self.throttle)
                             concurrencyPolicy:
                               enum:
                               - Forbid
@@ -21604,9 +21768,10 @@ spec:
                   action:
                     description: |-
                       Action defines the specific block chaos action.
-                      Supported action: delay
+                      Supported actions: delay, throttle
                     enum:
                     - delay
+                    - throttle
                     type: string
                   containerNames:
                     description: |-
@@ -21740,6 +21905,38 @@ spec:
                           and the each values is a set of pod names.
                         type: object
                     type: object
+                  throttle:
+                    description: Throttle defines cgroup v2 io.max block I/O throttling
+                      limits.
+                    minProperties: 1
+                    properties:
+                      readBytesPerSecond:
+                        description: |-
+                          ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                          Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                      readIOPS:
+                        description: ReadIOPS limits read I/O operations per second
+                          (cgroup v2 io.max riops).
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      writeBytesPerSecond:
+                        description: |-
+                          WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                          Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                        maxLength: 64
+                        minLength: 1
+                        type: string
+                      writeIOPS:
+                        description: WriteIOPS limits write I/O operations per second
+                          (cgroup v2 io.max wiops).
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    type: object
                   value:
                     description: |-
                       Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -21758,6 +21955,8 @@ spec:
                 x-kubernetes-validations:
                 - message: delay should be set on delay action
                   rule: self.action != 'delay' || has(self.delay)
+                - message: throttle should be set on throttle action
+                  rule: self.action != 'throttle' || has(self.throttle)
               children:
                 items:
                   type: string
@@ -24787,9 +24986,10 @@ spec:
                       action:
                         description: |-
                           Action defines the specific block chaos action.
-                          Supported action: delay
+                          Supported actions: delay, throttle
                         enum:
                         - delay
+                        - throttle
                         type: string
                       containerNames:
                         description: |-
@@ -24924,6 +25124,38 @@ spec:
                               and the each values is a set of pod names.
                             type: object
                         type: object
+                      throttle:
+                        description: Throttle defines cgroup v2 io.max block I/O throttling
+                          limits.
+                        minProperties: 1
+                        properties:
+                          readBytesPerSecond:
+                            description: |-
+                              ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                              Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                            maxLength: 64
+                            minLength: 1
+                            type: string
+                          readIOPS:
+                            description: ReadIOPS limits read I/O operations per second
+                              (cgroup v2 io.max riops).
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          writeBytesPerSecond:
+                            description: |-
+                              WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                              Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                            maxLength: 64
+                            minLength: 1
+                            type: string
+                          writeIOPS:
+                            description: WriteIOPS limits write I/O operations per
+                              second (cgroup v2 io.max wiops).
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        type: object
                       value:
                         description: |-
                           Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -24942,6 +25174,8 @@ spec:
                     x-kubernetes-validations:
                     - message: delay should be set on delay action
                       rule: self.action != 'delay' || has(self.delay)
+                    - message: throttle should be set on throttle action
+                      rule: self.action != 'throttle' || has(self.throttle)
                   concurrencyPolicy:
                     default: Forbid
                     enum:
@@ -28387,9 +28621,10 @@ spec:
                                 action:
                                   description: |-
                                     Action defines the specific block chaos action.
-                                    Supported action: delay
+                                    Supported actions: delay, throttle
                                   enum:
                                   - delay
+                                  - throttle
                                   type: string
                                 containerNames:
                                   description: |-
@@ -28525,6 +28760,38 @@ spec:
                                         and the each values is a set of pod names.
                                       type: object
                                   type: object
+                                throttle:
+                                  description: Throttle defines cgroup v2 io.max block
+                                    I/O throttling limits.
+                                  minProperties: 1
+                                  properties:
+                                    readBytesPerSecond:
+                                      description: |-
+                                        ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                                        Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                      maxLength: 64
+                                      minLength: 1
+                                      type: string
+                                    readIOPS:
+                                      description: ReadIOPS limits read I/O operations
+                                        per second (cgroup v2 io.max riops).
+                                      format: int64
+                                      minimum: 1
+                                      type: integer
+                                    writeBytesPerSecond:
+                                      description: |-
+                                        WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                                        Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                      maxLength: 64
+                                      minLength: 1
+                                      type: string
+                                    writeIOPS:
+                                      description: WriteIOPS limits write I/O operations
+                                        per second (cgroup v2 io.max wiops).
+                                      format: int64
+                                      minimum: 1
+                                      type: integer
+                                  type: object
                                 value:
                                   description: |-
                                     Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -28543,6 +28810,8 @@ spec:
                               x-kubernetes-validations:
                               - message: delay should be set on delay action
                                 rule: self.action != 'delay' || has(self.delay)
+                              - message: throttle should be set on throttle action
+                                rule: self.action != 'throttle' || has(self.throttle)
                             children:
                               description: Children describes the children steps of
                                 serial or parallel node. Only used when Type is TypeSerial
@@ -31703,9 +31972,10 @@ spec:
                                     action:
                                       description: |-
                                         Action defines the specific block chaos action.
-                                        Supported action: delay
+                                        Supported actions: delay, throttle
                                       enum:
                                       - delay
+                                      - throttle
                                       type: string
                                     containerNames:
                                       description: |-
@@ -31841,6 +32111,39 @@ spec:
                                             and the each values is a set of pod names.
                                           type: object
                                       type: object
+                                    throttle:
+                                      description: Throttle defines cgroup v2 io.max
+                                        block I/O throttling limits.
+                                      minProperties: 1
+                                      properties:
+                                        readBytesPerSecond:
+                                          description: |-
+                                            ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                                            Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                          maxLength: 64
+                                          minLength: 1
+                                          type: string
+                                        readIOPS:
+                                          description: ReadIOPS limits read I/O operations
+                                            per second (cgroup v2 io.max riops).
+                                          format: int64
+                                          minimum: 1
+                                          type: integer
+                                        writeBytesPerSecond:
+                                          description: |-
+                                            WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                                            Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                          maxLength: 64
+                                          minLength: 1
+                                          type: string
+                                        writeIOPS:
+                                          description: WriteIOPS limits write I/O
+                                            operations per second (cgroup v2 io.max
+                                            wiops).
+                                          format: int64
+                                          minimum: 1
+                                          type: integer
+                                      type: object
                                     value:
                                       description: |-
                                         Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -31859,6 +32162,8 @@ spec:
                                   x-kubernetes-validations:
                                   - message: delay should be set on delay action
                                     rule: self.action != 'delay' || has(self.delay)
+                                  - message: throttle should be set on throttle action
+                                    rule: self.action != 'throttle' || has(self.throttle)
                                 concurrencyPolicy:
                                   enum:
                                   - Forbid
@@ -44012,9 +44317,10 @@ spec:
                         action:
                           description: |-
                             Action defines the specific block chaos action.
-                            Supported action: delay
+                            Supported actions: delay, throttle
                           enum:
                           - delay
+                          - throttle
                           type: string
                         containerNames:
                           description: |-
@@ -44150,6 +44456,38 @@ spec:
                                 and the each values is a set of pod names.
                               type: object
                           type: object
+                        throttle:
+                          description: Throttle defines cgroup v2 io.max block I/O
+                            throttling limits.
+                          minProperties: 1
+                          properties:
+                            readBytesPerSecond:
+                              description: |-
+                                ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                                Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                              maxLength: 64
+                              minLength: 1
+                              type: string
+                            readIOPS:
+                              description: ReadIOPS limits read I/O operations per
+                                second (cgroup v2 io.max riops).
+                              format: int64
+                              minimum: 1
+                              type: integer
+                            writeBytesPerSecond:
+                              description: |-
+                                WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                                Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                              maxLength: 64
+                              minLength: 1
+                              type: string
+                            writeIOPS:
+                              description: WriteIOPS limits write I/O operations per
+                                second (cgroup v2 io.max wiops).
+                              format: int64
+                              minimum: 1
+                              type: integer
+                          type: object
                         value:
                           description: |-
                             Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -44168,6 +44506,8 @@ spec:
                       x-kubernetes-validations:
                       - message: delay should be set on delay action
                         rule: self.action != 'delay' || has(self.delay)
+                      - message: throttle should be set on throttle action
+                        rule: self.action != 'throttle' || has(self.throttle)
                     children:
                       description: Children describes the children steps of serial
                         or parallel node. Only used when Type is TypeSerial or TypeParallel.
@@ -47260,9 +47600,10 @@ spec:
                             action:
                               description: |-
                                 Action defines the specific block chaos action.
-                                Supported action: delay
+                                Supported actions: delay, throttle
                               enum:
                               - delay
+                              - throttle
                               type: string
                             containerNames:
                               description: |-
@@ -47398,6 +47739,38 @@ spec:
                                     and the each values is a set of pod names.
                                   type: object
                               type: object
+                            throttle:
+                              description: Throttle defines cgroup v2 io.max block
+                                I/O throttling limits.
+                              minProperties: 1
+                              properties:
+                                readBytesPerSecond:
+                                  description: |-
+                                    ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+                                    Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                  maxLength: 64
+                                  minLength: 1
+                                  type: string
+                                readIOPS:
+                                  description: ReadIOPS limits read I/O operations
+                                    per second (cgroup v2 io.max riops).
+                                  format: int64
+                                  minimum: 1
+                                  type: integer
+                                writeBytesPerSecond:
+                                  description: |-
+                                    WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+                                    Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+                                  maxLength: 64
+                                  minLength: 1
+                                  type: string
+                                writeIOPS:
+                                  description: WriteIOPS limits write I/O operations
+                                    per second (cgroup v2 io.max wiops).
+                                  format: int64
+                                  minimum: 1
+                                  type: integer
+                              type: object
                             value:
                               description: |-
                                 Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -47416,6 +47789,8 @@ spec:
                           x-kubernetes-validations:
                           - message: delay should be set on delay action
                             rule: self.action != 'delay' || has(self.delay)
+                          - message: throttle should be set on throttle action
+                            rule: self.action != 'throttle' || has(self.throttle)
                         concurrencyPolicy:
                           enum:
                           - Forbid

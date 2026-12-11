@@ -59,7 +59,12 @@ func (d *containerDaemon) Close() error { return nil }
 
 func (d *containerDaemon) ApplyBlockChaos(_ context.Context, req *pb.ApplyBlockChaosRequest, _ ...grpc.CallOption) (*pb.ApplyBlockChaosResponse, error) {
 	d.requests = append(d.requests, req)
-	return &pb.ApplyBlockChaosResponse{InjectionId: 71}, d.err
+	resp := &pb.ApplyBlockChaosResponse{InjectionId: 71}
+	if req.Action == pb.ApplyBlockChaosRequest_Throttle {
+		resp.Device = "259:0"
+		resp.OriginalRule = "rbps=104857600 wbps=max riops=max wiops=max"
+	}
+	return resp, d.err
 }
 
 func (d *containerDaemon) RecoverBlockChaos(_ context.Context, req *pb.RecoverBlockChaosRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
@@ -160,6 +165,76 @@ var _ = Describe("Fault and recovery requests for selected containers", func() {
 			Expect(proto.Equal(request, &pb.RecoverBlockChaosRequest{InjectionId: 71})).To(BeTrue())
 		}
 		Expect(experiment.Status.InjectionIds).To(BeEmpty())
+	})
+
+	It("applies and recovers block throttle with cgroup v2 io.max limits and immutable container identity", func() {
+		readIOPS := uint64(500)
+		containerRecord := record + "/container:/milvus/data"
+		records := []*v1alpha1.Record{{Id: containerRecord}}
+		experiment := &v1alpha1.BlockChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "apps", Name: "throttle-test", UID: "blk-uid-1"},
+			Spec: v1alpha1.BlockChaosSpec{
+				Action: v1alpha1.BlockThrottle,
+				Throttle: &v1alpha1.BlockThrottleSpec{
+					ReadBytesPerSecond:  "10MiB",
+					WriteBytesPerSecond: "5MB",
+					ReadIOPS:            &readIOPS,
+				},
+			},
+		}
+
+		// Delay rejects container-namespaced volume paths before calling daemon.
+		delayExp := &v1alpha1.BlockChaos{Spec: v1alpha1.BlockChaosSpec{
+			Action: v1alpha1.BlockDelay,
+			Delay:  &v1alpha1.BlockDelaySpec{Latency: "2ms", Correlation: "0", Jitter: "0ms"},
+		}}
+		phase, err := block.Apply(ctx, 0, records, delayExp)
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(err).To(MatchError(ContainSubstring("only supported for throttle action")))
+		Expect(daemon.requests).To(BeEmpty())
+
+		Expect(block.Apply(ctx, 0, records, experiment)).To(Equal(v1alpha1.Injected))
+		Expect(daemon.requests).To(HaveLen(1))
+		Expect(proto.Equal(daemon.requests[0], &pb.ApplyBlockChaosRequest{
+			ContainerId:           target,
+			VolumePath:            "/milvus/data",
+			VolumePathInContainer: true,
+			ThrottleId:            "blk-uid-1/" + containerRecord,
+			Action:                pb.ApplyBlockChaosRequest_Throttle,
+			Throttle: &pb.BlockThrottleSpec{
+				ReadBytesPerSecond:  10 * 1024 * 1024,
+				WriteBytesPerSecond: 5_000_000,
+				ReadIops:            500,
+			},
+			EnterNS: true,
+		})).To(BeTrue())
+		Expect(experiment.Status.InjectionIds).To(HaveKeyWithValue(containerRecord, 71))
+		Expect(experiment.Status.ThrottleStates).To(HaveKeyWithValue(containerRecord, v1alpha1.BlockThrottleState{
+			ContainerID:  target,
+			Device:       "259:0",
+			OriginalRule: "rbps=104857600 wbps=max riops=max wiops=max",
+		}))
+
+		// Simulate container restart: Pod status now has a replacement container ID,
+		// but recovery must still target the original throttled container ID.
+		pod.Status.ContainerStatuses[1].ContainerID = "containerd://replacement"
+		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
+
+		Expect(block.Recover(ctx, 0, records, experiment)).To(Equal(v1alpha1.NotInjected))
+		Expect(daemon.requests).To(HaveLen(2))
+		Expect(proto.Equal(daemon.requests[1], &pb.RecoverBlockChaosRequest{
+			InjectionId:           71,
+			Action:                pb.ApplyBlockChaosRequest_Throttle,
+			ContainerId:           target,
+			VolumePath:            "/milvus/data",
+			VolumePathInContainer: true,
+			ThrottleId:            "blk-uid-1/" + containerRecord,
+			Device:                "259:0",
+			OriginalRule:          "rbps=104857600 wbps=max riops=max wiops=max",
+			HasOriginalRule:       true,
+		})).To(BeTrue())
+		Expect(experiment.Status.InjectionIds).To(BeEmpty())
+		Expect(experiment.Status.ThrottleStates).To(BeEmpty())
 	})
 
 	DescribeTable("rejects invalid block instructions before calling the daemon",

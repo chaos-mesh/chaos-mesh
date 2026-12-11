@@ -223,9 +223,11 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockChaosAction:
     enum:
     - delay
+    - throttle
     type: string
     x-enum-varnames:
     - BlockDelay
+    - BlockThrottle
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockChaosSpec:
     properties:
       action:
@@ -233,8 +235,8 @@ definitions:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockChaosAction'
         description: |-
           Action defines the specific block chaos action.
-          Supported action: delay
-          +kubebuilder:validation:Enum=delay
+          Supported actions: delay, throttle
+          +kubebuilder:validation:Enum=delay;throttle
       containerNames:
         description: |-
           ContainerNames indicates list of the name of affected container.
@@ -271,6 +273,12 @@ definitions:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PodSelectorSpec'
         description: Selector is used to select pods that are used to inject chaos
           action.
+      throttle:
+        allOf:
+        - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockThrottleSpec'
+        description: |-
+          Throttle defines cgroup v2 io.max block I/O throttling limits.
+          +optional
       value:
         description: |-
           Value is required when the mode is set to `FixedMode` / `FixedPercentMode` / `RandomMaxPercentMode`.
@@ -295,6 +303,37 @@ definitions:
       latency:
         description: Latency defines the latency of every io request.
         type: string
+    type: object
+  github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockThrottleSpec:
+    properties:
+      readBytesPerSecond:
+        description: |-
+          ReadBytesPerSecond limits read bandwidth in bytes per second (cgroup v2 io.max rbps).
+          Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+          +optional
+          +kubebuilder:validation:MinLength=1
+          +kubebuilder:validation:MaxLength=64
+        type: string
+      readIOPS:
+        description: |-
+          ReadIOPS limits read I/O operations per second (cgroup v2 io.max riops).
+          +optional
+          +kubebuilder:validation:Minimum=1
+        type: integer
+      writeBytesPerSecond:
+        description: |-
+          WriteBytesPerSecond limits write bandwidth in bytes per second (cgroup v2 io.max wbps).
+          Accepts byte-size strings without spaces such as "10MB", "10MiB", or "1048576".
+          +optional
+          +kubebuilder:validation:MinLength=1
+          +kubebuilder:validation:MaxLength=64
+        type: string
+      writeIOPS:
+        description: |-
+          WriteIOPS limits write I/O operations per second (cgroup v2 io.max wiops).
+          +optional
+          +kubebuilder:validation:Minimum=1
+        type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.CPUStressor:
     properties:

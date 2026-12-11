@@ -27,6 +27,8 @@ import (
 
 const chaosDaemonHelperCommand = "cdh"
 
+type blockThrottleRegistry struct{}
+
 func (s *DaemonServer) ApplyBlockChaos(ctx context.Context, req *pb.ApplyBlockChaosRequest) (*pb.ApplyBlockChaosResponse, error) {
 	return nil, nil
 }
