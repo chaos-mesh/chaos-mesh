@@ -99,11 +99,26 @@ type StressInstance struct {
 	// MemoryStartTime specifies when the memStress starts
 	// +optional
 	MemoryStartTime *metav1.Time `json:"memoryStartTime,omitempty"`
+	// MemoryHighApplied indicates whether cgroup v2 memory.high pressure was applied
+	// +optional
+	MemoryHighApplied bool `json:"memoryHighApplied,omitempty"`
+	// MemoryHighTarget records the immutable runtime container ID whose cgroup v2 memory.high was modified
+	// +optional
+	MemoryHighTarget string `json:"memoryHighTarget,omitempty"`
+	// MemoryHighOriginal stores the pre-existing cgroup v2 memory.high value before injection
+	// +optional
+	MemoryHighOriginal string `json:"memoryHighOriginal,omitempty"`
+	// PageCacheApplied indicates whether page cache eviction was acknowledged by chaos-daemon
+	// +optional
+	PageCacheApplied bool `json:"pageCacheApplied,omitempty"`
+	// PageCacheUID is the identifier for the periodic page cache eviction worker
+	// +optional
+	PageCacheUID string `json:"pageCacheUid,omitempty"`
 }
 
 // Stressors defines plenty of stressors supported to stress system components out.
 // You can use one or more of them to make up various kinds of stresses
-// +kubebuilder:validation:XValidation:rule="has(self.memory) || has(self.cpu)",message="missing stressors"
+// +kubebuilder:validation:MinProperties=1
 type Stressors struct {
 	// MemoryStressor stresses virtual memory out
 	// +optional
@@ -111,6 +126,14 @@ type Stressors struct {
 	// CPUStressor stresses CPU out
 	// +optional
 	CPUStressor *CPUStressor `json:"cpu,omitempty"`
+	// MemoryHigh applies gentle cgroup v2 memory pressure by lowering memory.high
+	// without modifying memory.max.
+	// +optional
+	MemoryHigh *MemoryHighStressor `json:"memoryHigh,omitempty"`
+	// PageCache evicts OS page cache entries for files under the configured paths
+	// inside the target container using posix_fadvise(POSIX_FADV_DONTNEED).
+	// +optional
+	PageCache *PageCacheStressor `json:"pageCache,omitempty"`
 }
 
 // Normalize returns the stress-ng CPU arguments and memStress memory arguments.
@@ -216,6 +239,32 @@ type CPUStressor struct {
 	// extend stress-ng options
 	// +optional
 	Options []string `json:"options,omitempty"`
+}
+
+// MemoryHighStressor lowers the target container's cgroup v2 memory.high threshold
+// to induce sustained kernel direct reclaim and page cache pressure without modifying memory.max.
+type MemoryHighStressor struct {
+	// Limit sets the target cgroup v2 memory.high value.
+	// Supports absolute byte sizes without spaces (e.g. "512MiB", "1GB", "536870912")
+	// or a percentage of the container's cgroup v2 memory.max (e.g. "50%").
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	Limit string `json:"limit"`
+}
+
+// PageCacheStressor evicts cached file pages inside the target container using
+// posix_fadvise(POSIX_FADV_DONTNEED).
+type PageCacheStressor struct {
+	// Paths lists absolute file or directory paths inside the target container whose
+	// OS page cache entries should be evicted.
+	// +kubebuilder:validation:MinItems=1
+	// +kubebuilder:validation:MaxItems=64
+	Paths []string `json:"paths"`
+
+	// Interval optionally repeats page cache eviction on a fixed cadence until the
+	// experiment ends (e.g. "5s", "500ms"). When omitted, eviction runs once on injection.
+	// +optional
+	Interval string `json:"interval,omitempty" webhook:"Duration"`
 }
 
 func (obj *StressChaos) GetSelectorSpecs() map[string]any {

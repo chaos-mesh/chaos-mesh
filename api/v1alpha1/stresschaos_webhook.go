@@ -19,9 +19,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path"
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/dustin/go-humanize"
@@ -31,30 +33,116 @@ import (
 )
 
 // Validate checks the stressors that this experiment will run.
-func (in *StressChaosSpec) Validate(_ any, path *field.Path) field.ErrorList {
+func (in *StressChaosSpec) Validate(_ any, rootPath *field.Path) field.ErrorList {
 	if len(in.StressngStressors) == 0 && in.Stressors == nil {
 		return field.ErrorList{
-			field.Invalid(path, in, "missing stressors"),
+			field.Invalid(rootPath, in, "missing stressors"),
 		}
 	}
-	if in.Stressors != nil && in.Stressors.MemoryStressor != nil {
-		if err := in.Stressors.MemoryStressor.ValidateSize(path.Child("stressors", "memory"), in.StressngStressors == ""); err != nil {
-			return field.ErrorList{err}
+	var allErrs field.ErrorList
+	if in.Stressors != nil {
+		if in.Stressors.MemoryStressor != nil {
+			if err := in.Stressors.MemoryStressor.ValidateSize(rootPath.Child("stressors", "memory"), in.StressngStressors == ""); err != nil {
+				allErrs = append(allErrs, err)
+			}
+		}
+		if in.Stressors.MemoryHigh != nil {
+			allErrs = append(allErrs, in.Stressors.MemoryHigh.Validate(rootPath.Child("stressors", "memoryHigh"))...)
+		}
+		if in.Stressors.PageCache != nil {
+			allErrs = append(allErrs, in.Stressors.PageCache.Validate(rootPath.Child("stressors", "pageCache"))...)
+		}
+	}
+	return allErrs
+}
+
+// Validate validates whether the Stressors are all well defined
+func (in *Stressors) Validate(_ any, rootPath *field.Path) field.ErrorList {
+	if in == nil {
+		return nil
+	}
+
+	if in.MemoryStressor == nil && in.CPUStressor == nil && in.MemoryHigh == nil && in.PageCache == nil {
+		return field.ErrorList{
+			field.Invalid(rootPath, in, "missing stressors"),
 		}
 	}
 	return nil
 }
 
-// Validate validates whether the Stressors are all well defined
-func (in *Stressors) Validate(_ any, path *field.Path) field.ErrorList {
-	if in == nil {
-		return nil
+// ParseMemoryHighLimit parses a positive cgroup v2 memory.high limit as either bytes or a 1..100 integer percentage.
+func ParseMemoryHighLimit(raw string) (bytes uint64, percent uint32, err error) {
+	if raw == "" {
+		return 0, 0, fmt.Errorf("memoryHigh limit must be set")
 	}
-
-	if in.MemoryStressor == nil && in.CPUStressor == nil {
-		return field.ErrorList{
-			field.Invalid(path, in, "missing stressors"),
+	if strings.IndexFunc(raw, unicode.IsSpace) >= 0 {
+		return 0, 0, fmt.Errorf("write memoryHigh limit without spaces, for example 512MiB or 50%%")
+	}
+	if number, ok := strings.CutSuffix(raw, "%"); ok {
+		pct, err := strconv.Atoi(number)
+		if err != nil || pct <= 0 || pct > 100 {
+			return 0, 0, fmt.Errorf("memoryHigh percentage must be an integer between 1 and 100")
 		}
+		return 0, uint32(pct), nil
+	}
+	n, err := humanize.ParseBytes(raw)
+	if err != nil {
+		return 0, 0, err
+	}
+	if n == 0 {
+		return 0, 0, fmt.Errorf("memoryHigh limit must be greater than 0")
+	}
+	return n, 0, nil
+}
+
+// Validate validates MemoryHighStressor fields.
+func (in *MemoryHighStressor) Validate(rootPath *field.Path) field.ErrorList {
+	if _, _, err := ParseMemoryHighLimit(in.Limit); err != nil {
+		return field.ErrorList{field.Invalid(rootPath.Child("limit"), in.Limit, err.Error())}
+	}
+	return nil
+}
+
+// Validate validates PageCacheStressor fields.
+func (in *PageCacheStressor) Validate(rootPath *field.Path) field.ErrorList {
+	var allErrs field.ErrorList
+	if len(in.Paths) == 0 {
+		allErrs = append(allErrs, field.Invalid(rootPath.Child("paths"), in.Paths, "at least one path must be specified"))
+	}
+	for i, p := range in.Paths {
+		if err := ValidatePageCachePath(p); err != nil {
+			allErrs = append(allErrs, field.Invalid(rootPath.Child("paths").Index(i), p, err.Error()))
+		}
+	}
+	if in.Interval != "" {
+		d, err := time.ParseDuration(in.Interval)
+		if err != nil {
+			allErrs = append(allErrs, field.Invalid(rootPath.Child("interval"), in.Interval, err.Error()))
+		} else if d <= 0 {
+			allErrs = append(allErrs, field.Invalid(rootPath.Child("interval"), in.Interval, "interval must be greater than 0"))
+		}
+	}
+	return allErrs
+}
+
+// ValidatePageCachePath checks that a container path for page cache eviction is absolute and free of traversal segments.
+func ValidatePageCachePath(raw string) error {
+	if raw == "" {
+		return fmt.Errorf("path must not be empty")
+	}
+	if strings.ContainsRune(raw, '\x00') {
+		return fmt.Errorf("path must not contain NUL bytes")
+	}
+	if !strings.HasPrefix(raw, "/") {
+		return fmt.Errorf("path must be an absolute path inside the container")
+	}
+	for _, seg := range strings.Split(raw, "/") {
+		if seg == ".." {
+			return fmt.Errorf("path must not contain '..' segments")
+		}
+	}
+	if path.Clean(raw) == "" {
+		return fmt.Errorf("invalid path")
 	}
 	return nil
 }

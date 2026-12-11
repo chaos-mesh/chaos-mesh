@@ -1624,6 +1624,15 @@ export const getPostSchedulesResponseMock = (
                 workers: faker.number.int(),
               },
             },
+            memoryHigh: { ...{ limit: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+            pageCache: {
+              ...{
+                interval: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                paths: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+                  faker.string.alpha({ length: { min: 10, max: 20 } }),
+                ),
+              },
+            },
           },
         },
         value: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -3968,6 +3977,15 @@ export const getPostSchedulesResponseMock = (
                           workers: faker.number.int(),
                         },
                       },
+                      memoryHigh: { ...{ limit: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+                      pageCache: {
+                        ...{
+                          interval: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                          paths: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
+                            () => faker.string.alpha({ length: { min: 10, max: 20 } }),
+                          ),
+                        },
+                      },
                     },
                   },
                   value: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4136,6 +4154,15 @@ export const getPostSchedulesResponseMock = (
                       size: faker.string.alpha({ length: { min: 10, max: 20 } }),
                       time: faker.string.alpha({ length: { min: 10, max: 20 } }),
                       workers: faker.number.int(),
+                    },
+                  },
+                  memoryHigh: { ...{ limit: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+                  pageCache: {
+                    ...{
+                      interval: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      paths: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+                        faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      ),
                     },
                   },
                 },
@@ -7855,6 +7882,15 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
                   workers: faker.number.int(),
                 },
               },
+              memoryHigh: { ...{ limit: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+              pageCache: {
+                ...{
+                  interval: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  paths: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+                    faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  ),
+                },
+              },
             },
           },
           value: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -8020,6 +8056,15 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
               size: faker.string.alpha({ length: { min: 10, max: 20 } }),
               time: faker.string.alpha({ length: { min: 10, max: 20 } }),
               workers: faker.number.int(),
+            },
+          },
+          memoryHigh: { ...{ limit: faker.string.alpha({ length: { min: 10, max: 20 } }) } },
+          pageCache: {
+            ...{
+              interval: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              paths: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+                faker.string.alpha({ length: { min: 10, max: 20 } }),
+              ),
             },
           },
         },

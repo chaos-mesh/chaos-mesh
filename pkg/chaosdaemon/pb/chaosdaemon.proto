@@ -203,6 +203,19 @@ message ExecStressRequest {
   bool enterNS = 4;
   string memoryStressors = 5;
   int32 oomScoreAdj = 7;
+  MemoryHighSpec memoryHigh = 8;
+  PageCacheSpec pageCache = 9;
+  string injectionId = 10;
+}
+
+message MemoryHighSpec {
+  uint64 limit_bytes = 1;
+  uint32 limit_percent = 2;
+}
+
+message PageCacheSpec {
+  repeated string paths = 1;
+  int64 interval_ns = 2;
 }
 
 message ExecStressResponse {
@@ -212,6 +225,10 @@ message ExecStressResponse {
   int64 memoryStartTime = 4;
   string cpuInstanceUid = 5;
   string memoryInstanceUid = 6;
+  bool memoryHighApplied = 7;
+  string pageCacheInstanceUid = 8;
+  bool pageCacheApplied = 9;
+  string memoryHighOriginal = 10;
 }
 
 message CancelStressRequest {
@@ -221,6 +238,12 @@ message CancelStressRequest {
   int64 memoryStartTime = 4;
   string cpuInstanceUid = 5;
   string memoryInstanceUid = 6;
+  string target = 7;
+  bool recoverMemoryHigh = 8;
+  string pageCacheInstanceUid = 9;
+  string injectionId = 10;
+  string memoryHighOriginal = 11;
+  bool hasMemoryHighOriginal = 12;
 }
 
 message ApplyIOChaosRequest {

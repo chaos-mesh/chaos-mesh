@@ -92,6 +92,11 @@ type DaemonServer struct {
 	IPSetLocker     *locker.Locker
 	timeChaosServer TimeChaosServer
 
+	// memoryHigh coordinates active cgroup v2 memory.high injections and baselines.
+	memoryHigh memoryHighRegistry
+	// pageCache tracks active periodic page cache eviction workers keyed by stable worker UID.
+	pageCache pageCacheRegistry
+
 	// iptablesMode is the resolved iptables backend used to manage rules.
 	iptablesMode IPTablesMode
 }
