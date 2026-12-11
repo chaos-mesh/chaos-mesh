@@ -110,6 +110,9 @@ type StatusCheckSpec struct {
 	SuccessThreshold int `json:"successThreshold,omitempty"`
 
 	// RecordsHistoryLimit defines the number of record to retain.
+	// It should not be less than FailureThreshold, or SuccessThreshold
+	// in `Synchronous` mode, since the thresholds are checked against
+	// the retained records.
 	// +optional
 	// +kubebuilder:default=100
 	// +kubebuilder:validation:Minimum=1

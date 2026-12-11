@@ -6010,7 +6010,7 @@ const docTemplate = `{
                     ]
                 },
                 "recordsHistoryLimit": {
-                    "description": "RecordsHistoryLimit defines the number of record to retain.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=1000",
+                    "description": "RecordsHistoryLimit defines the number of record to retain.\nIt should not be less than FailureThreshold, or SuccessThreshold\nin ` + "`" + `Synchronous` + "`" + ` mode, since the thresholds are checked against\nthe retained records.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=1000",
                     "type": "integer"
                 },
                 "successThreshold": {
@@ -6063,7 +6063,7 @@ const docTemplate = `{
                     ]
                 },
                 "recordsHistoryLimit": {
-                    "description": "RecordsHistoryLimit defines the number of record to retain.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=1000",
+                    "description": "RecordsHistoryLimit defines the number of record to retain.\nIt should not be less than FailureThreshold, or SuccessThreshold\nin ` + "`" + `Synchronous` + "`" + ` mode, since the thresholds are checked against\nthe retained records.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=1000",
                     "type": "integer"
                 },
                 "successThreshold": {
