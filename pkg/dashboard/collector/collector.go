@@ -76,13 +76,6 @@ func (r *ChaosCollector) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 			return retryCollector(ctx)
 		}
 
-		// If the experiment was created by schedule or workflow,
-		// it and its events should be deleted from database.
-		if err = r.deleteManagedExperiments(ctx, req.Namespace, req.Name); err != nil {
-			r.Log.Error(err, "delete managed experiments", "namespace", req.Namespace, "name", req.Name)
-			return retryCollector(ctx)
-		}
-
 		return ctrl.Result{}, nil
 	}
 
