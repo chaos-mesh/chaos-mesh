@@ -37,9 +37,10 @@ var (
 const defaultDirPerm os.FileMode = 0o755
 
 // Root provides scoped filesystem operations rooted at a target container's
-// root directory (typically /proc/<pid>/root). All operations reject path
-// traversal above the root, absolute symlinks, and relative symlinks that
-// escape the root.
+// root directory (typically /proc/<pid>/root). Path resolution rejects
+// traversal above the root and does not follow absolute symlinks or relative
+// symlinks that escape the root. Remove may unlink a trailing symlink itself
+// without affecting its target.
 type Root struct {
 	root *os.Root
 }
