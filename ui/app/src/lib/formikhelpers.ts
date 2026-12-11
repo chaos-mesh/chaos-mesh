@@ -26,7 +26,7 @@ import basicData from '@/components/NewExperimentNext/data/basic'
 import type { WorkflowBasic } from '@/components/NewWorkflowNext/SubmitWorkflow'
 import { ScheduleSpecific } from '@/components/Schedule/types'
 
-import { arrToObjBySep, sanitize } from './utils'
+import { arrToObjBySep, isCloudChaos, sanitize } from './utils'
 
 export function parsePodsOrPhysicalMachines(data: string[]) {
   return data.reduce(
@@ -103,7 +103,12 @@ export function parseSubmit<K extends ExperimentKind>(
     }
   }
 
-  parseSelector(spec.selector)
+  if (isCloudChaos(kind)) {
+    // Cloud chaos targets cloud resources instead of pods, so it has no selector, mode, or value fields.
+    spec = _.omit(spec, ['selector', 'mode', 'value']) as typeof spec
+  } else {
+    parseSelector(spec.selector)
+  }
 
   if (env === 'k8s') {
     delete (spec as any).address // Remove the address field because it's only used in PhysicalMachineChaos.
@@ -232,13 +237,7 @@ function isSchedule(kind: ExperimentKind | 'Schedule') {
 }
 
 function shouldHasSelector(kind: ExperimentKind | 'Schedule') {
-  return (
-    kind !== 'PhysicalMachineChaos' &&
-    kind !== 'AWSChaos' &&
-    kind !== 'GCPChaos' &&
-    kind !== 'AzureChaos' &&
-    kind !== 'Schedule'
-  )
+  return kind !== 'PhysicalMachineChaos' && kind !== 'Schedule' && !isCloudChaos(kind)
 }
 
 export function parseYAML(yamlObj: any) {
@@ -263,7 +262,7 @@ export function parseYAML(yamlObj: any) {
   }
 
   function parseBasicSpec(kind: ExperimentKind, spec: typeof basicData.spec & { uid?: string }) {
-    if (kind === 'AWSChaos' || kind === 'GCPChaos' || kind === 'AzureChaos') {
+    if (isCloudChaos(kind)) {
       return {
         duration: spec.duration ?? '',
       }
