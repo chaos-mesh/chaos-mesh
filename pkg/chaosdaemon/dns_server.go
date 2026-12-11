@@ -28,7 +28,7 @@ import (
 	pb "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 )
 
-var (
+const (
 	// DNSServerConfFile is the default config file for DNS server
 	DNSServerConfFile = "/etc/resolv.conf"
 )
@@ -46,45 +46,48 @@ func (s *DaemonServer) SetDNSServer(ctx context.Context,
 		return nil, err
 	}
 
-	targetResolvPath := DNSServerConfFile
-	if req.EnterNS {
-		targetResolvPath = fmt.Sprintf("/proc/%d/root%s", pid, DNSServerConfFile)
+	if req.Enable && net.ParseIP(req.DnsServer) == nil {
+		return nil, ErrInvalidDNSServer
 	}
-	backupPath := targetResolvPath + ".chaos.bak"
+
+	root, err := s.openContainerRoot(pid, req.EnterNS)
+	if err != nil {
+		log.Error(err, "open container root")
+		return nil, errors.Wrap(err, "open container root")
+	}
+	defer root.Close()
+
+	backupPath := DNSServerConfFile + ".chaos.bak"
 
 	if req.Enable {
 		// set dns server to the chaos dns server's address
-
-		if net.ParseIP(req.DnsServer) == nil {
-			return nil, ErrInvalidDNSServer
-		}
-
-		content, err := os.ReadFile(targetResolvPath)
+		content, err := root.ReadFile(DNSServerConfFile)
 		if err != nil {
 			log.Error(err, "read resolv.conf error")
 			return nil, errors.Wrap(err, "read resolv.conf error")
 		}
 
-		// backup the /etc/resolv.conf
-		if _, err := os.Stat(backupPath); os.IsNotExist(err) {
-			err = os.WriteFile(backupPath, content, 0644)
-			if err != nil {
+		// backup the /etc/resolv.conf without overwriting an existing backup
+		if err := root.WriteFileExclusive(backupPath, content, 0o644); err != nil {
+			if !errors.Is(err, os.ErrExist) {
 				log.Error(err, "backup resolv.conf error")
 				return nil, errors.Wrap(err, "backup resolv.conf error")
 			}
+		} else {
 			log.Info("backup resolv.conf successfully", "path", backupPath)
 		}
 
-		// add chaos dns server to the first line of /etc/resolv.conf
-
+		// Replace existing nameserver lines with the chaos DNS server, or prepend one if none exist.
+		// Write in place rather than renaming over /etc/resolv.conf, which is commonly a bind mount (EBUSY).
 		lines := strings.Split(string(content), "\n")
 		nameserverLine := fmt.Sprintf("nameserver %s", req.DnsServer)
-		var newLines []string
+		newLines := make([]string, 0, len(lines)+1)
 		replaced := false
 
 		for _, line := range lines {
 			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "nameserver") {
+			fields := strings.Fields(trimmed)
+			if len(fields) > 0 && fields[0] == "nameserver" {
 				newLines = append(newLines, nameserverLine)
 				replaced = true
 			} else {
@@ -96,28 +99,29 @@ func (s *DaemonServer) SetDNSServer(ctx context.Context,
 		}
 
 		newContent := strings.Join(newLines, "\n")
-		err = os.WriteFile(targetResolvPath, []byte(newContent), 0644)
-		if err != nil {
+		if err := root.WriteFile(DNSServerConfFile, []byte(newContent), 0o644); err != nil {
 			log.Error(err, "write resolv.conf error")
 			return nil, errors.Wrap(err, "write resolv.conf error")
 		}
-		log.Info("write resolv.conf successfully", "path", targetResolvPath)
+		log.Info("write resolv.conf successfully", "path", DNSServerConfFile)
 	} else {
 		// recover the dns server's address
-		if _, err := os.Stat(backupPath); err == nil {
-			content, err := os.ReadFile(backupPath)
-			if err != nil {
-				log.Error(err, "read backup resolv.conf error")
-				return nil, errors.Wrap(err, "read backup resolv.conf error")
+		content, err := root.ReadFile(backupPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return &empty.Empty{}, nil
 			}
-			err = os.WriteFile(targetResolvPath, content, 0644)
-			if err != nil {
-				log.Error(err, "restore resolv.conf error")
-				return nil, errors.Wrap(err, "restore resolv.conf error")
-			}
-			_ = os.Remove(backupPath)
-			log.Info("restore resolv.conf successfully", "path", targetResolvPath)
+			log.Error(err, "read backup resolv.conf error")
+			return nil, errors.Wrap(err, "read backup resolv.conf error")
 		}
+		if err := root.WriteFile(DNSServerConfFile, content, 0o644); err != nil {
+			log.Error(err, "restore resolv.conf error")
+			return nil, errors.Wrap(err, "restore resolv.conf error")
+		}
+		if err := root.Remove(backupPath); err != nil {
+			log.Error(err, "remove backup resolv.conf error", "path", backupPath)
+		}
+		log.Info("restore resolv.conf successfully", "path", DNSServerConfFile)
 	}
 
 	return &empty.Empty{}, nil
