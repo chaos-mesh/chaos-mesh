@@ -32,6 +32,7 @@ import {
   ListItemTextProps,
   Drawer as MuiDrawer,
   ListItemText as MuiListItemText,
+  Tooltip,
 } from '@mui/material'
 import { Theme, styled } from '@mui/material/styles'
 import { NavLink } from 'react-router'
@@ -147,6 +148,10 @@ interface SidebarProps {
 const Sidebar: ReactFCWithChildren<SidebarProps> = ({ open }) => {
   const theme = useSystemStore((state) => state.theme)
 
+  // The labels are only visible when the sidebar is expanded. When it is
+  // collapsed, show them as tooltips instead (an empty title disables the tooltip).
+  const docLabel = i18n('common.doc')
+
   return (
     <Drawer variant="permanent" open={open}>
       <Box sx={{ width: open ? 160 : 32, m: '0 auto', my: 8 }}>
@@ -159,21 +164,29 @@ const Sidebar: ReactFCWithChildren<SidebarProps> = ({ open }) => {
       </Box>
       <Box display="flex" flexDirection="column" justifyContent="space-between" height="100%">
         <SidebarNav>
-          {listItems.map(({ icon, text }) => (
-            <ListItemButton key={text} className={`tutorial-${text}`} component={NavLink} to={text}>
-              <ListItemIcon>{icon}</ListItemIcon>
-              <ListItemText primary={i18n(`${text}.title`)} />
-            </ListItemButton>
-          ))}
+          {listItems.map(({ icon, text }) => {
+            const label = i18n(`${text}.title`)
+
+            return (
+              <Tooltip key={text} title={open ? '' : label} placement="right" enterDelay={300}>
+                <ListItemButton className={`tutorial-${text}`} component={NavLink} to={text}>
+                  <ListItemIcon>{icon}</ListItemIcon>
+                  <ListItemText primary={label} />
+                </ListItemButton>
+              </Tooltip>
+            )
+          })}
         </SidebarNav>
 
         <SidebarNav>
-          <ListItemButton component="a" href="https://chaos-mesh.org/docs" target="_blank">
-            <ListItemIcon>
-              <MenuBookOutlinedIcon />
-            </ListItemIcon>
-            <ListItemText primary={i18n('common.doc')} />
-          </ListItemButton>
+          <Tooltip title={open ? '' : docLabel} placement="right" enterDelay={300}>
+            <ListItemButton component="a" href="https://chaos-mesh.org/docs" target="_blank">
+              <ListItemIcon>
+                <MenuBookOutlinedIcon />
+              </ListItemIcon>
+              <ListItemText primary={docLabel} />
+            </ListItemButton>
+          </Tooltip>
         </SidebarNav>
       </Box>
     </Drawer>
