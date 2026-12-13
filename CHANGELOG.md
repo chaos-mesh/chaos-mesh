@@ -10,7 +10,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
-- Nothing
+- Make the IOChaos startup timeout configurable with `chaosDaemon.todaStartupTimeout` and increase the default from 2s to 10s [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
 
 ### Changed
 

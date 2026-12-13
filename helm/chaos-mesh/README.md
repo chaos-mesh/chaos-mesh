@@ -73,6 +73,7 @@ The following tables list the configurable parameters of the Chaos Mesh chart an
 | `chaosDaemon.serviceAccountAnnotations` | ServiceAccount annotations for chaos-daemon | `{}` |
 | `chaosDaemon.podSecurityPolicy` | Specify PodSecurityPolicy(psp) on chaos-daemon pods | `false`|
 | `chaosDaemon.runtime` | Runtime specifies which container runtime to use. Currently we only supports docker, containerd and CRI-O. | `docker` |
+| `chaosDaemon.todaStartupTimeout` | Maximum wait for Toda to apply the initial IOChaos rules and report readiness. Set a positive duration such as `30s` or leave empty for the daemon default of `10s`. | `""` |
 | `chaosDaemon.socketPath` | Specifiesthe path of container runtime socket on the host. | `/var/run/docker.sock` |
 | `chaosDaemon.resources` | CPU/Memory resource requests/limits for chaosDaemon container | `{}` |
 | `chaosDaemon.nodeSelector` | Node labels for chaos-daemon pod assignment | `{}` |

@@ -192,7 +192,7 @@ wait "$worker"
 		Expect(runtimeClient.containerCalls).To(Equal(1))
 	})
 
-	for _, mode := range []string{"ready", "reject update", "not ready"} {
+	for _, mode := range []string{"ready", "reject update", "not ready", "unresponsive"} {
 		It("manages the I/O helper when it is "+mode, func(ctx SpecContext) {
 			executable, err := os.Executable()
 			Expect(err).NotTo(HaveOccurred())
@@ -206,13 +206,19 @@ wait "$worker"
 			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
 
 			req := &pb.ApplyIOChaosRequest{ContainerId: "fixture", Volume: "/fixture", Actions: `[{"type":"latency","path":"/sample","percent":100,"latency":"5ms"}]`}
+			if mode == "unresponsive" {
+				server.todaStartupTimeout = 100 * time.Millisecond
+			}
 			if mode != "ready" {
 				for range 2 {
 					response, err := server.ApplyIOChaos(ctx, req)
 					Expect(response).To(BeNil())
 					msg := "toda update RPC failed"
-					if mode == "not ready" {
+					switch mode {
+					case "not ready":
 						msg = "startup takes too long"
+					case "unresponsive":
+						msg = "toda startup timed out after 100ms"
 					}
 					Expect(err).To(MatchError(ContainSubstring(msg)))
 				}
@@ -277,6 +283,8 @@ func TestIOHelperFixture(t *testing.T) {
 		}
 		body := map[string]any{"jsonrpc": "2.0", "id": request.ID}
 		switch {
+		case mode == "unresponsive":
+			continue
 		case request.Method == "update" && mode != "reject update":
 			var params [][]v1alpha1.IOChaosAction
 			if err := json.Unmarshal(request.Params, &params); err != nil {

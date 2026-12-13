@@ -205,6 +205,9 @@ chaosDaemon:
   # runtime specifies which container runtime to use. Currently
   # we only supports docker, containerd and CRI-O.
   runtime: docker
+  # Maximum time for toda to apply the initial IOChaos rules and report readiness.
+  # Leave empty to use the daemon default (10s), or set a positive duration such as 30s.
+  todaStartupTimeout: ""
   # socketPath specifies the path of container runtime socket on the host.
   socketPath: /var/run/docker.sock
 

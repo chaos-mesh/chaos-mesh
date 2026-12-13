@@ -51,6 +51,7 @@ func init() {
 	flag.StringVar(&conf.Cert, "cert", "", "certificate of grpc server")
 	flag.StringVar(&conf.Key, "key", "", "key of grpc server")
 	flag.BoolVar(&conf.Profiling, "pprof", false, "enable pprof")
+	flag.DurationVar(&conf.TodaStartupTimeout, "toda-startup-timeout", chaosdaemon.DefaultTodaStartupTimeout, "maximum time to wait for toda to apply the initial IOChaos rules and report readiness")
 
 	flag.Parse()
 }
@@ -60,6 +61,10 @@ func main() {
 
 	if printVersion {
 		os.Exit(0)
+	}
+
+	if conf.TodaStartupTimeout <= 0 {
+		stdlog.Fatal("--toda-startup-timeout must be positive")
 	}
 
 	rootLogger, err := log.NewDefaultZapLogger()

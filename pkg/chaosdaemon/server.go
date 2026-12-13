@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/go-logr/logr"
 	grpc_middleware "github.com/grpc-ecosystem/go-grpc-middleware"
@@ -56,6 +57,8 @@ type Config struct {
 	Host           string
 	CrClientConfig *crclients.CrClientConfig
 	Profiling      bool
+	// TodaStartupTimeout overrides the default wait for IOChaos startup when positive.
+	TodaStartupTimeout time.Duration
 
 	tlsConfig
 }
@@ -89,6 +92,8 @@ type DaemonServer struct {
 	IPSetLocker     *locker.Locker
 	timeChaosServer TimeChaosServer
 
+	todaStartupTimeout time.Duration
+
 	// containerRootOpener opens a target container's root filesystem.
 	// Nil defaults to containerfs.OpenForTarget; tests may override per instance.
 	containerRootOpener func(pid uint32, enterNS bool) (*containerfs.Root, error)
@@ -119,6 +124,7 @@ func NewDaemonServerWithCRClient(crClient crclients.ContainerRuntimeInfoClient, 
 	return &DaemonServer{
 		IPSetLocker:              locker.New(),
 		crClient:                 crClient,
+		todaStartupTimeout:       DefaultTodaStartupTimeout,
 		backgroundProcessManager: bpm.StartBackgroundProcessManager(reg, log),
 		tproxyLocker:             new(sync.Map),
 		rootLogger:               log,
@@ -222,6 +228,10 @@ func BuildServer(conf *Config, reg RegisterGatherer, log logr.Logger) (*Server, 
 	server.daemonServer, err = newDaemonServer(conf.CrClientConfig, reg, log)
 	if err != nil {
 		return nil, errors.Wrap(err, "create daemon server")
+	}
+
+	if conf.TodaStartupTimeout > 0 {
+		server.daemonServer.todaStartupTimeout = conf.TodaStartupTimeout
 	}
 
 	server.httpServer = newHTTPServerBuilder().Addr(conf.HttpAddr()).Metrics(reg).Profiling(conf.Profiling).Build()
