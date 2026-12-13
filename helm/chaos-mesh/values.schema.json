@@ -139,6 +139,9 @@
                 "socketPath": {
                     "type": "string"
                 },
+                "todaStartupTimeout": {
+                    "type": "string"
+                },
                 "tolerations": {
                     "type": "array"
                 },
