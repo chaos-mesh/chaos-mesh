@@ -126,6 +126,7 @@ Key component settings:
 | `controllerManager.localHelmChart.enabled` | `false` | Mounts a local chart for offline multi-cluster installation |
 | `chaosDaemon.imagePullPolicy` | `IfNotPresent` | Chaos daemon image pull policy |
 | `chaosDaemon.runtime` | `docker` | Container runtime adapter |
+| `chaosDaemon.todaStartupTimeout` | `""` | Maximum wait for toda to apply the initial IOChaos rules and report readiness. Set a positive duration such as `30s` or leave empty for the daemon default of `10s`. |
 | `chaosDaemon.socketPath` | `/var/run/docker.sock` | Host container runtime socket |
 | `chaosDaemon.privileged` | `true` | Runs the daemon as a privileged container |
 | `chaosDaemon.mtls.enabled` | `true` | Enables mTLS between the controller manager and daemon |
