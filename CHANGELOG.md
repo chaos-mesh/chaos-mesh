@@ -15,6 +15,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
+- Package [Toda v0.5.1](https://github.com/chaos-mesh/toda/releases/tag/v0.5.1) in the chaos-daemon image to honor rename flags and speed up file descriptor and memory mapping replacement during IOChaos [#5328](https://github.com/chaos-mesh/chaos-mesh/pull/5328)
 - Package [Toda v0.5.0](https://github.com/chaos-mesh/toda/releases/tag/v0.5.0) in the chaos-daemon image to support read-only ioctl passthrough and fault injection, fix inode identity, and preserve operations on open files after unlink or rename-overwrite [#5311](https://github.com/chaos-mesh/chaos-mesh/pull/5311)
 - Package [Toda v0.4.1](https://github.com/chaos-mesh/toda/releases/tag/v0.4.1) in the chaos-daemon image to support IOChaos on ARM64 nodes and preserve rules that use symlinked mount paths [#5304](https://github.com/chaos-mesh/chaos-mesh/pull/5304)
 
