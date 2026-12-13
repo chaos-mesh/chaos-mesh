@@ -76,6 +76,10 @@ spec:
             - --iptables-mode
             - {{ .Values.chaosDaemon.iptablesMode }}
           {{- end }}
+          {{- with .Values.chaosDaemon.todaStartupTimeout }}
+            - --toda-startup-timeout
+            - {{ . | quote }}
+          {{- end }}
             - --http-port
             - !!str {{ .Values.chaosDaemon.httpPort }}
             - --grpc-port
