@@ -33,7 +33,7 @@ type IOChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   IOChaosSpec   `json:"spec,omitempty"`
+	Spec   IOChaosSpec   `json:"spec"`
 	Status IOChaosStatus `json:"status,omitempty"`
 }
 

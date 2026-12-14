@@ -1550,6 +1550,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -1969,6 +1971,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -2312,6 +2316,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
