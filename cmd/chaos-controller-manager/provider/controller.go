@@ -171,6 +171,7 @@ type ControlPlaneCacheReader struct {
 	fx.Out
 
 	client.Reader `name:"control-plane-cache"`
+	Cache         cache.Cache `name:"control-plane-cache"`
 }
 
 // NewControlPlaneCacheReader builds a client.Reader with cache for certain usage for control plane
@@ -219,6 +220,7 @@ func NewControlPlaneCacheReader(logger logr.Logger, cfg *rest.Config) (ControlPl
 
 	return ControlPlaneCacheReader{
 		Reader: c,
+		Cache:  cacheReader,
 	}, nil
 }
 

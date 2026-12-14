@@ -49,19 +49,50 @@ var _ = Describe("Auth webhook and controller-manager RBAC rendering", func() {
 		return rendered
 	}
 
-	DescribeTable("grants cluster-wide use permissions to namespace-scoped controller-manager only when securityMode is enabled",
-		func(values map[string]any, expectUseRule bool) {
-			rendered := renderTemplates(values)
+	controllerClusterRole := func(values map[string]any) rbacv1.ClusterRole {
+		rendered := renderTemplates(values)
 
-			var clusterRole rbacv1.ClusterRole
-			for document := range strings.SplitSeq(rendered["chaos-mesh/templates/controller-manager-rbac.yaml"], "---") {
-				var role rbacv1.ClusterRole
-				Expect(yaml.Unmarshal([]byte(document), &role)).To(Succeed())
-				if role.Kind == "ClusterRole" && role.Name == "test-chaos-controller-manager-cluster-level" {
-					clusterRole = role
+		var clusterRole rbacv1.ClusterRole
+		for document := range strings.SplitSeq(rendered["chaos-mesh/templates/controller-manager-rbac.yaml"], "---") {
+			var role rbacv1.ClusterRole
+			Expect(yaml.Unmarshal([]byte(document), &role)).To(Succeed())
+			if role.Kind == "ClusterRole" && role.Name == "test-chaos-controller-manager-cluster-level" {
+				clusterRole = role
+			}
+		}
+		Expect(clusterRole.Name).NotTo(BeEmpty())
+		return clusterRole
+	}
+
+	DescribeTable("grants remote cluster access to namespace-scoped controllers only when enabled",
+		func(controllers []any, enabled bool) {
+			values := map[string]any{"clusterScoped": false, "dashboard": map[string]any{"securityMode": false}}
+			if controllers != nil {
+				values["controllerManager"] = map[string]any{"enabledControllers": controllers}
+			}
+			var rules []rbacv1.PolicyRule
+			for _, rule := range controllerClusterRole(values).Rules {
+				if slices.Contains(rule.APIGroups, "chaos-mesh.org") {
+					rules = append(rules, rule)
 				}
 			}
-			Expect(clusterRole.Name).NotTo(BeEmpty())
+			if !enabled {
+				Expect(rules).To(BeEmpty())
+				return
+			}
+			Expect(rules).To(ConsistOf(
+				rbacv1.PolicyRule{APIGroups: []string{"chaos-mesh.org"}, Resources: []string{"remoteclusters"}, Verbs: []string{"get", "list", "watch", "update"}},
+				rbacv1.PolicyRule{APIGroups: []string{"chaos-mesh.org"}, Resources: []string{"remoteclusters/status"}, Verbs: []string{"update"}},
+			))
+		},
+		Entry("default controllers", []any(nil), true),
+		Entry("explicitly enabled", []any{"remotecluster"}, true),
+		Entry("disabled", []any{"workflow"}, false),
+	)
+
+	DescribeTable("grants cluster-wide use permissions to namespace-scoped controller-manager only when securityMode is enabled",
+		func(values map[string]any, expectUseRule bool) {
+			clusterRole := controllerClusterRole(values)
 			if expectUseRule {
 				Expect(clusterRole.Rules).To(ContainElement(useRule))
 			} else {
