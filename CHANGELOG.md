@@ -10,7 +10,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
-- Block Helm upgrades while experiments or workflows are active, recovery is pending, or schedules are enabled. Allow an emergency override for a specific release revision.
+- Block Helm upgrades while experiments or workflows are active, recovery is pending, or schedules are enabled. Allow an emergency override for a specific release revision. [#5334](https://github.com/chaos-mesh/chaos-mesh/pull/5334)
 - Make the IOChaos startup timeout configurable with `chaosDaemon.todaStartupTimeout` and increase the default from 2s to 10s [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
 - Add the `pkg/chaosdaemon/containerfs` package backed by `os.Root` to provide symlink-contained filesystem access to target containers via `/proc/<pid>/root` [#5322](https://github.com/chaos-mesh/chaos-mesh/pull/5322)
 - Add IPv6 and dual-stack support for NetworkChaos (when upgrading, update CRDs first, wait for `chaos-daemon` rollout, then upgrade `chaos-controller-manager`) [#4966](https://github.com/chaos-mesh/chaos-mesh/pull/4966)
