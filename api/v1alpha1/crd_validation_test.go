@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// These specs run the CEL rules from the CRD schemas against the envtest API server,
+// These specs exercise the CRD schemas against the envtest API server,
 // without the validating webhook.
 var _ = Describe("CRD validation rules", func() {
 	const (
@@ -197,6 +197,16 @@ var _ = Describe("CRD validation rules", func() {
 	expectAccepted := func(obj client.Object) {
 		Expect(k8sClient.Create(context.TODO(), obj)).To(Succeed())
 		Expect(k8sClient.Delete(context.TODO(), obj)).To(Succeed())
+	}
+
+	for _, kind := range []string{"HTTPChaos", "IOChaos", "JVMChaos"} {
+		It("rejects "+kind+" without a spec", func() {
+			obj := &unstructured.Unstructured{}
+			obj.SetGroupVersionKind(SchemeGroupVersion.WithKind(kind))
+			obj.SetNamespace("default")
+			obj.SetName("missing-spec")
+			expectRejected(obj, "spec: Required value")
+		})
 	}
 
 	Context("PodChaos", func() {

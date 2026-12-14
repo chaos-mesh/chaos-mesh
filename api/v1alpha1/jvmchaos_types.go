@@ -185,7 +185,7 @@ type JVMChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   JVMChaosSpec   `json:"spec,omitempty"`
+	Spec   JVMChaosSpec   `json:"spec"`
 	Status JVMChaosStatus `json:"status,omitempty"`
 }
 
