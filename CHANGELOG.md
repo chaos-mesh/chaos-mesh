@@ -90,6 +90,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Fix JVMChaos injection into distroless target containers by copying Byteman files through `containerfs` instead of shell commands inside the target mount namespace [#5330](https://github.com/chaos-mesh/chaos-mesh/pull/5330)
 - Prevent Serial and Parallel Workflow nodes from spawning new children or marking themselves accomplished when a child or parent Workflow is aborted. [#5321](https://github.com/chaos-mesh/chaos-mesh/pull/5321)
 - Retry a Workflow chaos node whose chaos CR creation failed, instead of leaving the node uninjected without a requeue. [#5319](https://github.com/chaos-mesh/chaos-mesh/pull/5319)
 - Preserve explicit `percent: 0` and reject empty `volumePath` in IOChaos. Go clients use `*int` for `IOChaosSpec.Percent`, with `new(0)` for an explicit zero and `nil` for the default [#5302](https://github.com/chaos-mesh/chaos-mesh/pull/5302)
