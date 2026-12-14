@@ -19,6 +19,10 @@
 nameOverride: ""
 fullnameOverride: ""
 
+# Skip the upgrade safety check only for this Helm revision (0 keeps it enabled).
+# Running faults may stop. See the upgrade instructions before overriding.
+skipCheckForRevision: 0
+
 # Custom labels to add
 customLabels: {}
 

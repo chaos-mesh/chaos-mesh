@@ -64,7 +64,7 @@ kubectl get pods --namespace chaos-mesh \
 
 ## Upgrade and uninstall
 
-Review the release notes and CRD changes before upgrading, then reuse the same values file used for installation:
+Review the release notes, CRD changes and [upgrade safety check](#upgrade-safety-check) before upgrading. Reuse the same values file used for installation:
 
 ```bash
 helm upgrade chaos-mesh chaos-mesh/chaos-mesh \
@@ -80,6 +80,22 @@ helm uninstall chaos-mesh --namespace chaos-mesh
 ```
 
 Helm does not upgrade or delete CRDs placed in the chart's `crds/` directory. See [CRD lifecycle](#crd-lifecycle) before upgrading or removing an installation.
+
+### Upgrade safety check
+
+An upgrade can restart the daemon and interrupt injected faults, even when only configuration changes. Before changing CRDs or workloads, run your intended upgrade command with `--dry-run=server`. Keep new experiments and workflows from starting until the rollout finishes. The real upgrade repeats the check, but it cannot lock out new work or protect separately applied CRDs.
+
+The target chart checks the live cluster during Helm rendering, including the first upgrade from an older chart and `upgrade --install` on an existing release. A blocked upgrade lists each resource by kind, namespace, name and reason. It leaves the release and experiments unchanged.
+
+- Pause enabled schedules, even those with no active runs. For example, run `kubectl annotate schedule inventory -n lab experiment.chaos-mesh.org/pause=true --overwrite`.
+- Let workflows finish or abort them and wait for their children to finish. Pause or finish experiments and verify recovery before retrying. If a pod-level resource still has rules or an error, investigate its source experiment and controller logs. Leave internal resources and finalizers to the controllers.
+- Keep completed runs and successfully recovered experiments. Standalone StatusChecks can resume after a controller restart and do not block upgrades. Samples may be missed during the rollout.
+
+The Helm identity needs `list` access to all experiment kinds, Schedules, Workflows, WorkflowNodes, PodIOChaos, PodHttpChaos and PodNetworkChaos in the current and requested controller scopes. A cluster-wide scope includes resources from other installations. For a namespace-scoped target, Helm also needs `get` access to the current `chaos-controller-manager` Deployment in the release namespace. If the check cannot read a required resource, verify API availability, CRDs and permissions, then retry.
+
+For an emergency upgrade, append `--set skipCheckForRevision=N` to the same command with your normal values. **Running faults may stop.** Use the revision shown in the error or add one to the latest revision in `helm history`, including failed revisions. Helm may retain this value with `--reuse-values`. It only matches that revision, including retries before Helm records it. Keep it out of persistent values files.
+
+First installs, `helm rollback` and offline rendering such as `helm template` do not run this check. Client-side upgrade previews cannot read the cluster and fail the check. Use `--dry-run=server` for previews.
 
 ## What the chart installs
 
@@ -372,7 +388,7 @@ The CRDs in [`crds/`](crds/) are installed before chart templates on the first `
 
 Consequences for operators:
 
-- Review and apply changed CRDs separately before upgrading the controller workloads.
+- Run the [upgrade safety check](#upgrade-safety-check) with `--dry-run=server`, then review and apply changed CRDs separately before upgrading the controller workloads.
 - `helm uninstall` intentionally leaves the CRDs and all Chaos Mesh custom resources in the cluster.
 - Treat CRD deletion as a separate, destructive operation; deleting a CRD also deletes its custom resources.
 - `helm install --skip-crds` is appropriate only when CRDs are managed through another process.

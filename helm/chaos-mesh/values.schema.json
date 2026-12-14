@@ -968,6 +968,9 @@
                 }
             }
         },
+        "skipCheckForRevision": {
+            "type": "integer"
+        },
         "timezone": {
             "type": "string"
         },
