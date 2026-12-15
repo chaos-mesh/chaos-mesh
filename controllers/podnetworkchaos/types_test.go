@@ -110,6 +110,55 @@ func TestBuildIptablesChain(t *testing.T) {
 		})
 	}
 
+	t.Run("passes protocol and ports to the chain", func(t *testing.T) {
+		chain, err := buildIptablesChain(v1alpha1.RawIptables{
+			Name:             "OUTPUT/example",
+			Direction:        v1alpha1.Output,
+			Protocol:         "tcp",
+			SourcePorts:      []uint16{12345},
+			DestinationPorts: []uint16{8080, 9090},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if chain.Protocol != "tcp" || chain.SourcePorts != "12345" || chain.DestinationPorts != "8080,9090" {
+			t.Fatalf("got protocol=%q sourcePorts=%q destinationPorts=%q", chain.Protocol, chain.SourcePorts, chain.DestinationPorts)
+		}
+	})
+
+	t.Run("rejects ports without a protocol", func(t *testing.T) {
+		_, err := buildIptablesChain(v1alpha1.RawIptables{
+			Direction:        v1alpha1.Output,
+			DestinationPorts: []uint16{8080},
+		})
+		if err == nil {
+			t.Fatal("expected an error for ports without a protocol")
+		}
+	})
+
+	t.Run("rejects a zero port", func(t *testing.T) {
+		_, err := buildIptablesChain(v1alpha1.RawIptables{
+			Direction:        v1alpha1.Output,
+			Protocol:         "tcp",
+			DestinationPorts: []uint16{0},
+		})
+		if err == nil {
+			t.Fatal("expected an error for a zero port")
+		}
+	})
+
+	t.Run("rejects ports with reject behavior", func(t *testing.T) {
+		_, err := buildIptablesChain(v1alpha1.RawIptables{
+			Direction:         v1alpha1.Output,
+			PartitionBehavior: v1alpha1.RejectPartitionBehavior,
+			Protocol:          "tcp",
+			DestinationPorts:  []uint16{8080},
+		})
+		if err == nil {
+			t.Fatal("expected an error for ports with reject behavior")
+		}
+	})
+
 	t.Run("rejects an unknown direction", func(t *testing.T) {
 		_, err := buildIptablesChain(v1alpha1.RawIptables{Direction: "sideways"})
 		if err == nil {

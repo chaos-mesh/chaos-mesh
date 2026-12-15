@@ -68,7 +68,7 @@ func TestBuildIPSets_IPv6Only(t *testing.T) {
 		},
 	}
 
-	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source")
+	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source", nil)
 
 	// No IPv4 addresses: v4 sets should not be created
 	g.Expect(v4Sets).Should(BeNil())
@@ -80,7 +80,7 @@ func TestBuildIPSets_IPv6Only(t *testing.T) {
 
 	// IPv4-only pods yield nil v6 sets
 	v4OnlyPods := []corev1.Pod{{Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.1"}}}}}
-	v4Only, nilV6 := BuildIPSets(v4OnlyPods, nil, chaos, "tgt", "test-source")
+	v4Only, nilV6 := BuildIPSets(v4OnlyPods, nil, chaos, "tgt", "test-source", nil)
 	g.Expect(v4Only).Should(HaveLen(1))
 	g.Expect(nilV6).Should(BeNil())
 }
@@ -101,7 +101,7 @@ func TestBuildIPSets_PodIPFallback(t *testing.T) {
 		}},
 	}
 
-	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source")
+	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source", nil)
 	g.Expect(v4Sets).Should(HaveLen(1))
 	g.Expect(v4Sets[0].Cidrs).Should(Equal([]string{"10.0.0.1/32", "10.0.0.2/32"}))
 	g.Expect(v6Sets).Should(HaveLen(1))
@@ -149,7 +149,7 @@ func TestBuildIPSets_DualStack(t *testing.T) {
 		},
 	}
 
-	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source")
+	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source", nil)
 
 	// Both families should have entries
 	g.Expect(v4Sets[0].Cidrs).Should(ContainElements("10.0.0.1/32"))
@@ -166,13 +166,48 @@ func TestBuildIPSets_IPv4Mapped(t *testing.T) {
 		PodIPs: []corev1.PodIP{{IP: "::ffff:c000:020a"}},
 	}}}
 
-	v4, v6 := BuildIPSets(pods, external, &v1alpha1.NetworkChaos{}, "tgt", "src")
+	v4, v6 := BuildIPSets(pods, external, &v1alpha1.NetworkChaos{}, "tgt", "src", nil)
 	g.Expect(v6).To(BeEmpty())
 	g.Expect(v4).To(HaveLen(2))
 	g.Expect(v4[0].IPSetType).To(Equal(v1alpha1.NetIPSet))
 	g.Expect(v4[0].Cidrs).To(Equal([]string{"192.0.2.10/32"}))
 	g.Expect(v4[1].IPSetType).To(Equal(v1alpha1.NetPortIPSet))
 	g.Expect(v4[1].CidrAndPorts).To(Equal([]v1alpha1.CidrAndPort{{Cidr: "192.0.2.9/32", Port: 443}}))
+}
+
+func TestBuildIPSets_DestinationPorts(t *testing.T) {
+	g := NewWithT(t)
+	chaos := &v1alpha1.NetworkChaos{ObjectMeta: metav1.ObjectMeta{Name: "test-chaos"}}
+
+	pods := []corev1.Pod{{Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "192.0.2.11"}, {IP: "2001:db8::11"}}}}}
+	// port-less external target expands per destination port; a target that
+	// already carries a port keeps it.
+	portless, err := netutils.ResolveCidr("198.51.100.1")
+	g.Expect(err).ToNot(HaveOccurred())
+	withPort, err := netutils.ResolveCidr("198.51.100.2:8443")
+	g.Expect(err).ToNot(HaveOccurred())
+	external := append(portless, withPort...)
+
+	v4Sets, v6Sets := BuildIPSets(pods, external, chaos, "tgt", "test-source", []uint16{8080, 9090})
+
+	g.Expect(v4Sets).To(HaveLen(1))
+	g.Expect(v4Sets[0].IPSetType).To(Equal(v1alpha1.NetPortIPSet))
+	g.Expect(v4Sets[0].Cidrs).To(BeEmpty())
+	g.Expect(v4Sets[0].CidrAndPorts).To(ContainElements(
+		v1alpha1.CidrAndPort{Cidr: "192.0.2.11/32", Port: 8080},
+		v1alpha1.CidrAndPort{Cidr: "192.0.2.11/32", Port: 9090},
+		v1alpha1.CidrAndPort{Cidr: "198.51.100.1/32", Port: 8080},
+		v1alpha1.CidrAndPort{Cidr: "198.51.100.1/32", Port: 9090},
+		v1alpha1.CidrAndPort{Cidr: "198.51.100.2/32", Port: 8443},
+	))
+	g.Expect(v4Sets[0].CidrAndPorts).To(HaveLen(5))
+
+	g.Expect(v6Sets).To(HaveLen(1))
+	g.Expect(v6Sets[0].IPSetType).To(Equal(v1alpha1.NetPortIPSetV6))
+	g.Expect(v6Sets[0].CidrAndPorts).To(ContainElements(
+		v1alpha1.CidrAndPort{Cidr: "2001:db8::11/128", Port: 8080},
+		v1alpha1.CidrAndPort{Cidr: "2001:db8::11/128", Port: 9090},
+	))
 }
 
 func TestBuildSetIPSet_IPv6(t *testing.T) {
@@ -184,7 +219,7 @@ func TestBuildSetIPSet_IPv6(t *testing.T) {
 
 	targets, err := netutils.ResolveCidr("fd00::/64")
 	g.Expect(err).NotTo(HaveOccurred())
-	_, v6Sets := BuildIPSets(nil, targets, chaos, "tgt", "src")
+	_, v6Sets := BuildIPSets(nil, targets, chaos, "tgt", "src", nil)
 
 	v6Agg := BuildSetIPSet(v6Sets, chaos, "6_tgt", "src")
 	g.Expect(v6Agg.IPSetType).Should(Equal(v1alpha1.SetIPSet))

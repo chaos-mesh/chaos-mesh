@@ -150,6 +150,31 @@ type NetworkChaosSpec struct {
 	// +optional
 	ExternalTargets []string `json:"externalTargets,omitempty"`
 
+	// Protocol represents the transport protocol matched by SourcePorts and
+	// DestinationPorts. It is required by the partition action when ports
+	// are specified, because iptables can only match ports for a specific
+	// protocol. Traffic control actions match destination ports through
+	// ipsets and do not use this field.
+	// +optional
+	// +kubebuilder:validation:Enum=tcp;udp
+	Protocol string `json:"protocol,omitempty"`
+
+	// SourcePorts restricts the chaos to packets whose source port, as seen
+	// on the pod where the chaos is applied, is in this list. It is only
+	// supported by the partition action; traffic control actions filter on
+	// destination ports only. Each port must be between 1 and 65535.
+	// +optional
+	SourcePorts []uint16 `json:"sourcePorts,omitempty"`
+
+	// DestinationPorts restricts the chaos to packets whose destination
+	// port, as seen on the pod where the chaos is applied, is in this list.
+	// For the partition action this selects the matching iptables ports;
+	// for traffic control actions it scopes the ipset filter to the given
+	// destination ports of the targets. Each port must be between 1 and
+	// 65535.
+	// +optional
+	DestinationPorts []uint16 `json:"destinationPorts,omitempty"`
+
 	// RemoteCluster represents the remote cluster where the chaos will be deployed
 	// +optional
 	RemoteCluster string `json:"remoteCluster,omitempty"`

@@ -335,6 +335,9 @@ func (impl *Impl) SetPartition(ctx context.Context, m *podnetworkchaosmanager.Po
 			Direction:         chainDirection,
 			Optional:          true,
 			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			Protocol:          networkchaos.Spec.Protocol,
+			SourcePorts:       networkchaos.Spec.SourcePorts,
+			DestinationPorts:  networkchaos.Spec.DestinationPorts,
 			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
 			Device:            device,
 			IPVersion:         v1alpha1.IPv4,
@@ -344,6 +347,9 @@ func (impl *Impl) SetPartition(ctx context.Context, m *podnetworkchaosmanager.Po
 			Direction:         chainDirection,
 			Optional:          true,
 			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			Protocol:          networkchaos.Spec.Protocol,
+			SourcePorts:       networkchaos.Spec.SourcePorts,
+			DestinationPorts:  networkchaos.Spec.DestinationPorts,
 			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
 			Device:            device,
 			IPVersion:         v1alpha1.IPv6,
@@ -367,7 +373,9 @@ func (impl *Impl) SetPartition(ctx context.Context, m *podnetworkchaosmanager.Po
 		targetPods = append(targetPods, pod)
 	}
 
-	v4IPSets, v6IPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetPostFix, m.Source)
+	v4IPSets, v6IPSets := // Port filtering for partitions is expressed on the iptables chain
+		// (protocol/sourcePorts/destinationPorts), not through the ipset.
+		ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetPostFix, m.Source, nil)
 	v4DNSOnly, v6DNSOnly := ipset.FamilyFromDNSOnly(targetPods, externalCidrs)
 
 	if len(v4IPSets) > 0 {
@@ -382,6 +390,9 @@ func (impl *Impl) SetPartition(ctx context.Context, m *podnetworkchaosmanager.Po
 			IPSets:            []string{v4SetIPSet.Name},
 			Optional:          v4DNSOnly,
 			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			Protocol:          networkchaos.Spec.Protocol,
+			SourcePorts:       networkchaos.Spec.SourcePorts,
+			DestinationPorts:  networkchaos.Spec.DestinationPorts,
 			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
 			Device:            device,
 			IPVersion:         v1alpha1.IPv4,
@@ -400,6 +411,9 @@ func (impl *Impl) SetPartition(ctx context.Context, m *podnetworkchaosmanager.Po
 			IPSets:            []string{v6SetIPSet.Name},
 			Optional:          v6DNSOnly,
 			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			Protocol:          networkchaos.Spec.Protocol,
+			SourcePorts:       networkchaos.Spec.SourcePorts,
+			DestinationPorts:  networkchaos.Spec.DestinationPorts,
 			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
 			Device:            device,
 			IPVersion:         v1alpha1.IPv6,

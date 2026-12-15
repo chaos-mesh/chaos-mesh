@@ -88,13 +88,55 @@ func isValidRateUnit(nu string) (bool, error) {
 	return false, errors.New("invalid unit")
 }
 
-// Validate checks target restrictions for the from and both directions of non-partition actions.
-// Partition actions bypass these checks.
+func validatePorts(ports []uint16, path *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+	for i, port := range ports {
+		if port == 0 {
+			allErrs = append(allErrs,
+				field.Invalid(path.Index(i), port, "port must be between 1 and 65535"))
+		}
+	}
+	return allErrs
+}
+
+// Validate checks the port/protocol restrictions and the target restrictions
+// for the from and both directions of non-partition actions.
+// Partition actions bypass the direction checks.
 func (in *NetworkChaosSpec) Validate(_ any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 
+	allErrs = append(allErrs, validatePorts(in.SourcePorts, path.Child("sourcePorts"))...)
+	allErrs = append(allErrs, validatePorts(in.DestinationPorts, path.Child("destinationPorts"))...)
+
+	if in.Protocol != "" && in.Protocol != "tcp" && in.Protocol != "udp" {
+		allErrs = append(allErrs,
+			field.Invalid(path.Child("protocol"), in.Protocol, "protocol must be tcp or udp"))
+	}
+
+	hasPorts := len(in.SourcePorts) > 0 || len(in.DestinationPorts) > 0
 	if in.Action == PartitionAction {
-		return nil
+		if hasPorts && in.Protocol == "" {
+			allErrs = append(allErrs,
+				field.Invalid(path.Child("protocol"), in.Protocol,
+					"protocol must be specified when sourcePorts or destinationPorts is set for the partition action"))
+		}
+		if hasPorts && in.PartitionBehavior == RejectPartitionBehavior {
+			allErrs = append(allErrs,
+				field.Invalid(path.Child("partitionBehavior"), in.PartitionBehavior,
+					"sourcePorts and destinationPorts cannot be used with reject partition behavior"))
+		}
+		if in.PartitionBehavior == RejectPartitionBehavior && in.Protocol != "" && in.Protocol != "tcp" {
+			allErrs = append(allErrs,
+				field.Invalid(path.Child("protocol"), in.Protocol,
+					"protocol must be tcp when partition behavior is reject"))
+		}
+		return allErrs
+	}
+
+	if len(in.SourcePorts) > 0 {
+		allErrs = append(allErrs,
+			field.Invalid(path.Child("sourcePorts"), in.SourcePorts,
+				"sourcePorts is only supported by the partition action"))
 	}
 
 	if (in.Direction == From || in.Direction == Both) &&

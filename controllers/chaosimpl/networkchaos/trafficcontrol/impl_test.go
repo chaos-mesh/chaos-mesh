@@ -149,6 +149,44 @@ var _ = Describe("Traffic control rules", func() {
 		Expect(child.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ContainElement("2001:db8::11/128"))))
 	})
 
+	It("scopes the peer filter to destination ports", func() {
+		chaos.Spec.DestinationPorts = []uint16{8080, 9090}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodNetworkChaos{}
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.TrafficControls).To(HaveLen(1))
+		Expect(child.Spec.IPSets).To(ContainElement(HaveField("Cidrs", BeEmpty())))
+		Expect(child.Spec.IPSets).To(ContainElement(HaveField("CidrAndPorts", ContainElements(
+			v1alpha1.CidrAndPort{Cidr: "192.0.2.11/32", Port: 8080},
+			v1alpha1.CidrAndPort{Cidr: "192.0.2.11/32", Port: 9090},
+		))))
+	})
+
+	It("scopes a catch-all rule to destination ports with wildcard ipsets", func() {
+		chaos.Spec.DestinationPorts = []uint16{8080}
+		Expect(impl.Apply(ctx, 0, records[:1], chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodNetworkChaos{}
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.TrafficControls).To(HaveLen(1))
+		rule := child.Spec.TrafficControls[0]
+		Expect(rule.IPSet).NotTo(BeEmpty())
+		Expect(rule.IPSetV6).NotTo(BeEmpty())
+		Expect(rule.IPSetOptional).To(BeTrue())
+		Expect(rule.IPSetV6Optional).To(BeTrue())
+		Expect(child.Spec.IPSets).To(ContainElement(HaveField("CidrAndPorts", ContainElement(
+			v1alpha1.CidrAndPort{Cidr: "0.0.0.0/0", Port: 8080}))))
+		Expect(child.Spec.IPSets).To(ContainElement(HaveField("CidrAndPorts", ContainElement(
+			v1alpha1.CidrAndPort{Cidr: "::/0", Port: 8080}))))
+	})
+
+	It("rejects source ports for traffic control actions", func() {
+		chaos.Spec.SourcePorts = []uint16{12345}
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(ContainSubstring("sourcePorts")))
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(apierrors.IsNotFound(kube.Get(ctx, sourceKey, &v1alpha1.PodNetworkChaos{}))).To(BeTrue())
+	})
+
 	It("rejects unsupported actions before creating a child", func() {
 		chaos.Spec.Action = v1alpha1.PartitionAction
 		phase, err := impl.Apply(ctx, 0, records, chaos)

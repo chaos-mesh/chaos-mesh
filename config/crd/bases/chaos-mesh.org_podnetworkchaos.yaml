@@ -96,6 +96,13 @@ spec:
                   description: RawIptables represents the iptables rules on specific
                     pod
                   properties:
+                    destinationPorts:
+                      description: |-
+                        DestinationPorts restricts this rule to packets whose destination
+                        port is in this list. Each port must be between 1 and 65535.
+                      items:
+                        type: integer
+                      type: array
                     device:
                       description: Device represents the network device to be affected.
                       type: string
@@ -131,8 +138,23 @@ spec:
                       - drop
                       - reject
                       type: string
+                    protocol:
+                      description: |-
+                        Protocol represents the transport protocol matched by SourcePorts and
+                        DestinationPorts. Ports can only be matched when a protocol is set.
+                      enum:
+                      - tcp
+                      - udp
+                      type: string
                     source:
                       type: string
+                    sourcePorts:
+                      description: |-
+                        SourcePorts restricts this rule to packets whose source port is in
+                        this list. Each port must be between 1 and 65535.
+                      items:
+                        type: integer
+                      type: array
                   required:
                   - direction
                   - name

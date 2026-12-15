@@ -157,6 +157,22 @@ type RawIptables struct {
 	// +optional
 	Optional bool `json:"optional,omitempty"`
 
+	// Protocol represents the transport protocol matched by SourcePorts and
+	// DestinationPorts. Ports can only be matched when a protocol is set.
+	// +optional
+	// +kubebuilder:validation:Enum=tcp;udp
+	Protocol string `json:"protocol,omitempty"`
+
+	// SourcePorts restricts this rule to packets whose source port is in
+	// this list. Each port must be between 1 and 65535.
+	// +optional
+	SourcePorts []uint16 `json:"sourcePorts,omitempty"`
+
+	// DestinationPorts restricts this rule to packets whose destination
+	// port is in this list. Each port must be between 1 and 65535.
+	// +optional
+	DestinationPorts []uint16 `json:"destinationPorts,omitempty"`
+
 	RawRuleSource `json:",inline"`
 }
 
