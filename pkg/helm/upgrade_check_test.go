@@ -49,7 +49,7 @@ var _ = Describe("Helm upgrade safety check", func() {
 		values = object{}
 		lists = map[string][]object{}
 		queries = nil
-		lookup = func(version, kind, namespace, name string) (object, error) {
+		lookup = func(version, kind, namespace, _ string) (object, error) {
 			queries = append(queries, namespace+"/"+kind)
 			return object{"apiVersion": version, "kind": kind + "List", "items": lists[kind]}, nil
 		}
