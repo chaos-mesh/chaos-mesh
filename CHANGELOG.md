@@ -10,6 +10,32 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Nothing
+
+### Changed
+
+- Nothing
+
+### Deprecated
+
+- Nothing
+
+### Removed
+
+- Nothing
+
+### Fixed
+
+- Nothing
+
+### Security
+
+- Nothing
+
+## [2.8.10] - 2026-12-15
+
+### Added
+
 - Add the `pkg/chaosdaemon/containerfs` package backed by `os.Root` to provide symlink-contained filesystem access to target containers via `/proc/<pid>/root` [#5322](https://github.com/chaos-mesh/chaos-mesh/pull/5322)
 - Support a CEL `expression` in HTTP StatusCheck criteria, evaluated against the JSON response body [#5283](https://github.com/chaos-mesh/chaos-mesh/pull/5283)
 
@@ -35,7 +61,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Fix JVMChaos injection into distroless target containers by copying Byteman files through `containerfs` instead of shell commands inside the target mount namespace [#5330](https://github.com/chaos-mesh/chaos-mesh/pull/5330)
 - Prevent Serial and Parallel Workflow nodes from spawning new children or marking themselves accomplished when a child or parent Workflow is aborted. [#5321](https://github.com/chaos-mesh/chaos-mesh/pull/5321)
 - Retry a Workflow chaos node whose chaos CR creation failed, instead of leaving the node uninjected without a requeue. [#5319](https://github.com/chaos-mesh/chaos-mesh/pull/5319)
-- Fix IOChaos experiments overwriting each other's rules across containers and volume mounts in one pod. Update the CRDs and chaos-daemon before upgrading chaos-controller-manager. Pause and resume existing experiments if a previous release reported injection on a target where the fault was missing. [#5303](https://github.com/chaos-mesh/chaos-mesh/pull/5303)
+- Fix IOChaos experiments overwriting each other's rules across containers and volume mounts in one pod. Update the CRDs first, then upgrade chaos-daemon before chaos-controller-manager. Pause and resume existing experiments if a previous release reported injection on a target where the fault was missing. [#5303](https://github.com/chaos-mesh/chaos-mesh/pull/5303)
 - Preserve explicit `percent: 0` and reject empty `volumePath` in IOChaos. Go clients use `*int` for `IOChaosSpec.Percent`, with `new(0)` for an explicit zero and `nil` for the default [#5302](https://github.com/chaos-mesh/chaos-mesh/pull/5302)
 - Apply IOChaos `attrOverride` rules that set file access, modification, or status change times. [#5299](https://github.com/chaos-mesh/chaos-mesh/pull/5299)
 
