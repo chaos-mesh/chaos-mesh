@@ -22,6 +22,7 @@ import (
 	"go.uber.org/fx"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -36,8 +37,9 @@ func TestNamedReaderProviders(t *testing.T) {
 		),
 		fx.Invoke(func(_ struct {
 			fx.In
-			NoCache      client.Reader `name:"no-cache"`
-			ControlPlane client.Reader `name:"control-plane-cache"`
+			NoCache           client.Reader `name:"no-cache"`
+			ControlPlane      client.Reader `name:"control-plane-cache"`
+			ControlPlaneCache cache.Cache   `name:"control-plane-cache"`
 		}) {
 		}),
 	)

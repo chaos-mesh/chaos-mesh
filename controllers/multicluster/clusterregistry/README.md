@@ -88,6 +88,8 @@ If the new controller requires webhooks, metrics, leader election, a no-cache re
 
 ## Security and shutdown
 
+With `clusterScoped=false`, the kubeconfig Secret must be in the installation namespace or `controllerManager.targetNamespace`. The controller watches both for credential changes. Other namespaces produce `Ready=False` with reason `SecretNamespaceNotAllowed`. Changing an existing reference to a disallowed namespace stops the connection. Restore an allowed reference before deleting the RemoteCluster so that the controller can uninstall the remote release.
+
 The kubeconfig referenced by `RemoteCluster` must authorize the Helm operations performed by the management controller and every read/write/watch performed by remote reconcilers. Grant only the permissions the configured features require.
 
 Stopping closes admission before waiting for the active callback, then cancels the remote manager and waits for it to exit. Each caller may stop waiting when its context expires, but the name stays reserved until actual shutdown completes. Concurrent callers join one shutdown operation. Successful late completion removes the entry; a shutdown error leaves it unavailable and returns the recorded error on subsequent `Stop` calls. It cannot be replaced automatically.
