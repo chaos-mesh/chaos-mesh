@@ -162,6 +162,6 @@ limitations under the License.
   {{- end -}}
   {{- if $blockers -}}
     {{- $resources := keys $blockers | sortAlpha | join "\n" -}}
-    {{- fail (printf "Chaos Mesh upgrade blocked:\n%s\nPause schedules, finish or stop active runs, verify recovery, then retry the upgrade. Do not edit internal resources.\nEmergency override for this revision only: --set skipCheckForRevision=%d (running faults may stop)" $resources $revision) -}}
+    {{- fail (printf "Chaos Mesh upgrade blocked:\n%s\nWe recommend pausing enabled schedules and active experiments, waiting for running workflows to finish, and verifying recovery before retrying the upgrade.\nEmergency override for this revision only: --set skipCheckForRevision=%d (running faults may stop)" $resources $revision) -}}
   {{- end -}}
 {{- end -}}
