@@ -28,6 +28,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -37,9 +38,9 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/config"
 )
 
-func TestRemoteHelmReleaseLifecycle(t *testing.T) {
+func startTestAPI(t *testing.T, crds ...string) *rest.Config {
+	t.Helper()
 	g := NewWithT(t)
-	ctx := t.Context()
 	binaryPath := os.Getenv("KUBEBUILDER_ASSETS")
 	if binaryPath == "" {
 		binaryPath = "/usr/local/kubebuilder/bin"
@@ -50,7 +51,7 @@ func TestRemoteHelmReleaseLifecycle(t *testing.T) {
 		}
 	}
 
-	env := &envtest.Environment{UseExistingCluster: new(false), BinaryAssetsDirectory: binaryPath}
+	env := &envtest.Environment{UseExistingCluster: new(false), BinaryAssetsDirectory: binaryPath, CRDDirectoryPaths: crds, ErrorIfCRDPathMissing: true}
 	restConfig, err := env.Start()
 	g.Expect(err).NotTo(HaveOccurred())
 	t.Cleanup(func() {
@@ -58,6 +59,13 @@ func TestRemoteHelmReleaseLifecycle(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	return restConfig
+}
+
+func TestRemoteHelmReleaseLifecycle(t *testing.T) {
+	g := NewWithT(t)
+	ctx := t.Context()
+	restConfig := startTestAPI(t)
 	const namespace = "remote-helm"
 	kube, err := kubernetes.NewForConfig(restConfig)
 	g.Expect(err).NotTo(HaveOccurred())

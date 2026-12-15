@@ -17,27 +17,56 @@ package remotecluster
 
 import (
 	"github.com/go-logr/logr"
+	"go.uber.org/fx"
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/config"
 	"github.com/chaos-mesh/chaos-mesh/controllers/multicluster/clusterregistry"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/builder"
-	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 )
 
-func Bootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, recorderBuilder *recorder.RecorderBuilder, registry *clusterregistry.RemoteClusterRegistry) error {
+// Params supplies the two existing caches used for local kubeconfig Secrets.
+type Params struct {
+	fx.In
+
+	Mgr               ctrl.Manager
+	Client            client.Client
+	Logger            logr.Logger
+	Registry          *clusterregistry.RemoteClusterRegistry
+	ControlPlaneCache cache.Cache `name:"control-plane-cache"`
+}
+
+func Bootstrap(p Params) error {
 	if !config.ShouldSpawnController("remotecluster") {
 		return nil
 	}
 
-	reconciler := &Reconciler{Client: client, Log: logger.WithName("remotecluster"), registry: registry}
-	return builder.Default(mgr).
+	r := &Reconciler{Client: p.Client, Log: p.Logger.WithName("remotecluster"), registry: p.Registry}
+	return r.setupWithManager(p.Mgr, p.ControlPlaneCache)
+}
+
+func (r *Reconciler) setupWithManager(mgr ctrl.Manager, controlPlane cache.Cache) error {
+	b := builder.Default(mgr).
 		For(&v1alpha1.RemoteCluster{}).
-		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(reconciler.requestsForSecret)).
-		Named("remotecluster").
-		Complete(reconciler)
+		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.requestsForSecret)).
+		Named("remotecluster")
+
+	cfg := config.ControllerCfg
+	if !cfg.ClusterScoped {
+		r.secretReaders = map[string]client.Reader{cfg.TargetNamespace: r.Client}
+		// The manager already watches the target namespace. Keep the extra
+		// watch local to RemoteCluster when the installation is elsewhere.
+		if cfg.Namespace != "" && cfg.Namespace != cfg.TargetNamespace {
+			r.secretReaders[cfg.Namespace] = controlPlane
+			b.WatchesRawSource(source.Kind[client.Object](controlPlane, &corev1.Secret{},
+				handler.EnqueueRequestsFromMapFunc(r.requestsForSecret)))
+		}
+	}
+	return b.Complete(r)
 }

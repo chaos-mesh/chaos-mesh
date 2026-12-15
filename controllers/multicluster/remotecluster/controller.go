@@ -51,15 +51,16 @@ type clusterRegistry interface {
 type Reconciler struct {
 	Log           logr.Logger
 	registry      clusterRegistry
+	secretReaders map[string]client.Reader // nil in cluster-scoped mode
 	ensureHelm    func(context.Context, *v1alpha1.RemoteCluster, clientcmd.ClientConfig) (string, error)
 	uninstallHelm func(context.Context, *v1alpha1.RemoteCluster, clientcmd.ClientConfig) error
 
 	client.Client
 }
 
-func (r *Reconciler) getKubeConfig(ctx context.Context, secretRef v1alpha1.RemoteClusterSecretRef) (*clientcmdapi.Config, error) {
+func getKubeConfig(ctx context.Context, reader client.Reader, secretRef v1alpha1.RemoteClusterSecretRef) (*clientcmdapi.Config, error) {
 	var secret corev1.Secret
-	err := r.Client.Get(ctx, types.NamespacedName{
+	err := reader.Get(ctx, types.NamespacedName{
 		Namespace: secretRef.Namespace,
 		Name:      secretRef.Name,
 	}, &secret)
@@ -90,11 +91,19 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{Requeue: true}, nil
 	}
 	snapshot := obj.DeepCopy()
+	var reader client.Reader = r.Client
+	ref := obj.Spec.KubeConfig.SecretRef
+	if r.secretReaders != nil {
+		reader = r.secretReaders[ref.Namespace]
+		if reader == nil {
+			return r.rejectSecretNamespace(ctx, snapshot)
+		}
+	}
 	if !obj.DeletionTimestamp.IsZero() {
-		return r.reconcileDelete(ctx, snapshot)
+		return r.reconcileDelete(ctx, snapshot, reader)
 	}
 
-	kubeconfig, err := r.getKubeConfig(ctx, obj.Spec.KubeConfig.SecretRef)
+	kubeconfig, err := getKubeConfig(ctx, reader, ref)
 	if err != nil {
 		r.Log.Error(err, "fail to get kubeconfig from secret")
 		return r.requeueNotReady(ctx, snapshot, "KubeConfigUnavailable")
@@ -155,6 +164,27 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	return ctrl.Result{Requeue: err != nil || !matched}, nil
 }
 
+func (r *Reconciler) rejectSecretNamespace(ctx context.Context, obj *v1alpha1.RemoteCluster) (ctrl.Result, error) {
+	r.Log.Info("kubeconfig Secret must be in the installation or target namespace", "cluster", obj.Name, "namespace", obj.Spec.KubeConfig.SecretRef.Namespace)
+	matched, err := r.updateStatus(ctx, obj, func(status *v1alpha1.RemoteClusterStatus) {
+		setRemoteClusterCondition(status, v1alpha1.RemoteClusterConditionReady, corev1.ConditionFalse, "SecretNamespaceNotAllowed")
+	})
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if !matched {
+		return ctrl.Result{Requeue: true}, nil
+	}
+	// Stop using the old connection if a previously valid reference changed.
+	// Keep the finalizer until the user restores an allowed Secret for cleanup.
+	if controllerutil.ContainsFinalizer(obj, remoteClusterControllerFinalizer) {
+		if err := r.registry.Stop(ctx, obj.Name); err != nil && !errors.Is(err, clusterregistry.ErrNotExist) {
+			return ctrl.Result{}, err
+		}
+	}
+	return ctrl.Result{}, nil
+}
+
 func (r *Reconciler) updateStatus(ctx context.Context, snapshot *v1alpha1.RemoteCluster, mutate func(*v1alpha1.RemoteClusterStatus)) (bool, error) {
 	matched := false
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -189,7 +219,7 @@ func (r *Reconciler) requeueNotReady(ctx context.Context, snapshot *v1alpha1.Rem
 	return ctrl.Result{Requeue: true}, nil
 }
 
-func (r *Reconciler) reconcileDelete(ctx context.Context, obj *v1alpha1.RemoteCluster) (ctrl.Result, error) {
+func (r *Reconciler) reconcileDelete(ctx context.Context, obj *v1alpha1.RemoteCluster, reader client.Reader) (ctrl.Result, error) {
 	matched, statusErr := r.updateStatus(ctx, obj, func(status *v1alpha1.RemoteClusterStatus) {
 		setRemoteClusterCondition(status, v1alpha1.RemoteClusterConditionReady, corev1.ConditionFalse, "Deleting")
 	})
@@ -205,7 +235,7 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, obj *v1alpha1.RemoteCl
 	if !controllerutil.ContainsFinalizer(obj, remoteClusterControllerFinalizer) {
 		return ctrl.Result{Requeue: statusErr != nil}, nil
 	}
-	kubeconfig, err := r.getKubeConfig(ctx, obj.Spec.KubeConfig.SecretRef)
+	kubeconfig, err := getKubeConfig(ctx, reader, obj.Spec.KubeConfig.SecretRef)
 	if err != nil {
 		r.Log.Error(err, "fail to get kubeconfig from secret")
 		return ctrl.Result{Requeue: true}, nil
