@@ -104,7 +104,9 @@ func (r *Reconciler) reconcile(ctx context.Context, req ctrl.Request, now time.T
 			}
 			if !finished {
 				r.Recorder.Event(schedule, recorder.ScheduleForbid{RunningName: item.GetName()})
-				return ctrl.Result{}, nil
+				// Nothing on the Schedule changes when the running item finishes, so come back at the
+				// next tick instead of waiting for the next resync.
+				return ctrl.Result{RequeueAfter: nextRun.Sub(now)}, nil
 			}
 		}
 	}

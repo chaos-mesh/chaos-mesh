@@ -26,7 +26,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Nothing
+- Requeue a Schedule with `concurrencyPolicy: Forbid` for its next run when a tick is skipped, so it doesn't stall until the next resync. [#5295](https://github.com/chaos-mesh/chaos-mesh/pull/5295)
 
 ### Security
 
