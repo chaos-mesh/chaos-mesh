@@ -54,7 +54,14 @@ func (s archiveRemovalStore) FindByUID(_ context.Context, uid string) (*core.Exp
 	if uid == "missing" {
 		return nil, gorm.ErrRecordNotFound
 	}
-	return &core.Experiment{ExperimentMeta: core.ExperimentMeta{UID: uid}}, nil
+	namespace := "default"
+	if uid == "other" {
+		namespace = "other"
+	}
+	return &core.Experiment{
+		ExperimentMeta: core.ExperimentMeta{UID: uid, Kind: "PodChaos", Namespace: namespace, Archived: true},
+		Experiment:     "{}",
+	}, nil
 }
 
 func (s archiveRemovalStore) Delete(_ context.Context, experiment *core.Experiment) error {
@@ -87,23 +94,59 @@ func (s archiveEventRemovalStore) DeleteByUIDList(_ context.Context, uids []stri
 	return s.err
 }
 
-var _ = Describe("Removing archived experiments", func() {
-	BeforeEach(func() {
-		kube := fake.NewClientset()
-		kube.PrependReactor("create", "selfsubjectaccessreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
-			review := action.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
-			Expect(review.Spec.ResourceAttributes.Verb).To(Equal("patch"))
-			review.Status.Allowed = true
-			return true, review, nil
-		})
-		previous := clientpool.K8sClients
-		DeferCleanup(func() { clientpool.K8sClients = previous })
-		clientpool.K8sClients = archiveAuthPool{auth: kube.AuthorizationV1()}
+func mockArchiveAuthorization(allow func(authv1.ResourceAttributes) bool) {
+	kube := fake.NewClientset()
+	kube.PrependReactor("create", "selfsubjectaccessreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
+		review := action.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
+		review.Status.Allowed = allow(*review.Spec.ResourceAttributes)
+		return true, review, nil
 	})
+	previous := clientpool.K8sClients
+	DeferCleanup(func() { clientpool.K8sClients = previous })
+	clientpool.K8sClients = archiveAuthPool{auth: kube.AuthorizationV1()}
+}
+
+var _ = Describe("Archived experiments", func() {
+	DescribeTable("checks the namespace of the archived experiment",
+		func(method, path, target string, status int, verb, namespace string, wantCalls []string) {
+			calls := []string{}
+			var reviews []authv1.ResourceAttributes
+			mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+				reviews = append(reviews, attrs)
+				return attrs.Namespace == "default"
+			})
+			conf := &config.ChaosDashboardConfig{ClusterScoped: target == "", TargetNamespace: target}
+			router := gin.New()
+			experiments := archiveRemovalStore{calls: &calls}
+			events := archiveEventRemovalStore{calls: &calls}
+			Register(router.Group("/api"), NewService(experiments, nil, events, nil, conf))
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(method, "/api/archives"+path, nil))
+			Expect(response.Code).To(Equal(status), response.Body.String())
+			Expect(calls).To(Equal(wantCalls))
+			if verb != "" {
+				Expect(reviews).To(ConsistOf(authv1.ResourceAttributes{
+					Verb: verb, Namespace: namespace, Group: "chaos-mesh.org", Resource: "*",
+				}))
+			}
+		},
+		Entry("detail without a namespace", "GET", "/first", "", 200, "list", "default", []string{}),
+		Entry("deletion without a namespace", "DELETE", "/first", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
+		Entry("deletion with a matching namespace", "DELETE", "/first?namespace=default", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
+		Entry("denied deletion", "DELETE", "/other", "", 401, "patch", "other", []string{}),
+		Entry("mismatched namespace", "GET", "/other?namespace=default", "", 404, "", "", []string{}),
+		Entry("deletion with a mismatched namespace", "DELETE", "/other?namespace=default", "", 404, "", "", []string{}),
+		Entry("outside the target namespace", "DELETE", "/other", "default", 404, "", "", []string{}),
+		Entry("mixed batch in one namespace", "DELETE", "?uids=first,other&namespace=default", "", 404, "patch", "default", []string{}),
+	)
 
 	DescribeTable("removes events before archive rows",
 		func(path string, status int, eventFailure, archiveFailure error, wantCalls []string) {
 			calls := []string{}
+			mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+				Expect(attrs.Verb).To(Equal("patch"))
+				return true
+			})
 			experiments := archiveRemovalStore{calls: &calls, err: archiveFailure}
 			events := archiveEventRemovalStore{calls: &calls, err: eventFailure}
 			router := gin.New()

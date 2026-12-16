@@ -61,14 +61,15 @@ func NewService(
 
 // Register archives RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
-	endpoint := r.Group("/archives")
-	endpoint.Use(func(c *gin.Context) {
+	archives := r.Group("/archives")
+	// Single experiments are authorized after looking up their namespace by UID.
+	archives.GET("/:uid", s.get)
+	archives.DELETE("/:uid", s.delete)
+
+	endpoint := archives.Group("", func(c *gin.Context) {
 		u.AuthMiddleware(c, s.conf)
 	})
-
 	endpoint.GET("", s.list)
-	endpoint.GET("/:uid", s.get)
-	endpoint.DELETE("/:uid", s.delete)
 	endpoint.DELETE("", s.batchDelete)
 
 	endpoint.GET("/schedules", s.listSchedule)
@@ -122,6 +123,31 @@ func (s *Service) list(c *gin.Context) {
 	c.JSON(http.StatusOK, archives)
 }
 
+func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
+	if !s.conf.ClusterScoped && s.conf.TargetNamespace != "" && exp.Namespace != s.conf.TargetNamespace {
+		return false
+	}
+	ns := c.Query("namespace")
+	return ns == "" || ns == exp.Namespace
+}
+
+func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
+	uid := c.Param("uid")
+	exp, err := s.experimentStore.FindByUID(c.Request.Context(), uid)
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !s.inExperimentScope(c, exp)) {
+		u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
+		return nil
+	}
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return nil
+	}
+	if !u.AuthorizeNamespaces(c, []string{exp.Namespace}) {
+		return nil
+	}
+	return exp
+}
+
 // @Summary Get an archived chaos experiment.
 // @Description Get the archived chaos experiment's detail by uid.
 // @Tags archives
@@ -132,15 +158,8 @@ func (s *Service) list(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [get]
 func (s *Service) get(c *gin.Context) {
-	uid := c.Param("uid")
-	exp, err := s.experimentStore.FindByUID(c.Request.Context(), uid)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
-		} else {
-			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-		}
-
+	exp := s.authorizedExperiment(c)
+	if exp == nil {
 		return
 	}
 
@@ -190,27 +209,16 @@ func (s *Service) get(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [delete]
 func (s *Service) delete(c *gin.Context) {
-	var (
-		err error
-		exp *core.Experiment
-	)
-
-	uid := c.Param("uid")
-
-	if exp, err = s.experimentStore.FindByUID(c.Request.Context(), uid); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			u.SetAPIError(c, u.ErrNotFound.New("the archived experiment is not found"))
-		} else {
-			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-		}
+	exp := s.authorizedExperiment(c)
+	if exp == nil {
 		return
 	}
 
-	if err = s.eventStore.DeleteByUID(c.Request.Context(), exp.UID); err != nil {
+	if err := s.eventStore.DeleteByUID(c.Request.Context(), exp.UID); err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
-	if err = s.experimentStore.Delete(c.Request.Context(), exp); err != nil {
+	if err := s.experimentStore.Delete(c.Request.Context(), exp); err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
@@ -243,6 +251,10 @@ func (s *Service) batchDelete(c *gin.Context) {
 		}
 		if err != nil {
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+			return
+		}
+		if !s.inExperimentScope(c, record) {
+			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
 			return
 		}
 		uidSlice = append(uidSlice, record.UID)
