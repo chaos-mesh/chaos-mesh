@@ -1359,7 +1359,7 @@ export interface V1alpha1DiskFillSpec {
    * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
    */
   path?: string
-  /** Amount of data to read or write, for example 1MiB or 512kB. */
+  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
   size?: string
 }
 
@@ -1371,7 +1371,7 @@ export interface V1alpha1DiskPayloadSpec {
   path?: string
   /** Number of concurrent read or write processes. Specify a value from 1 to 255. */
   'payload-process-num'?: number
-  /** Amount of data to read or write, for example 1MiB or 512kB. */
+  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
   size?: string
 }
 
@@ -1982,7 +1982,7 @@ export interface V1alpha1StressCPUSpec {
   load?: number
   /** extend stress-ng options */
   options?: string[]
-  /** Number of CPU workers to run. Specify at least one worker. */
+  /** Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid. */
   workers?: number
 }
 

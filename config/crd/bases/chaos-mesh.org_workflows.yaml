@@ -2137,8 +2137,8 @@ spec:
                                 The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
                               type: string
                             size:
-                              description: Amount of data to read or write, for example
-                                1MiB or 512kB.
+                              description: Amount of data to read, write, or allocate,
+                                for example 1MiB or 512kB.
                               type: string
                           type: object
                         disk-read-payload:
@@ -2153,8 +2153,8 @@ spec:
                                 Specify a value from 1 to 255.
                               type: integer
                             size:
-                              description: Amount of data to read or write, for example
-                                1MiB or 512kB.
+                              description: Amount of data to read, write, or allocate,
+                                for example 1MiB or 512kB.
                               type: string
                           type: object
                         disk-write-payload:
@@ -2169,8 +2169,8 @@ spec:
                                 Specify a value from 1 to 255.
                               type: integer
                             size:
-                              description: Amount of data to read or write, for example
-                                1MiB or 512kB.
+                              description: Amount of data to read, write, or allocate,
+                                for example 1MiB or 512kB.
                               type: string
                           type: object
                         duration:
@@ -3027,8 +3027,8 @@ spec:
                                 type: string
                               type: array
                             workers:
-                              description: Number of CPU workers to run. Specify at
-                                least one worker.
+                              description: Number of CPU workers to run. A negative
+                                value starts one worker per online CPU. Zero is invalid.
                               type: integer
                           type: object
                         stress-mem:
@@ -3074,10 +3074,10 @@ spec:
                       - mode
                       type: object
                       x-kubernetes-validations:
-                      - message: load can't be 0
+                      - message: load must be between 1 and 100
                         rule: self.action != 'stress-cpu' || !has(self.stress__dash__cpu)
                           || (has(self.stress__dash__cpu.load) && self.stress__dash__cpu.load
-                          != 0)
+                          >= 1 && self.stress__dash__cpu.load <= 100)
                       - message: workers can't be 0
                         rule: self.action != 'stress-cpu' || !has(self.stress__dash__cpu)
                           || (has(self.stress__dash__cpu.workers) && self.stress__dash__cpu.workers
@@ -5372,8 +5372,8 @@ spec:
                                     The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
                                   type: string
                                 size:
-                                  description: Amount of data to read or write, for
-                                    example 1MiB or 512kB.
+                                  description: Amount of data to read, write, or allocate,
+                                    for example 1MiB or 512kB.
                                   type: string
                               type: object
                             disk-read-payload:
@@ -5388,8 +5388,8 @@ spec:
                                     processes. Specify a value from 1 to 255.
                                   type: integer
                                 size:
-                                  description: Amount of data to read or write, for
-                                    example 1MiB or 512kB.
+                                  description: Amount of data to read, write, or allocate,
+                                    for example 1MiB or 512kB.
                                   type: string
                               type: object
                             disk-write-payload:
@@ -5404,8 +5404,8 @@ spec:
                                     processes. Specify a value from 1 to 255.
                                   type: integer
                                 size:
-                                  description: Amount of data to read or write, for
-                                    example 1MiB or 512kB.
+                                  description: Amount of data to read, write, or allocate,
+                                    for example 1MiB or 512kB.
                                   type: string
                               type: object
                             duration:
@@ -6272,8 +6272,9 @@ spec:
                                     type: string
                                   type: array
                                 workers:
-                                  description: Number of CPU workers to run. Specify
-                                    at least one worker.
+                                  description: Number of CPU workers to run. A negative
+                                    value starts one worker per online CPU. Zero is
+                                    invalid.
                                   type: integer
                               type: object
                             stress-mem:
@@ -6319,10 +6320,10 @@ spec:
                           - mode
                           type: object
                           x-kubernetes-validations:
-                          - message: load can't be 0
+                          - message: load must be between 1 and 100
                             rule: self.action != 'stress-cpu' || !has(self.stress__dash__cpu)
                               || (has(self.stress__dash__cpu.load) && self.stress__dash__cpu.load
-                              != 0)
+                              >= 1 && self.stress__dash__cpu.load <= 100)
                           - message: workers can't be 0
                             rule: self.action != 'stress-cpu' || !has(self.stress__dash__cpu)
                               || (has(self.stress__dash__cpu.workers) && self.stress__dash__cpu.workers

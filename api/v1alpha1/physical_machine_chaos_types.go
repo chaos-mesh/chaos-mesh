@@ -88,7 +88,7 @@ type PhysicalMachineChaos struct {
 }
 
 // PhysicalMachineChaosSpec defines the desired state of PhysicalMachineChaos
-// +kubebuilder:validation:XValidation:rule="self.action != 'stress-cpu' || !has(self.stress__dash__cpu) || (has(self.stress__dash__cpu.load) && self.stress__dash__cpu.load != 0)",message="load can't be 0"
+// +kubebuilder:validation:XValidation:rule="self.action != 'stress-cpu' || !has(self.stress__dash__cpu) || (has(self.stress__dash__cpu.load) && self.stress__dash__cpu.load >= 1 && self.stress__dash__cpu.load <= 100)",message="load must be between 1 and 100"
 // +kubebuilder:validation:XValidation:rule="self.action != 'stress-cpu' || !has(self.stress__dash__cpu) || (has(self.stress__dash__cpu.workers) && self.stress__dash__cpu.workers != 0)",message="workers can't be 0"
 // +kubebuilder:validation:XValidation:rule="self.action != 'stress-mem' || !has(self.stress__dash__mem) || (has(self.stress__dash__mem.size) && size(self.stress__dash__mem.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-read-payload' || !has(self.disk__dash__read__dash__payload) || (has(self.disk__dash__read__dash__payload.payload__dash__process__dash__num) && self.disk__dash__read__dash__payload.payload__dash__process__dash__num != 0)",message="payload-process-num can't be 0"
@@ -367,7 +367,7 @@ type ExpInfo struct {
 type StressCPUSpec struct {
 	// Target CPU load per worker, expressed as a percentage from 1 to 100.
 	Load int `json:"load,omitempty"`
-	// Number of CPU workers to run. Specify at least one worker.
+	// Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.
 	Workers int `json:"workers,omitempty"`
 	// extend stress-ng options
 	Options []string `json:"options,omitempty"`
@@ -382,7 +382,7 @@ type StressMemorySpec struct {
 }
 
 type DiskFileSpec struct {
-	// Amount of data to read or write, for example 1MiB or 512kB.
+	// Amount of data to read, write, or allocate, for example 1MiB or 512kB.
 	Size string `json:"size,omitempty"`
 	// By default, disk-read-payload reads from the root filesystem device.
 	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.

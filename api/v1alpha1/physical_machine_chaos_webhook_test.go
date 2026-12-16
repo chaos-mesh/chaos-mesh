@@ -41,6 +41,12 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			}
 			Expect(err).To(MatchError(ContainSubstring(message)))
 		},
+		Entry("stress-cpu rejects negative load", PMStressCPUAction,
+			ExpInfo{StressCPU: &StressCPUSpec{Load: -1, Workers: 1}}, "load must be between 1 and 100"),
+		Entry("stress-cpu rejects load above 100", PMStressCPUAction,
+			ExpInfo{StressCPU: &StressCPUSpec{Load: 101, Workers: 1}}, "load must be between 1 and 100"),
+		Entry("stress-cpu accepts full load with automatic worker count", PMStressCPUAction,
+			ExpInfo{StressCPU: &StressCPUSpec{Load: 100, Workers: -1}}, ""),
 		Entry("bandwidth requires a device", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{}}, "device is required"),
 		Entry("bandwidth requires all limits", PMNetworkBandwidthAction,
@@ -270,7 +276,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 							Load: 0,
 						},
 					},
-					"load can't be 0",
+					"load must be between 1 and 100",
 				},
 				{
 					PMStressCPUAction,

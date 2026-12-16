@@ -3216,7 +3216,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "size": {
-                    "description": "Amount of data to read or write, for example 1MiB or 512kB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB.",
                     "type": "string"
                 }
             }
@@ -3233,7 +3233,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "size": {
-                    "description": "Amount of data to read or write, for example 1MiB or 512kB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB.",
                     "type": "string"
                 }
             }
@@ -6108,7 +6108,7 @@ const docTemplate = `{
                     }
                 },
                 "workers": {
-                    "description": "Number of CPU workers to run. Specify at least one worker.",
+                    "description": "Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.",
                     "type": "integer"
                 }
             }

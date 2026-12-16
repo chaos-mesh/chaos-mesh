@@ -544,12 +544,16 @@ var _ = Describe("CRD validation rules", func() {
 			expectAccepted(pm("cel-pm-other-config", PMStressMemAction, ExpInfo{StressMemory: &StressMemorySpec{Size: "1GB"}, StressCPU: &StressCPUSpec{}}))
 		})
 
-		DescribeTable("rejects actions missing required fields",
+		DescribeTable("rejects invalid action settings",
 			func(name string, action PhysicalMachineChaosAction, info ExpInfo, message string) {
 				expectRejected(pm(name, action, info), message)
 			},
-			Entry("stress-cpu load", "cel-pm-cpu-load", PMStressCPUAction,
-				ExpInfo{StressCPU: &StressCPUSpec{Workers: 1}}, "load can't be 0"),
+			Entry("missing stress-cpu load", "cel-pm-cpu-load", PMStressCPUAction,
+				ExpInfo{StressCPU: &StressCPUSpec{Workers: 1}}, "load must be between 1 and 100"),
+			Entry("negative stress-cpu load", "cel-pm-cpu-negative", PMStressCPUAction,
+				ExpInfo{StressCPU: &StressCPUSpec{Load: -1, Workers: 1}}, "load must be between 1 and 100"),
+			Entry("stress-cpu load above 100", "cel-pm-cpu-high", PMStressCPUAction,
+				ExpInfo{StressCPU: &StressCPUSpec{Load: 101, Workers: 1}}, "load must be between 1 and 100"),
 			Entry("stress-cpu workers", "cel-pm-cpu-workers", PMStressCPUAction,
 				ExpInfo{StressCPU: &StressCPUSpec{Load: 10}}, "workers can't be 0"),
 			Entry("stress-mem size", "cel-pm-mem-size", PMStressMemAction,
@@ -578,8 +582,10 @@ var _ = Describe("CRD validation rules", func() {
 			func(name string, action PhysicalMachineChaosAction, info ExpInfo) {
 				expectAccepted(pm(name, action, info))
 			},
-			Entry("stress-cpu", "cel-pm-cpu-ok", PMStressCPUAction,
-				ExpInfo{StressCPU: &StressCPUSpec{Load: 10, Workers: 1}}),
+			Entry("minimum stress-cpu load", "cel-pm-cpu-min", PMStressCPUAction,
+				ExpInfo{StressCPU: &StressCPUSpec{Load: 1, Workers: 1}}),
+			Entry("maximum stress-cpu load with automatic worker count", "cel-pm-cpu-max", PMStressCPUAction,
+				ExpInfo{StressCPU: &StressCPUSpec{Load: 100, Workers: -1}}),
 			Entry("stress-mem", "cel-pm-mem-ok", PMStressMemAction,
 				ExpInfo{StressMemory: &StressMemorySpec{Size: "1GB"}}),
 			Entry("disk-read-payload", "cel-pm-read-ok", PMDiskReadPayloadAction,
