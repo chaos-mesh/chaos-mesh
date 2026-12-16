@@ -3212,11 +3212,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "path": {
-                    "description": "specifies the location to fill data in. if path not provided,\npayload will read/write from/into a temp file, temp file will be deleted after writing",
+                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.",
                     "type": "string"
                 },
                 "size": {
-                    "description": "specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,\nK=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB",
+                    "description": "Amount of data to read or write, for example 1MiB or 512kB.",
                     "type": "string"
                 }
             }
@@ -3225,15 +3225,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "path": {
-                    "description": "specifies the location to fill data in. if path not provided,\npayload will read/write from/into a temp file, temp file will be deleted after writing",
+                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.",
                     "type": "string"
                 },
                 "payload-process-num": {
-                    "description": "specifies the number of process work on writing, default 1, only 1-255 is valid value",
+                    "description": "Number of concurrent read or write processes. Specify a value from 1 to 255.",
                     "type": "integer"
                 },
                 "size": {
-                    "description": "specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,\nK=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB",
+                    "description": "Amount of data to read or write, for example 1MiB or 512kB.",
                     "type": "string"
                 }
             }
@@ -4634,7 +4634,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "accept-tcp-flags": {
-                    "description": "only the packet which match the tcp flag can be accepted, others will be dropped.\nonly set when the IPProtocol is tcp, used for partition.",
+                    "description": "The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.",
                     "type": "string"
                 },
                 "correlation": {
@@ -4791,7 +4791,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "accept-tcp-flags": {
-                    "description": "only the packet which match the tcp flag can be accepted, others will be dropped.\nonly set when the IPProtocol is tcp, used for partition.",
+                    "description": "Allow TCP packets with matching flags through the partition.\nIf you set this field, set ip-protocol to tcp.",
                     "type": "string"
                 },
                 "device": {
@@ -4811,7 +4811,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "only impact egress traffic to these IP addresses",
+                    "description": "Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.",
                     "type": "string"
                 }
             }
@@ -6097,7 +6097,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "load": {
-                    "description": "specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.",
+                    "description": "Target CPU load per worker, expressed as a percentage from 1 to 100.",
                     "type": "integer"
                 },
                 "options": {
@@ -6108,7 +6108,7 @@ const docTemplate = `{
                     }
                 },
                 "workers": {
-                    "description": "specifies N workers to apply the stressor.",
+                    "description": "Number of CPU workers to run. Specify at least one worker.",
                     "type": "integer"
                 }
             }
@@ -6169,14 +6169,14 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "options": {
-                    "description": "extend stress-ng options",
+                    "description": "Additional arguments for memStress.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
                 "size": {
-                    "description": "specifies N bytes consumed per vm worker, default is the total available memory.\nOne can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..",
+                    "description": "Total memory to allocate across all workers. Use an absolute size such as 100MiB.\nPercentages are not supported.",
                     "type": "string"
                 }
             }
