@@ -25,9 +25,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/types"
 	u "github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
@@ -62,7 +64,7 @@ func NewService(
 // Register archives RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
 	archives := r.Group("/archives")
-	// Single experiments are authorized after looking up their namespace by UID.
+	// Single experiments use the namespace stored with the archive.
 	archives.GET("/:uid", s.get)
 	archives.DELETE("/:uid", s.delete)
 
@@ -132,20 +134,67 @@ func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
 }
 
 func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
-	uid := c.Param("uid")
-	exp, err := s.experimentStore.FindByUID(c.Request.Context(), uid)
-	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !s.inExperimentScope(c, exp)) {
-		u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
+	client, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 		return nil
 	}
-	if err != nil {
+	ctx := c.Request.Context()
+	verb := "list"
+	if c.Request.Method == http.MethodDelete {
+		verb = "patch"
+	}
+
+	// A successful review authenticates the token even if the caller lacks
+	// cluster-wide access. Reuse the decision only for the exact namespace.
+	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
+	var allowed bool
+	if s.conf.SecurityMode {
+		allowed, err = u.ReviewNamespaceAccess(ctx, client, ns, verb)
+		if apierrors.IsUnauthorized(err) {
+			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
+			return nil
+		}
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil
+		}
+	}
+
+	exp, err := s.experimentStore.FindByUID(ctx, c.Param("uid"))
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return nil
 	}
-	if !u.AuthorizeNamespaces(c, []string{exp.Namespace}) {
-		return nil
+	if err == nil && s.inExperimentScope(c, exp) {
+		if !s.conf.SecurityMode || ns != exp.Namespace {
+			allowed, err = u.ReviewNamespaceAccess(ctx, client, exp.Namespace, verb)
+			if err != nil {
+				u.SetAPImachineryError(c, err)
+				return nil
+			}
+		}
+		if allowed {
+			return exp
+		}
+		if c.Request.Method == http.MethodDelete {
+			readable, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "list")
+			if err != nil {
+				u.SetAPImachineryError(c, err)
+				return nil
+			}
+			if readable {
+				u.SetAPIError(c, u.ErrNoNamespacePrivilege.New("can't patch resource in this namespace"))
+				return nil
+			}
+		}
 	}
-	return exp
+	// Use the same response (including full_text) for missing and hidden archives.
+	u.SetAPIError(c, u.ErrNotFound.New("Archived experiment not found"))
+	return nil
 }
 
 // @Summary Get an archived chaos experiment.

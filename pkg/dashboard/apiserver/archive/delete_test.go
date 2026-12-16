@@ -25,6 +25,7 @@ import (
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
 	authv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	authclient "k8s.io/client-go/kubernetes/typed/authorization/v1"
@@ -56,7 +57,7 @@ func (s archiveRemovalStore) FindByUID(_ context.Context, uid string) (*core.Exp
 	}
 	namespace := "default"
 	if uid == "other" {
-		namespace = "other"
+		namespace = "private-ns"
 	}
 	return &core.Experiment{
 		ExperimentMeta: core.ExperimentMeta{UID: uid, Kind: "PodChaos", Namespace: namespace, Archived: true},
@@ -107,6 +108,74 @@ func mockArchiveAuthorization(allow func(authv1.ResourceAttributes) bool) {
 }
 
 var _ = Describe("Archived experiments", func() {
+	secureRouter := func(calls *[]string) *gin.Engine {
+		router := gin.New()
+		conf := &config.ChaosDashboardConfig{SecurityMode: true, ClusterScoped: true}
+		experiments := archiveRemovalStore{calls: calls}
+		events := archiveEventRemovalStore{calls: calls}
+		Register(router.Group("/api"), NewService(experiments, nil, events, nil, conf))
+		return router
+	}
+
+	DescribeTable("rejects missing or invalid credentials before looking up the UID", func(method string) {
+		previous := clientpool.K8sClients
+		DeferCleanup(func() { clientpool.K8sClients = previous })
+		router := gin.New()
+		// A lookup would fail the test because no store is installed.
+		Register(router.Group("/api"), NewService(nil, nil, nil, nil, &config.ChaosDashboardConfig{SecurityMode: true, ClusterScoped: true}))
+		req := httptest.NewRequest(method, "/api/archives/first", nil)
+		clientpool.K8sClients = &clientpool.ClientsPool{}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		Expect(response.Code).To(Equal(http.StatusBadRequest))
+
+		kube := fake.NewClientset()
+		kube.PrependReactor("create", "selfsubjectaccessreviews", func(clienttesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewUnauthorized("invalid token")
+		})
+		clientpool.K8sClients = archiveAuthPool{auth: kube.AuthorizationV1()}
+		req.Header.Set("Authorization", "Bearer invalid")
+		response = httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		Expect(response.Code).To(Equal(http.StatusBadRequest))
+	}, Entry("read", http.MethodGet), Entry("delete", http.MethodDelete))
+
+	DescribeTable("hides unreadable archives", func(method string) {
+		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+			return attrs.Namespace == "default"
+		})
+		calls := []string{}
+		router := secureRouter(&calls)
+		var bodies []string
+		for _, uid := range []string{"missing", "other"} {
+			req := httptest.NewRequest(method, "/api/archives/"+uid, nil)
+			req.Header.Set("Authorization", "Bearer scoped")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, req)
+			Expect(response.Code).To(Equal(http.StatusNotFound))
+			Expect(response.Body.String()).NotTo(ContainSubstring("private-ns"))
+			bodies = append(bodies, response.Body.String())
+		}
+		Expect(bodies[0]).To(Equal(bodies[1]))
+		Expect(calls).To(BeEmpty())
+	}, Entry("read", http.MethodGet), Entry("delete", http.MethodDelete))
+
+	It("keeps the permission error for a viewer who can read but cannot delete", func() {
+		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+			return attrs.Namespace == "private-ns" && attrs.Verb == "list"
+		})
+		calls := []string{}
+		router := secureRouter(&calls)
+		req := httptest.NewRequest(http.MethodDelete, "/api/archives/other", nil)
+		req.Header.Set("Authorization", "Bearer viewer")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		Expect(response.Code).To(Equal(http.StatusUnauthorized))
+		Expect(response.Body.String()).To(ContainSubstring("error.api.no_namespace_privilege"))
+		Expect(response.Body.String()).NotTo(ContainSubstring("private-ns"))
+		Expect(calls).To(BeEmpty())
+	})
+
 	DescribeTable("checks the namespace of the archived experiment",
 		func(method, path, target string, status int, verb, namespace string, wantCalls []string) {
 			calls := []string{}
@@ -133,7 +202,6 @@ var _ = Describe("Archived experiments", func() {
 		Entry("detail without a namespace", "GET", "/first", "", 200, "list", "default", []string{}),
 		Entry("deletion without a namespace", "DELETE", "/first", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
 		Entry("deletion with a matching namespace", "DELETE", "/first?namespace=default", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
-		Entry("denied deletion", "DELETE", "/other", "", 401, "patch", "other", []string{}),
 		Entry("mismatched namespace", "GET", "/other?namespace=default", "", 404, "", "", []string{}),
 		Entry("deletion with a mismatched namespace", "DELETE", "/other?namespace=default", "", 404, "", "", []string{}),
 		Entry("outside the target namespace", "DELETE", "/other", "default", 404, "", "", []string{}),
