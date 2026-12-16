@@ -191,7 +191,7 @@ spec:
         {{- if .Values.chaosDaemon.mtls.enabled}}
         - name: chaos-daemon-cert
           secret:
-            secretName:  {{ template "chaos-mesh.daemon.certs" . }}
+            secretName: {{ include "chaos-mesh.daemon.certs" . | quote }}
         {{- end }}
 {{- if .Values.bpfki.create }}
         - name: localtime-path

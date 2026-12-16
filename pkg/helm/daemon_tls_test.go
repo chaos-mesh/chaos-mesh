@@ -108,12 +108,12 @@ var _ = Describe("Daemon certificate management", func() {
 	})
 	It("mounts external Secrets without issuing daemon credentials offline", func() {
 		values := object{"chaosDaemon": object{"mtls": object{
-			"existingServerSecret": "external-server",
-			"existingClientSecret": "external-client",
+			"existingServerSecret": "123",
+			"existingClientSecret": "true",
 		}}}
 		first := render(nil, values)
-		Expect(first.template).To(ContainSubstring("secretName: external-server"))
-		Expect(first.controller).To(ContainSubstring("secretName: external-client"))
+		Expect(first.template).To(ContainSubstring("secretName: \"123\""))
+		Expect(first.controller).To(ContainSubstring("secretName: \"true\""))
 		Expect(first.secrets[server]).To(BeNil())
 		Expect(first.secrets[client]).To(BeNil())
 		Expect(render(nil, values).template).To(Equal(first.template))

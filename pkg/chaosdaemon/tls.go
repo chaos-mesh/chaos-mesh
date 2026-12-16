@@ -21,8 +21,10 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"log/slog"
 	"os"
 	"sync"
+	"time"
 
 	grpcUtils "github.com/chaos-mesh/chaos-mesh/pkg/grpc"
 )
@@ -36,6 +38,7 @@ func (files tlsConfig) serverConfig() (*tls.Config, error) {
 		return nil, err
 	}
 	var mu sync.Mutex
+	var lastWarning time.Time
 	return &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		ClientAuth: tls.RequireAndVerifyClientCert,
@@ -47,6 +50,9 @@ func (files tlsConfig) serverConfig() (*tls.Config, error) {
 				current = next
 			} else if verifyServerCertificate(current) != nil {
 				return nil, err
+			} else if time.Since(lastWarning) >= time.Minute {
+				lastWarning = time.Now()
+				slog.Warn("Failed to reload chaos-daemon TLS configuration, using the previous certificate", "error", err)
 			}
 			return current, nil
 		},
