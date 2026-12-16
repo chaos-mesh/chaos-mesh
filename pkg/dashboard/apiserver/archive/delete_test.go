@@ -192,6 +192,9 @@ var _ = Describe("Archived experiments", func() {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(method, "/api/archives"+path, nil))
 			Expect(response.Code).To(Equal(status), response.Body.String())
+			if method == http.MethodDelete && status == http.StatusOK {
+				Expect(response.Body.String()).To(MatchJSON(`{"status":"success"}`))
+			}
 			Expect(calls).To(Equal(wantCalls))
 			if verb != "" {
 				Expect(reviews).To(ConsistOf(authv1.ResourceAttributes{
@@ -205,7 +208,12 @@ var _ = Describe("Archived experiments", func() {
 		Entry("mismatched namespace", "GET", "/other?namespace=default", "", 404, "", "", []string{}),
 		Entry("deletion with a mismatched namespace", "DELETE", "/other?namespace=default", "", 404, "", "", []string{}),
 		Entry("outside the target namespace", "DELETE", "/other", "default", 404, "", "", []string{}),
-		Entry("mixed batch in one namespace", "DELETE", "?uids=first,other&namespace=default", "", 404, "patch", "default", []string{}),
+		Entry("missing archive in a batch", "DELETE", "?uids=missing&namespace=default", "", 200, "patch", "default", []string{}),
+		Entry("out-of-scope archive in a batch", "DELETE", "?uids=other&namespace=default", "", 200, "patch", "default", []string{}),
+		Entry("mixed batch in one namespace", "DELETE", "?uids=first,other,missing,second&namespace=default", "", 200, "patch", "default",
+			[]string{"events:first", "events:second", "archive:first", "archive:second"}),
+		Entry("mixed batch in the target namespace", "DELETE", "?uids=first,other", "default", 200, "patch", "default",
+			[]string{"events:first", "archive:first"}),
 	)
 
 	DescribeTable("removes events before archive rows",

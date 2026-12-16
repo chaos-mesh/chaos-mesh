@@ -302,9 +302,9 @@ func (s *Service) batchDelete(c *gin.Context) {
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 			return
 		}
+		// Skip out-of-scope archives just like missing ones to avoid disclosing their existence.
 		if !s.inExperimentScope(c, record) {
-			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
-			return
+			continue
 		}
 		uidSlice = append(uidSlice, record.UID)
 	}
