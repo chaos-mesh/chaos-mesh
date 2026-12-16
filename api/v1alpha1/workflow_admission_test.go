@@ -41,7 +41,13 @@ var _ = Describe("Workflow admission", func() {
 						ContainerSelector: ContainerSelector{PodSelector: PodSelector{Mode: OneMode}},
 					}},
 				}},
-				{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{}},
+				{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{
+					Type: TypeHTTP,
+					EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+						RequestUrl: "http://example.com/healthz",
+						Criteria:   HTTPCriteria{StatusCode: "200"},
+					}},
+				}},
 				{Name: "wait", Type: TypeSuspend, Deadline: &deadline},
 			},
 		}}
@@ -64,6 +70,31 @@ var _ = Describe("Workflow admission", func() {
 		Entry("unrecognized type", Template{Name: "step", Type: "Unsupported"}, "unrecognized template type"),
 		Entry("missing embedded chaos", Template{Name: "experiment", Type: TypePodChaos}, "the value of chaos PodChaos is required"),
 		Entry("missing spec for the selected chaos", Template{Name: "experiment", Type: TypePodChaos, EmbedChaos: &EmbedChaos{}}, "missing chaos spec PodChaos"),
+		Entry("status check without a spec", Template{Name: "check", Type: TypeStatusCheck}, "the value of statusCheck is required"),
+		Entry("status check with an unknown type", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: "TCP"},
+		}, "unrecognized type: TCP"),
+		Entry("http status check without http details", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: TypeHTTP},
+		}, "the detail of http status check is required"),
+		Entry("http status check with an invalid url", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{
+				Type: TypeHTTP,
+				EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+					RequestUrl: "not a url",
+					Criteria:   HTTPCriteria{StatusCode: "200"},
+				}},
+			},
+		}, "invalid http request url"),
+		Entry("http status check with an invalid status code", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{
+				Type: TypeHTTP,
+				EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+					RequestUrl: "http://example.com/healthz",
+					Criteria:   HTTPCriteria{StatusCode: "abc"},
+				}},
+			},
+		}, "incorrect status code format"),
 		Entry("container kill without a container name", Template{
 			Name: "experiment", Type: TypePodChaos,
 			EmbedChaos: &EmbedChaos{PodChaos: &PodChaosSpec{Action: ContainerKillAction}},
