@@ -87,6 +87,12 @@
                     "properties": {
                         "enabled": {
                             "type": "boolean"
+                        },
+                        "existingClientSecret": {
+                            "type": "string"
+                        },
+                        "existingServerSecret": {
+                            "type": "string"
                         }
                     }
                 },
