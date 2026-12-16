@@ -181,8 +181,8 @@ func (in *PhysicalMachineChaosSpec) Validate(root interface{}, path *field.Path)
 }
 
 func validateStressCPUAction(spec *StressCPUSpec) error {
-	if spec.Load == 0 {
-		return errors.New("load can't be 0")
+	if spec.Load < 1 || spec.Load > 100 {
+		return errors.New("load must be between 1 and 100")
 	}
 
 	if spec.Workers == 0 {

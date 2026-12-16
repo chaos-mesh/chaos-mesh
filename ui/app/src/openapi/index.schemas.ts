@@ -1330,29 +1330,23 @@ export interface V1alpha1DiskFillSpec {
   /** fill disk by fallocate */
   'fill-by-fallocate'?: boolean
   /**
-   * specifies the location to fill data in. if path not provided,
-   * payload will read/write from/into a temp file, temp file will be deleted after writing
+   * By default, disk-read-payload reads from the root filesystem device.
+   * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
    */
   path?: string
-  /**
-   * specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-   * K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
-   */
+  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
   size?: string
 }
 
 export interface V1alpha1DiskPayloadSpec {
   /**
-   * specifies the location to fill data in. if path not provided,
-   * payload will read/write from/into a temp file, temp file will be deleted after writing
+   * By default, disk-read-payload reads from the root filesystem device.
+   * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
    */
   path?: string
-  /** specifies the number of process work on writing, default 1, only 1-255 is valid value */
+  /** Number of concurrent read or write processes. Specify a value from 1 to 255. */
   'payload-process-num'?: number
-  /**
-   * specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-   * K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
-   */
+  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
   size?: string
 }
 
@@ -1692,10 +1686,7 @@ export interface V1alpha1NetworkCorruptSpec {
 }
 
 export interface V1alpha1NetworkDelaySpec {
-  /**
-   * only the packet which match the tcp flag can be accepted, others will be dropped.
-   * only set when the IPProtocol is tcp, used for partition.
-   */
+  /** The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp. */
   'accept-tcp-flags'?: string
   /** correlation is percentage (10 is 10%) */
   correlation?: string
@@ -1804,8 +1795,8 @@ export interface V1alpha1NetworkLossSpec {
 
 export interface V1alpha1NetworkPartitionSpec {
   /**
-   * only the packet which match the tcp flag can be accepted, others will be dropped.
-   * only set when the IPProtocol is tcp, used for partition.
+   * Allow TCP packets with matching flags through the partition.
+   * If you set this field, set ip-protocol to tcp.
    */
   'accept-tcp-flags'?: string
   /** the network interface to impact */
@@ -1820,7 +1811,7 @@ export interface V1alpha1NetworkPartitionSpec {
   hostname?: string
   /** only impact egress traffic to these IP addresses */
   'ip-address'?: string
-  /** only impact egress traffic to these IP addresses */
+  /** Protocol affected by the partition. Supported values are tcp, udp, icmp, and all. */
   'ip-protocol'?: string
 }
 
@@ -1962,20 +1953,20 @@ export interface V1alpha1PhysicalMachineSelectorSpec {
 }
 
 export interface V1alpha1StressCPUSpec {
-  /** specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading. */
+  /** Target CPU load per worker, expressed as a percentage from 1 to 100. */
   load?: number
   /** extend stress-ng options */
   options?: string[]
-  /** specifies N workers to apply the stressor. */
+  /** Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid. */
   workers?: number
 }
 
 export interface V1alpha1StressMemorySpec {
-  /** extend stress-ng options */
+  /** Additional arguments for memStress. */
   options?: string[]
   /**
-   * specifies N bytes consumed per vm worker, default is the total available memory.
-   * One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..
+   * Total memory to allocate across all workers. Use an absolute size such as 100MiB.
+   * Percentages are not supported.
    */
   size?: string
 }

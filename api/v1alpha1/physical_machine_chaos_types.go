@@ -353,35 +353,34 @@ type ExpInfo struct {
 }
 
 type StressCPUSpec struct {
-	// specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.
+	// Target CPU load per worker, expressed as a percentage from 1 to 100.
 	Load int `json:"load,omitempty"`
-	// specifies N workers to apply the stressor.
+	// Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.
 	Workers int `json:"workers,omitempty"`
 	// extend stress-ng options
 	Options []string `json:"options,omitempty"`
 }
 
 type StressMemorySpec struct {
-	// specifies N bytes consumed per vm worker, default is the total available memory.
-	// One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..
+	// Total memory to allocate across all workers. Use an absolute size such as 100MiB.
+	// Percentages are not supported.
 	Size string `json:"size,omitempty"`
-	// extend stress-ng options
+	// Additional arguments for memStress.
 	Options []string `json:"options,omitempty"`
 }
 
 type DiskFileSpec struct {
-	// specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-	// K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
+	// Amount of data to read, write, or allocate, for example 1MiB or 512kB.
 	Size string `json:"size,omitempty"`
-	// specifies the location to fill data in. if path not provided,
-	// payload will read/write from/into a temp file, temp file will be deleted after writing
+	// By default, disk-read-payload reads from the root filesystem device.
+	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
 	Path string `json:"path,omitempty"`
 }
 
 type DiskPayloadSpec struct {
 	DiskFileSpec `json:",inline"`
 
-	// specifies the number of process work on writing, default 1, only 1-255 is valid value
+	// Number of concurrent read or write processes. Specify a value from 1 to 255.
 	PayloadProcessNum uint8 `json:"payload-process-num,omitempty"`
 }
 
@@ -439,8 +438,7 @@ type NetworkDelaySpec struct {
 	Jitter string `json:"jitter,omitempty"`
 	// delay egress time, time units: ns, us (or µs), ms, s, m, h.
 	Latency string `json:"latency,omitempty"`
-	// only the packet which match the tcp flag can be accepted, others will be dropped.
-	// only set when the IPProtocol is tcp, used for partition.
+	// The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.
 	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
 }
 
@@ -455,10 +453,10 @@ type NetworkPartitionSpec struct {
 	// 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
 	// 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
 	Direction string `json:"direction,omitempty"`
-	// only impact egress traffic to these IP addresses
+	// Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
 	IPProtocol string `json:"ip-protocol,omitempty"`
-	// only the packet which match the tcp flag can be accepted, others will be dropped.
-	// only set when the IPProtocol is tcp, used for partition.
+	// Allow TCP packets with matching flags through the partition.
+	// If you set this field, set ip-protocol to tcp.
 	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
 }
 

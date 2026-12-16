@@ -198,7 +198,22 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 							Load: 0,
 						},
 					},
-					"load can't be 0",
+					"load must be between 1 and 100",
+				},
+				{
+					PMStressCPUAction,
+					ExpInfo{StressCPU: &StressCPUSpec{Load: -1, Workers: 1}},
+					"load must be between 1 and 100",
+				},
+				{
+					PMStressCPUAction,
+					ExpInfo{StressCPU: &StressCPUSpec{Load: 101, Workers: 1}},
+					"load must be between 1 and 100",
+				},
+				{
+					PMStressCPUAction,
+					ExpInfo{StressCPU: &StressCPUSpec{Load: 100, Workers: -1}},
+					"",
 				},
 				{
 					PMStressCPUAction,
