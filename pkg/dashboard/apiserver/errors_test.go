@@ -223,8 +223,8 @@ func (s apiArchivedRecord) FindByUID(context.Context, string) (*core.Experiment,
 
 func TestArchiveRejectsUnreadableSnapshot(t *testing.T) {
 	for _, record := range []*core.Experiment{
-		{UID: "uid", Kind: "PodChaos", Experiment: `{"spec":`},
-		{UID: "uid", Kind: "Unknown", Experiment: `{}`},
+		{UID: "uid", Namespace: "target", Kind: "PodChaos", Experiment: `{"spec":`},
+		{UID: "uid", Namespace: "target", Kind: "Unknown", Experiment: `{}`},
 	} {
 		t.Run(record.Kind, func(t *testing.T) {
 			router, kube := apiRouter(t, nil, interceptor.Funcs{}, nil)
