@@ -91,6 +91,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Require `stress-cpu.load` to be between 1 and 100 in PhysicalMachineChaos and correct the field descriptions for stress, disk I/O, and network faults [#5339](https://github.com/chaos-mesh/chaos-mesh/pull/5339)
 - Fix controller manager startup with `clusterScoped=false` and support RemoteCluster kubeconfig Secrets in either the installation or target namespace [#5333](https://github.com/chaos-mesh/chaos-mesh/pull/5333)
 - Require `spec` in the HTTPChaos, IOChaos, and JVMChaos CRDs [#5331](https://github.com/chaos-mesh/chaos-mesh/pull/5331)
 - Fix DNSChaos injection failure on minimal/distroless containers by manipulating `resolv.conf` through `/proc/<pid>/root` instead of shell commands inside the target mount namespace [#4986](https://github.com/chaos-mesh/chaos-mesh/pull/4986)
