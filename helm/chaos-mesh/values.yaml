@@ -171,10 +171,12 @@ chaosDaemon:
   # running chaosDaemon on host network
   hostNetwork: false
   # configurations about mtls.
-  # currently we do not support use specified ca and cert for mtls, it would generate the ca and certs when chaos mesh deploy by helm.
   mtls:
     # enable mtls on the grpc connection between chaos-controller-manager and chaos-daemon
     enabled: true
+    # Set both names to mount externally managed Secrets instead of issuing daemon certificates.
+    existingServerSecret: ""
+    existingClientSecret: ""
 
   # Run chaos-daemon container in privileged mode. Processes in privileged containers
   # are essentially equivalent to root on the host.

@@ -202,7 +202,7 @@ spec:
         {{- if .Values.chaosDaemon.mtls.enabled }}
         - name: chaos-daemon-client-cert
           secret:
-            secretName: {{ template "chaos-mesh.daemon-client.certs" . }}
+            secretName: {{ include "chaos-mesh.daemon-client.certs" . | quote }}
         {{- end }}
         {{- if .Values.controllerManager.chaosdSecurityMode }}
         - name: chaosd-client-cert

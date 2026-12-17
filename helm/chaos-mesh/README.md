@@ -66,6 +66,8 @@ The following tables list the configurable parameters of the Chaos Mesh chart an
 | `chaosDaemon.securityContext` | Pod securityContext if needed | `{}`|
 | `chaosDaemon.hostNetwork` | Running chaosDaemon on host network | `false` |
 | `chaosDaemon.mtls.enabled` | Enable mtls on the grpc connection between chaos-controller-manager and chaos-daemon | `true` |
+| `chaosDaemon.mtls.existingServerSecret` | Existing daemon server Secret, set together with the client Secret | `""` |
+| `chaosDaemon.mtls.existingClientSecret` | Existing controller client Secret | `""` |
 | `chaosDaemon.privileged` | Run chaos-daemon container in privileged mode. If it is set to false, chaos-daemon will be run in some specified capabilities. capabilities: SYS_PTRACE, NET_ADMIN, MKNOD, SYS_CHROOT, SYS_ADMIN, KILL, IPC_LOCK | `true` |
 | `chaosDaemon.priorityClassName` | Custom priorityClassName for using pod priorities | `` |
 | `chaosDaemon.podAnnotations` | Pod annotations of chaos-daemon | `{}` |
@@ -165,7 +167,7 @@ The following tables list the configurable parameters of the Chaos Mesh chart an
 | `prometheus.service.type` | Kubernetes Service type | `ClusterIP` |
 | `prometheus.volume.storage` | Storage size of PVC | `2Gi` |
 | `prometheus.volume.storageClassName` | Storage class of PVC | `standard` |
-| `webhook.certManager.enabled` | Setup the webhook using cert-manager | `false` |
+| `webhook.certManager.enabled` | Use cert-manager for the webhook and, unless external Secrets are specified, daemon certificates | `false` |
 | `webhook.timeoutSeconds` | Timeout for admission webhooks in seconds | `5` |
 | `webhook.FailurePolicy` | Defines how unrecognized errors and timeout errors from the admission webhook are handled | `Fail` |
 | `webhook.CRDS` | Define a list of chaos types that implement admission webhook | `[podchaos,iochaos,timechaos,networkchaos,kernelchaos,stresschaos,awschaos,azurechaos,gcpchaos,dnschaos,jvmchaos,schedule,workflow,httpchaos,bnlockchaos,physicalmachinechaos,phsicalmachine,statuscheck]` |
@@ -262,6 +264,35 @@ dashboard:
 `paths` is a list of up to 64 Gateway API `HTTPPathMatch` objects with `type` and `value` fields. Each entry requires `value`. An omitted `type` defaults to `PathPrefix`. The default list is `[{type: PathPrefix, value: /}]`. An empty list uses the same default. Supported types are `PathPrefix`, `Exact`, and `RegularExpression`. Support for `RegularExpression` depends on the Gateway implementation.
 
 When the Gateway is in another namespace, its listener must allow routes from the release namespace.
+
+### Certificate management
+
+#### Default Helm installs
+
+Helm issues the daemon server and controller client certificates together. The initial self-signed CA also signs the default webhook certificate. You can supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together for the webhook. Subsequent webhook issuance is independent of the daemon pair. The controller and the separate Chaosd client may still change on upgrade.
+
+Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair if the checksum of both Secrets' data and the five-year expiry recorded on the server Secret still match and the expiry has not passed. This detects changes to chart-issued credentials. Helm cannot validate arbitrary X.509 chains. Protect write access to the Secrets and annotations. Missing, modified, expired or legacy pairs without this metadata are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
+
+**Plan a maintenance window for the first upgrade.** Removing the old random Pod annotation can roll the daemon once. Use a daemon image with certificate reload support before relying on in-place updates. Changing the image, arguments or mounted Secret names still changes the Pod template.
+
+#### External Secrets and offline rendering
+
+`helm template` and Argo CD cannot read live Secrets. Default offline renders still generate new credentials. For stable daemon credentials, use cert-manager or pre-create two Secrets in the release namespace and set both names:
+
+```yaml
+chaosDaemon:
+  mtls:
+    existingServerSecret: mesh-daemon-server
+    existingClientSecret: mesh-controller-client
+```
+
+Each Secret must contain PEM files named `ca.crt`, `tls.crt` (leaf first, then intermediates) and `tls.key`. Use a dedicated shared CA bundle, a server certificate valid for `chaos-daemon.chaos-mesh.org` and a client certificate valid for client authentication. Keep CA private keys outside these Secrets. To migrate, provision the pair under new names before upgrading. Helm can remove old chart-owned Secrets. The chart neither creates nor rotates the external pair. These settings do not stabilize unrelated webhook or Chaosd credentials.
+
+#### Renewal
+
+Update each Secret in place. Once Kubernetes projects the files, new daemon handshakes load the server key pair and verify its chain and DNS name against the mounted CA bundle. Invalid updates leave the previous configuration active only while its chain remains valid. Startup requires valid files. New controller clients read their mounted files. Existing connections are not renegotiated.
+
+With the same CA, renew either leaf first. For a root change, distribute a bundle containing both roots to both sides, wait for projection, replace both leaves, then remove the old root after both sides have switched. A direct CA replacement, including Helm reissuance, can interrupt new connections while the Secrets propagate. The chart does not coordinate root rotation.
 
 ### Using cert-manager for certificate management
 

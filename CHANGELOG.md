@@ -10,6 +10,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Reuse daemon mTLS Secrets on Helm upgrades, support externally managed Secrets and reload renewed certificates without restarting chaos-daemon. The daemon warns when a reload fails and it keeps using the previous certificate. The first upgrade from an older chart can still roll the daemon. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
 - Make the IOChaos startup timeout configurable with `chaosDaemon.todaStartupTimeout` and increase the default from 2s to 10s [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
 
 ### Changed
