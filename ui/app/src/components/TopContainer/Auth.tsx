@@ -18,7 +18,6 @@ import { Stale } from '@/api/queryUtils'
 import ConfirmDialog from '@/mui-extends/ConfirmDialog'
 import Space from '@/mui-extends/Space'
 import { useGetCommonConfig } from '@/openapi'
-import { useAuthActions } from '@/zustand/auth'
 import GoogleIcon from '@mui/icons-material/Google'
 import {
   Box,
@@ -33,6 +32,7 @@ import {
   createSvgIcon,
 } from '@mui/material'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 
 import RBACGenerator from '@/components/RBACGenerator'
 import i18n from '@/components/T'
@@ -54,7 +54,7 @@ interface AuthProps {
 }
 
 const Auth: ReactFCWithChildren<AuthProps> = ({ open }) => {
-  const { setAuthOpen } = useAuthActions()
+  const navigate = useNavigate()
 
   const { data: config } = useGetCommonConfig({
     query: {
@@ -65,7 +65,7 @@ const Auth: ReactFCWithChildren<AuthProps> = ({ open }) => {
 
   const [tokenGenOpen, setTokenGenOpen] = useState(false)
 
-  const handleSubmitCallback = () => setAuthOpen(false)
+  const handleSubmitCallback = () => navigate(0)
   const handleAuthGCP = () => (window.location.href = '/api/auth/gcp/redirect')
   const handleAuthOIDC = () => (window.location.href = '/api/auth/oidc/redirect')
 

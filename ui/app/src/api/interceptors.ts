@@ -119,9 +119,13 @@ export const applyNSParam = (ns: string) => {
 
   nsInterceptorId = http.interceptors.request.use((config) => {
     const url = config.url ?? ''
+    // Single experiment archives are authorized in the namespace stored with the UID.
+    const experimentArchive =
+      /^\/archives\/[^/]+$/.test(url) && url !== '/archives/schedules' && url !== '/archives/workflows'
     // Event lists supply repeated namespace parameters through their query hooks.
     if (
       isNamespacedRequest(url) &&
+      !experimentArchive &&
       url !== '/events' &&
       url !== '/events/page' &&
       (config.method === 'get' || url.startsWith('/archives')) &&

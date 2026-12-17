@@ -29,6 +29,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
+	"golang.org/x/sync/errgroup"
 	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -279,19 +280,18 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 		return
 	}
 
-	review := func(ns string) (bool, error) {
-		allowed, err := u.CanListDashboardResource(ctx, auth, ns)
+	setReviewError := func(err error) {
 		if apierrors.IsUnauthorized(err) {
 			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
-		} else if err != nil {
+		} else {
 			u.SetAPImachineryError(c, err)
 		}
-		return allowed, err
 	}
 
 	if s.conf.ClusterScoped {
-		all, err := review("")
+		all, err := u.CanListDashboardResource(ctx, auth, "")
 		if err != nil {
+			setReviewError(err)
 			return
 		}
 		if all {
@@ -301,19 +301,30 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 		}
 	}
 
-	allowed := make([]string, 0, len(namespaces))
-	for _, ns := range namespaces {
+	// Keep the sorted order regardless of when each review completes.
+	allowed := make([]string, len(namespaces))
+	reviews, reviewCtx := errgroup.WithContext(ctx)
+	reviews.SetLimit(8)
+	for i, ns := range namespaces {
+		if reviewCtx.Err() != nil {
+			break
+		}
 		if ns == "" {
 			continue
 		}
-		ok, err := review(ns)
-		if err != nil {
-			return
-		}
-		if ok {
-			allowed = append(allowed, ns)
-		}
+		reviews.Go(func() error {
+			ok, err := u.CanListDashboardResource(reviewCtx, auth, ns)
+			if ok {
+				allowed[i] = ns
+			}
+			return err
+		})
 	}
+	if err := reviews.Wait(); err != nil {
+		setReviewError(err)
+		return
+	}
+	allowed = slices.DeleteFunc(allowed, func(ns string) bool { return ns == "" })
 	c.JSON(http.StatusOK, QueryNamespaces{Namespaces: allowed})
 }
 

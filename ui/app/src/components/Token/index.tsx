@@ -16,10 +16,9 @@
  */
 import { applyAPIAuthentication, resetAPIAuthentication } from '@/api/interceptors'
 import Space from '@/mui-extends/Space'
-import { getCommonQueryNamespaces, getGetCommonConfigQueryKey, getGetCommonQueryNamespacesQueryKey } from '@/openapi'
+import { getCommonQueryNamespaces } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
-import { useQueryClient } from '@tanstack/react-query'
 import { Form, Formik, FormikHelpers } from 'formik'
 import { useIntl } from 'react-intl'
 
@@ -39,7 +38,6 @@ interface TokenProps {
 
 const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
   const intl = useIntl()
-  const queryClient = useQueryClient()
   const validateToken = (value: string) => {
     if (value === '') {
       return i18n('settings.addToken.tokenValidation', intl)
@@ -68,13 +66,7 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
     applyAPIAuthentication(values.token)
 
     return getCommonQueryNamespaces()
-      .then((scope) => {
-        // Keep the deployment config, but never reuse data from a previous login.
-        queryClient.removeQueries({
-          predicate: ({ queryKey }) =>
-            queryKey[0] !== getGetCommonConfigQueryKey()[0] && queryKey[0] !== getGetCommonQueryNamespacesQueryKey()[0],
-        })
-        queryClient.setQueryData(getGetCommonQueryNamespacesQueryKey(), scope)
+      .then(() => {
         saveToken(values)
         onSubmitCallback?.(values)
         resetForm()

@@ -325,7 +325,7 @@
     "batchOperation": "Batch operation",
     "cancel": "Cancel",
     "cancelEdit": "Cancel edit",
-    "noNamespaces": "You do not have access to any namespaces in this Dashboard.",
+    "noNamespaces": "You do not have permission to list resources in any namespace in this Dashboard.",
     "namespaceError": "Could not load namespace permissions.",
     "chooseNamespace": "Choose namespace",
     "close": "Close",

@@ -18,13 +18,14 @@ import { applyAPIAuthentication, applyErrorHandling } from '@/api/interceptors'
 import { Stale } from '@/api/queryUtils'
 import ConfirmDialog from '@/mui-extends/ConfirmDialog'
 import Loading from '@/mui-extends/Loading'
-import { useGetCommonConfig, useGetCommonQueryNamespaces } from '@/openapi'
+import { useGetCommonChaosAvailableNamespaces, useGetCommonConfig, useGetCommonQueryNamespaces } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions, useComponentStore } from '@/zustand/component'
 import {
   Alert,
   Box,
   BoxProps,
+  Button,
   Container,
   CssBaseline,
   Divider,
@@ -36,7 +37,7 @@ import {
 import { styled } from '@mui/material/styles'
 import Cookies from 'js-cookie'
 import { lazy, useEffect, useMemo, useState } from 'react'
-import { Outlet, useMatch } from 'react-router'
+import { Link, Outlet, useMatch } from 'react-router'
 
 import { T } from '@/components/T'
 import { TokenFormValues } from '@/components/Token'
@@ -49,6 +50,12 @@ import { closedWidth, openedWidth } from './Sidebar'
 import Sidebar from './Sidebar'
 
 const Auth = lazy(() => import('./Auth'))
+
+const createTitles: Record<string, string> = {
+  '/experiments': 'newE.title',
+  '/schedules': 'newS.title',
+  '/workflows': 'newW.title',
+}
 
 const Root = styled(Box, {
   shouldForwardProp: (prop) => prop !== 'open',
@@ -77,6 +84,9 @@ const TopContainer = () => {
   const authOpen = useAuthStore((state) => state.authOpen)
   const namespace = useAuthStore((state) => state.namespace)
   const settings = useMatch('/settings')
+  const listPath = useMatch('/:resource')?.pathnameBase
+  const createTitle = listPath && createTitles[listPath]
+  const create = useMatch('/:resource/new')
   const { setAuthOpen, setNamespace, setTokenName, setTokens, removeToken } = useAuthActions()
 
   // Sidebar related
@@ -149,8 +159,9 @@ const TopContainer = () => {
     insertCommonStyle()
   }, [removeToken, setAlert])
 
+  const signedIn = !loading && !authOpen
   const { data: scope, isError } = useGetCommonQueryNamespaces({
-    query: { enabled: !loading && !authOpen, staleTime: Infinity, retry: false },
+    query: { enabled: signedIn, staleTime: Infinity, retry: false },
   })
   const options = useMemo(() => {
     if (!scope || authOpen) return []
@@ -164,8 +175,15 @@ const TopContainer = () => {
   }, [options, setNamespace])
 
   const ready = options.includes(namespace)
-  const showPage = !loading && !authOpen && (settings || ready)
   const noAccess = scope && options.length === 0
+
+  // Creation targets follow the deployment scope, independently of list permissions.
+  const { data: targets, isError: targetError } = useGetCommonChaosAvailableNamespaces({
+    query: { enabled: signedIn && !!create, staleTime: Stale.DAY },
+  })
+  const createReady = targets && (ready || noAccess)
+  const showPage = signedIn && (settings || (create ? createReady : ready))
+  const namespaceError = isError || (create && targetError)
 
   const isTabletScreen = useMediaQuery(theme.breakpoints.down('md'))
   useEffect(() => {
@@ -191,9 +209,18 @@ const TopContainer = () => {
           <Container maxWidth="xl" disableGutters sx={{ flexGrow: 1, p: 6 }}>
             {showPage ? (
               <Outlet key={namespace} />
-            ) : !authOpen && (isError || noAccess) ? (
-              <Alert severity="warning">
-                <T id={isError ? 'common.namespaceError' : 'common.noNamespaces'} />
+            ) : signedIn && (namespaceError || (noAccess && !create)) ? (
+              <Alert
+                severity="warning"
+                action={
+                  noAccess && createTitle && (
+                    <Button component={Link} to={listPath + '/new'} color="inherit" size="small">
+                      <T id={createTitle} />
+                    </Button>
+                  )
+                }
+              >
+                <T id={namespaceError ? 'common.namespaceError' : 'common.noNamespaces'} />
               </Alert>
             ) : (
               <Loading />
