@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	kubefake "k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -122,6 +123,30 @@ func TestAvailableNamespaceConfiguration(t *testing.T) {
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &namespaces))
 			require.Equal(t, scenario.want, namespaces)
 		})
+	}
+}
+
+func TestValidateToken(t *testing.T) {
+	router := commonBoundaryRouter(t, &config.ChaosDashboardConfig{ClusterScoped: true}, interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return errors.New("token validation must not list namespaces")
+		},
+	})
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{nil, http.StatusNoContent},
+		{apierrors.NewUnauthorized("expired"), http.StatusBadRequest},
+		{errors.New("review unavailable"), http.StatusInternalServerError},
+	} {
+		auth := kubefake.NewClientset()
+		auth.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, &authorizationv1.SelfSubjectAccessReview{}, tc.err
+		})
+		clientpool.K8sClients = apiArchivePool{auth: auth.AuthorizationV1()}
+		apiRequest(t, router, http.MethodPost, "/common/validate-token", "", tc.status)
+		require.Len(t, auth.Actions(), 1)
 	}
 }
 

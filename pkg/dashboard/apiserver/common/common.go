@@ -145,6 +145,7 @@ func Register(r *gin.RouterGroup, s *Service) {
 	endpoint.POST("/pods", s.listPods)
 	endpoint.GET("/namespaces", s.listNamespaces)
 	endpoint.GET("/chaos-available-namespaces", s.getChaosAvailableNamespaces)
+	endpoint.POST("/validate-token", s.validateToken)
 	endpoint.GET("/query-namespaces", s.getQueryNamespaces)
 	endpoint.GET("/kinds", s.getKinds)
 	endpoint.GET("/labels", s.getLabels)
@@ -255,6 +256,35 @@ func (s *Service) availableNamespaces(ctx context.Context) ([]string, error) {
 	return namespaces, nil
 }
 
+// @Summary Validate a Dashboard token without enumerating namespaces.
+// @Tags common
+// @Success 204
+// @Failure 400 {object} u.APIError
+// @Failure 500 {object} u.APIError
+// @Router /common/validate-token [post]
+func (s *Service) validateToken(c *gin.Context) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
+
+	// A completed review authenticates the token even if the user cannot list resources.
+	if _, err := u.ReviewNamespaceAccess(c.Request.Context(), auth, "", "list"); err != nil {
+		setReviewError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func setReviewError(c *gin.Context, err error) {
+	if apierrors.IsUnauthorized(err) {
+		u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
+	} else {
+		u.SetAPImachineryError(c, err)
+	}
+}
+
 type QueryNamespaces struct {
 	All        bool     `json:"all" binding:"required"`
 	Namespaces []string `json:"namespaces" binding:"required"`
@@ -280,18 +310,10 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 		return
 	}
 
-	setReviewError := func(err error) {
-		if apierrors.IsUnauthorized(err) {
-			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
-		} else {
-			u.SetAPImachineryError(c, err)
-		}
-	}
-
 	if s.conf.ClusterScoped {
 		all, err := u.CanListDashboardResource(ctx, auth, "")
 		if err != nil {
-			setReviewError(err)
+			setReviewError(c, err)
 			return
 		}
 		if all {
@@ -321,7 +343,7 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 		})
 	}
 	if err := reviews.Wait(); err != nil {
-		setReviewError(err)
+		setReviewError(c, err)
 		return
 	}
 	allowed = slices.DeleteFunc(allowed, func(ns string) bool { return ns == "" })

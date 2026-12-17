@@ -16,7 +16,7 @@
  */
 import { applyAPIAuthentication, resetAPIAuthentication } from '@/api/interceptors'
 import Space from '@/mui-extends/Space'
-import { getCommonQueryNamespaces } from '@/openapi'
+import { postCommonValidateToken } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
 import { Form, Formik, FormikHelpers } from 'formik'
@@ -65,7 +65,7 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
 
     applyAPIAuthentication(values.token)
 
-    return getCommonQueryNamespaces()
+    return postCommonValidateToken()
       .then(() => {
         saveToken(values)
         onSubmitCallback?.(values)

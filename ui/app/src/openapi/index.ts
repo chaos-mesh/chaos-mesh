@@ -2211,6 +2211,48 @@ export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getComm
 }
 
 /**
+ * @summary Validate a Dashboard token without enumerating namespaces.
+ */
+export const postCommonValidateToken = (signal?: AbortSignal) => {
+  return customInstance<void>({ url: `/common/validate-token`, method: 'POST', signal })
+}
+
+export const getPostCommonValidateTokenMutationKey = () => ['postCommonValidateToken'] as const
+
+export const getPostCommonValidateTokenMutationOptions = <TError = UtilsAPIError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
+}): UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext> => {
+  const mutationKey = getPostCommonValidateTokenMutationKey()
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } }
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCommonValidateToken>>, void> = () => {
+    return postCommonValidateToken()
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type PostCommonValidateTokenMutationResult = NonNullable<Awaited<ReturnType<typeof postCommonValidateToken>>>
+
+export type PostCommonValidateTokenMutationError = UtilsAPIError
+
+/**
+ * @summary Validate a Dashboard token without enumerating namespaces.
+ */
+export const usePostCommonValidateToken = <TError = UtilsAPIError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext> => {
+  return useMutation(getPostCommonValidateTokenMutationOptions(options), queryClient)
+}
+
+/**
  * Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
  * Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
  * @summary list events.

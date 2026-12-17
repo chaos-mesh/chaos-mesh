@@ -25,6 +25,7 @@ import {
   usePutExperimentsPauseUid,
   usePutExperimentsStartUid,
 } from '@/openapi'
+import { useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline'
@@ -51,11 +52,19 @@ export default function Single() {
   const { setConfirm, setAlert } = useComponentActions()
 
   const { data: experiment, isLoading: isLoading1, refetch } = useGetExperimentsUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useEventList({ object_id: uuid, limit: 999 })
+  const canList = useAuthStore((state) => !!state.namespace)
+  const { data: events, isLoading: isLoading2 } = useEventList(
+    { object_id: uuid, limit: 999, namespace: experiment?.namespace },
+    canList && !!experiment?.namespace,
+  )
   const loading = isLoading1 || isLoading2
   const { mutateAsync: deleteExperiments } = useDeleteExperimentsUid()
   const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
   const { mutateAsync: startExperiments } = usePutExperimentsStartUid()
+
+  if (!isLoading1 && !experiment) {
+    return <Alert severity="warning">{i18n('experiments.notFound')}</Alert>
+  }
 
   const handleSelect = (action: string) => () => {
     switch (action) {
@@ -171,10 +180,12 @@ export default function Single() {
             <Paper>{experiment && <ObjectConfiguration config={experiment} />}</Paper>
 
             <Grid container>
-              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-              </Grid>
-              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
+              {canList && (
+                <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
+                  <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                </Grid>
+              )}
+              <Grid item xs={12} lg={canList ? 6 : 12} sx={{ pl: canList ? 3 : 0 }}>
                 <Paper sx={{ height: 600, p: 0 }}>
                   {experiment && (
                     <Space display="flex" flexDirection="column" height="100%">

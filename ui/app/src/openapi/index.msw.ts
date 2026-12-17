@@ -739,6 +739,24 @@ export const getGetCommonRbacConfigMockHandler = (
   )
 }
 
+export const getPostCommonValidateTokenMockHandler = (
+  overrideResponse?: void | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    '*/common/validate-token',
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0)
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info)
+      }
+
+      return new HttpResponse(null, { status: 204 })
+    },
+    options,
+  )
+}
+
 export const getGetEventsMockHandler = (
   overrideResponse?:
     | CoreEvent[]
@@ -1537,6 +1555,7 @@ export const getChaosMeshDashboardAPIMock = () => [
   getPostCommonPodsMockHandler(),
   getGetCommonQueryNamespacesMockHandler(),
   getGetCommonRbacConfigMockHandler(),
+  getPostCommonValidateTokenMockHandler(),
   getGetEventsMockHandler(),
   getGetEventsIdMockHandler(),
   getGetEventsPageMockHandler(),

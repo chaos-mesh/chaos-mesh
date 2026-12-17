@@ -84,6 +84,7 @@ const TopContainer = () => {
   const authOpen = useAuthStore((state) => state.authOpen)
   const namespace = useAuthStore((state) => state.namespace)
   const settings = useMatch('/settings')
+  const experimentDetail = useMatch('/experiments/:uuid')
   const listPath = useMatch('/:resource')?.pathnameBase
   const createTitle = listPath && createTitles[listPath]
   const create = useMatch('/:resource/new')
@@ -182,7 +183,9 @@ const TopContainer = () => {
     query: { enabled: signedIn && !!create, staleTime: Stale.DAY },
   })
   const createReady = targets && (ready || noAccess)
-  const showPage = signedIn && (settings || (create ? createReady : ready))
+  // An experiment can be read by UID with get permission alone.
+  const pageReady = ready || (noAccess && experimentDetail)
+  const showPage = signedIn && (settings || (create ? createReady : pageReady))
   const namespaceError = isError || (create && targetError)
 
   const isTabletScreen = useMediaQuery(theme.breakpoints.down('md'))
