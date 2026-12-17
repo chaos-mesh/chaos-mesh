@@ -102,6 +102,14 @@ type apiArchiveExperiments struct {
 	deleted   []string
 }
 
+func (s *apiArchiveExperiments) FindByUID(ctx context.Context, uid string) (*core.Experiment, error) {
+	exp, err := s.apiExperimentStore.FindByUID(ctx, uid)
+	if err == nil {
+		exp.Archived = true
+	}
+	return exp, err
+}
+
 func (s *apiArchiveExperiments) Delete(_ context.Context, exp *core.Experiment) error {
 	if s.deleteErr != nil {
 		return s.deleteErr

@@ -126,6 +126,9 @@ func (s *Service) list(c *gin.Context) {
 }
 
 func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
+	if c.Request.Method == http.MethodDelete && !exp.Archived {
+		return false
+	}
 	if !s.conf.ClusterScoped && s.conf.TargetNamespace != "" && exp.Namespace != s.conf.TargetNamespace {
 		return false
 	}

@@ -60,7 +60,7 @@ func (s archiveRemovalStore) FindByUID(_ context.Context, uid string) (*core.Exp
 		namespace = "private-ns"
 	}
 	return &core.Experiment{
-		ExperimentMeta: core.ExperimentMeta{UID: uid, Kind: "PodChaos", Namespace: namespace, Archived: true},
+		ExperimentMeta: core.ExperimentMeta{UID: uid, Kind: "PodChaos", Namespace: namespace, Archived: uid != "active"},
 		Experiment:     "{}",
 	}, nil
 }
@@ -208,6 +208,9 @@ var _ = Describe("Archived experiments", func() {
 		Entry("mismatched namespace", "GET", "/other?namespace=default", "", 404, "", "", []string{}),
 		Entry("deletion with a mismatched namespace", "DELETE", "/other?namespace=default", "", 404, "", "", []string{}),
 		Entry("outside the target namespace", "DELETE", "/other", "default", 404, "", "", []string{}),
+		Entry("active experiment", "DELETE", "/active", "", 404, "", "", []string{}),
+		Entry("active experiment in a batch", "DELETE", "?uids=first,active,second&namespace=default", "", 200, "patch", "default",
+			[]string{"events:first", "events:second", "archive:first", "archive:second"}),
 		Entry("missing archive in a batch", "DELETE", "?uids=missing&namespace=default", "", 200, "patch", "default", []string{}),
 		Entry("out-of-scope archive in a batch", "DELETE", "?uids=other&namespace=default", "", 200, "patch", "default", []string{}),
 		Entry("mixed batch in one namespace", "DELETE", "?uids=first,other,missing,second&namespace=default", "", 200, "patch", "default",
