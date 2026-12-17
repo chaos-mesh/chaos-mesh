@@ -19,12 +19,17 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/require"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	kubefake "k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
@@ -116,6 +121,39 @@ func TestAvailableNamespaceConfiguration(t *testing.T) {
 			var namespaces []string
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &namespaces))
 			require.Equal(t, scenario.want, namespaces)
+		})
+	}
+}
+
+func TestQueryNamespaces(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		cluster, filter bool
+		allowed         []string
+		want            string
+	}{
+		{"cluster access", true, false, []string{""}, `{"all":true,"namespaces":["other","target"]}`},
+		{"multiple roles", true, false, []string{"target", "other"}, `{"all":false,"namespaces":["other","target"]}`},
+		{"one role", true, false, []string{"target"}, `{"all":false,"namespaces":["target"]}`},
+		{"filtered role", true, true, []string{"other"}, `{"all":false,"namespaces":[]}`},
+		{"no access", true, false, nil, `{"all":false,"namespaces":[]}`},
+		{"single namespace", false, false, []string{"", "target", "other"}, `{"all":false,"namespaces":["target"]}`},
+		{"filtered cluster", true, true, []string{""}, `{"all":false,"namespaces":["target"]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conf := &config.ChaosDashboardConfig{TargetNamespace: "target", ClusterScoped: tc.cluster, EnableFilterNamespace: tc.filter}
+			router := commonBoundaryRouter(t, conf, interceptor.Funcs{})
+			auth := kubefake.NewClientset()
+			auth.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+				attrs := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview).Spec.ResourceAttributes
+				require.Equal(t, "list", attrs.Verb)
+				require.Equal(t, "chaos-mesh.org", attrs.Group)
+				require.Equal(t, "*", attrs.Resource)
+				return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: slices.Contains(tc.allowed, attrs.Namespace)}}, nil
+			})
+			clientpool.K8sClients = apiArchivePool{auth: auth.AuthorizationV1()}
+			response := apiRequest(t, router, http.MethodGet, "/common/query-namespaces", "", http.StatusOK)
+			require.JSONEq(t, tc.want, response.Body.String())
 		})
 	}
 }

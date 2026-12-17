@@ -69,6 +69,7 @@ import type {
   CurlRequestForm,
   EventPageResponse,
   GetCommonRbacConfig200,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   StatusAllChaosStatus,
   TypesArchive,
@@ -281,6 +282,16 @@ export const getPostCommonPodsResponseMock = (): TypesPod[] =>
     namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }))
+
+export const getGetCommonQueryNamespacesResponseMock = (
+  overrideResponse: Partial<Extract<PkgDashboardApiserverCommonQueryNamespaces, object>> = {},
+): PkgDashboardApiserverCommonQueryNamespaces => ({
+  all: faker.datatype.boolean(),
+  namespaces: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ),
+  ...overrideResponse,
+})
 
 export const getGetCommonRbacConfigResponseMock = (): GetCommonRbacConfig200 => ({
   [faker.string.alphanumeric(5)]: faker.string.alpha({ length: { min: 10, max: 20 } }),

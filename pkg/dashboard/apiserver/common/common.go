@@ -16,6 +16,7 @@
 package common
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"math/big"
@@ -29,6 +30,7 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
 	v1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -142,6 +144,7 @@ func Register(r *gin.RouterGroup, s *Service) {
 	endpoint.POST("/pods", s.listPods)
 	endpoint.GET("/namespaces", s.listNamespaces)
 	endpoint.GET("/chaos-available-namespaces", s.getChaosAvailableNamespaces)
+	endpoint.GET("/query-namespaces", s.getQueryNamespaces)
 	endpoint.GET("/kinds", s.getKinds)
 	endpoint.GET("/labels", s.getLabels)
 	endpoint.GET("/annotations", s.getAnnotations)
@@ -224,27 +227,94 @@ func (s *Service) listNamespaces(c *gin.Context) {
 // @Router /common/chaos-available-namespaces [get]
 // @Failure 500 {object} u.APIError
 func (s *Service) getChaosAvailableNamespaces(c *gin.Context) {
-	var namespaces sort.StringSlice
+	namespaces, err := s.availableNamespaces(c.Request.Context())
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	c.JSON(http.StatusOK, namespaces)
+}
 
-	if s.conf.ClusterScoped {
-		var nsList v1.NamespaceList
-		if err := s.kubeCli.List(c.Request.Context(), &nsList); err != nil {
-			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-			return
+func (s *Service) availableNamespaces(ctx context.Context) ([]string, error) {
+	if !s.conf.ClusterScoped {
+		return []string{s.conf.TargetNamespace}, nil
+	}
+	var nsList v1.NamespaceList
+	if err := s.kubeCli.List(ctx, &nsList); err != nil {
+		return nil, err
+	}
+	namespaces := make([]string, 0, len(nsList.Items))
+	for _, ns := range nsList.Items {
+		if s.conf.EnableFilterNamespace && !namespace.CheckNamespace(ctx, s.kubeCli, ns.Name, s.logger) {
+			continue
 		}
-		namespaces = make(sort.StringSlice, 0, len(nsList.Items))
-		for _, ns := range nsList.Items {
-			if s.conf.EnableFilterNamespace && !namespace.CheckNamespace(c.Request.Context(), s.kubeCli, ns.Name, s.logger) {
-				continue
-			}
-			namespaces = append(namespaces, ns.Name)
-		}
-	} else {
-		namespaces = append(namespaces, s.conf.TargetNamespace)
+		namespaces = append(namespaces, ns.Name)
+	}
+	slices.Sort(namespaces)
+	return namespaces, nil
+}
+
+type QueryNamespaces struct {
+	All        bool     `json:"all" binding:"required"`
+	Namespaces []string `json:"namespaces" binding:"required"`
+}
+
+// @Summary Get the namespaces the current user can query in the Dashboard.
+// @Tags common
+// @Produce json
+// @Success 200 {object} QueryNamespaces
+// @Failure 400 {object} u.APIError
+// @Failure 500 {object} u.APIError
+// @Router /common/query-namespaces [get]
+func (s *Service) getQueryNamespaces(c *gin.Context) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
+	ctx := c.Request.Context()
+	namespaces, err := s.availableNamespaces(ctx)
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
 	}
 
-	sort.Sort(namespaces)
-	c.JSON(http.StatusOK, namespaces)
+	review := func(ns string) (bool, error) {
+		allowed, err := u.ReviewNamespaceAccess(ctx, auth, ns, "list")
+		if apierrors.IsUnauthorized(err) {
+			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
+		} else if err != nil {
+			u.SetAPImachineryError(c, err)
+		}
+		return allowed, err
+	}
+
+	if s.conf.ClusterScoped {
+		all, err := review("")
+		if err != nil {
+			return
+		}
+		if all {
+			// An unscoped list would include namespaces excluded by the deployment filter.
+			c.JSON(http.StatusOK, QueryNamespaces{All: !s.conf.EnableFilterNamespace, Namespaces: namespaces})
+			return
+		}
+	}
+
+	allowed := make([]string, 0, len(namespaces))
+	for _, ns := range namespaces {
+		if ns == "" {
+			continue
+		}
+		ok, err := review(ns)
+		if err != nil {
+			return
+		}
+		if ok {
+			allowed = append(allowed, ns)
+		}
+	}
+	c.JSON(http.StatusOK, QueryNamespaces{Namespaces: allowed})
 }
 
 // @Summary Get all chaos kinds from Kubernetes cluster.

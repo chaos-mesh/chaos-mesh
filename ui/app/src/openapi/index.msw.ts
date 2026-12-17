@@ -35,6 +35,7 @@ import {
   getGetCommonNamespacesResponseMock,
   getGetCommonPhysicalmachineAnnotationsResponseMock,
   getGetCommonPhysicalmachineLabelsResponseMock,
+  getGetCommonQueryNamespacesResponseMock,
   getGetCommonRbacConfigResponseMock,
   getGetEventsIdResponseMock,
   getGetEventsPageResponseMock,
@@ -73,6 +74,7 @@ import type {
   CurlRequestForm,
   EventPageResponse,
   GetCommonRbacConfig200,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   StatusAllChaosStatus,
   TypesArchive,
@@ -115,6 +117,7 @@ export {
   getGetCommonPhysicalmachineLabelsResponseMock,
   getPostCommonPhysicalmachinesResponseMock,
   getPostCommonPodsResponseMock,
+  getGetCommonQueryNamespacesResponseMock,
   getGetCommonRbacConfigResponseMock,
   getGetEventsResponseMock,
   getGetEventsIdResponseMock,
@@ -677,6 +680,32 @@ export const getPostCommonPodsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getPostCommonPodsResponseMock(),
+        { status: 200 },
+      )
+    },
+    options,
+  )
+}
+
+export const getGetCommonQueryNamespacesMockHandler = (
+  overrideResponse?:
+    | PkgDashboardApiserverCommonQueryNamespaces
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<PkgDashboardApiserverCommonQueryNamespaces> | PkgDashboardApiserverCommonQueryNamespaces),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/common/query-namespaces',
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0)
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetCommonQueryNamespacesResponseMock(),
         { status: 200 },
       )
     },
@@ -1506,6 +1535,7 @@ export const getChaosMeshDashboardAPIMock = () => [
   getGetCommonPhysicalmachineLabelsMockHandler(),
   getPostCommonPhysicalmachinesMockHandler(),
   getPostCommonPodsMockHandler(),
+  getGetCommonQueryNamespacesMockHandler(),
   getGetCommonRbacConfigMockHandler(),
   getGetEventsMockHandler(),
   getGetEventsIdMockHandler(),

@@ -54,6 +54,7 @@ import type {
   GetTemplatesStatuschecksParams,
   GetTemplatesStatuschecksStatuscheckParams,
   GetWorkflowsParams,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   PostExperimentsBody,
   StatusAllChaosStatus,
@@ -2019,6 +2020,105 @@ export const usePostCommonPods = <TError = UtilsAPIError, TContext = unknown>(
   queryClient?: QueryClient,
 ): UseMutationResult<Awaited<ReturnType<typeof postCommonPods>>, TError, PostCommonPodsMutationVariables, TContext> => {
   return useMutation(getPostCommonPodsMutationOptions(options), queryClient)
+}
+
+/**
+ * @summary Get the namespaces the current user can query in the Dashboard.
+ */
+export const getCommonQueryNamespaces = (signal?: AbortSignal) => {
+  return customInstance<PkgDashboardApiserverCommonQueryNamespaces>({
+    url: `/common/query-namespaces`,
+    method: 'GET',
+    signal,
+  })
+}
+
+export const getGetCommonQueryNamespacesQueryKey = () => {
+  return [`/common/query-namespaces`] as const
+}
+
+export const getGetCommonQueryNamespacesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>>
+}) => {
+  const { query: queryOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetCommonQueryNamespacesQueryKey()
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommonQueryNamespaces>>> = ({ signal }) =>
+    getCommonQueryNamespaces(signal)
+
+  return { queryKey, queryFn, retry: 1, retryDelay: 3000, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommonQueryNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryNamespaces>>>
+export type GetCommonQueryNamespacesQueryError = UtilsAPIError
+
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the namespaces the current user can query in the Dashboard.
+ */
+
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCommonQueryNamespacesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+
+  return withQueryKey(query, queryOptions.queryKey)
 }
 
 /**

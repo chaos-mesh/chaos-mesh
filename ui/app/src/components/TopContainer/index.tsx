@@ -14,11 +14,11 @@
  * limitations under the License.
  *
  */
-import { applyAPIAuthentication, applyErrorHandling, applyNSParam } from '@/api/interceptors'
+import { applyAPIAuthentication, applyErrorHandling } from '@/api/interceptors'
 import { Stale } from '@/api/queryUtils'
 import ConfirmDialog from '@/mui-extends/ConfirmDialog'
 import Loading from '@/mui-extends/Loading'
-import { useGetCommonConfig } from '@/openapi'
+import { useGetCommonConfig, useGetCommonQueryNamespaces } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions, useComponentStore } from '@/zustand/component'
 import {
@@ -35,9 +35,10 @@ import {
 } from '@mui/material'
 import { styled } from '@mui/material/styles'
 import Cookies from 'js-cookie'
-import { lazy, useEffect, useState } from 'react'
-import { Outlet } from 'react-router'
+import { lazy, useEffect, useMemo, useState } from 'react'
+import { Outlet, useMatch } from 'react-router'
 
+import { T } from '@/components/T'
 import { TokenFormValues } from '@/components/Token'
 
 import insertCommonStyle from '@/lib/d3/insertCommonStyle'
@@ -74,7 +75,9 @@ const TopContainer = () => {
   const confirmOpen = useComponentStore((state) => state.confirmOpen)
   const { setAlert, setAlertOpen, setConfirmOpen } = useComponentActions()
   const authOpen = useAuthStore((state) => state.authOpen)
-  const { setAuthOpen, setNameSpace, setTokenName, setTokens, removeToken } = useAuthActions()
+  const namespace = useAuthStore((state) => state.namespace)
+  const settings = useMatch('/settings')
+  const { setAuthOpen, setNamespace, setTokenName, setTokens, removeToken } = useAuthActions()
 
   // Sidebar related
   const miniSidebar = LS.get('mini-sidebar') === 'y'
@@ -115,7 +118,6 @@ const TopContainer = () => {
 
       const token = LS.get('token')
       const tokenName = LS.get('token-name')
-      const globalNamespace = LS.get('global-namespace')
 
       if (token && tokenName) {
         const tokens: TokenFormValues[] = JSON.parse(token)
@@ -131,11 +133,6 @@ const TopContainer = () => {
       } else {
         setAuthOpen(true)
       }
-
-      if (globalNamespace) {
-        applyNSParam(globalNamespace)
-        setNameSpace(globalNamespace)
-      }
     }
 
     if (data) {
@@ -145,12 +142,30 @@ const TopContainer = () => {
 
       setLoading(false)
     }
-  }, [data])
+  }, [data, setAuthOpen, setTokenName, setTokens])
 
   useEffect(() => {
     applyErrorHandling({ openAlert: setAlert, removeToken })
     insertCommonStyle()
-  }, [])
+  }, [removeToken, setAlert])
+
+  const { data: scope, isError } = useGetCommonQueryNamespaces({
+    query: { enabled: !loading && !authOpen, staleTime: Infinity, retry: false },
+  })
+  const options = useMemo(() => {
+    if (!scope || authOpen) return []
+    return scope.all ? ['All', ...scope.namespaces] : scope.namespaces
+  }, [scope, authOpen])
+
+  useEffect(() => {
+    if (!options.length) return
+    const saved = LS.get('global-namespace')
+    setNamespace(saved && options.includes(saved) ? saved : options[0])
+  }, [options, setNamespace])
+
+  const ready = options.includes(namespace)
+  const showPage = !loading && !authOpen && (settings || ready)
+  const noAccess = scope && options.length === 0
 
   const isTabletScreen = useMediaQuery(theme.breakpoints.down('md'))
   useEffect(() => {
@@ -165,11 +180,24 @@ const TopContainer = () => {
       <Root open={openDrawer}>
         <Sidebar open={openDrawer} />
         <Box component="main" sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-          <Navbar openDrawer={openDrawer} handleDrawerToggle={handleDrawerToggle} />
+          <Navbar
+            key={namespace}
+            namespaces={ready ? options : []}
+            openDrawer={openDrawer}
+            handleDrawerToggle={handleDrawerToggle}
+          />
           <Divider />
 
           <Container maxWidth="xl" disableGutters sx={{ flexGrow: 1, p: 6 }}>
-            {loading || authOpen ? <Loading /> : <Outlet />}
+            {showPage ? (
+              <Outlet key={namespace} />
+            ) : !authOpen && (isError || noAccess) ? (
+              <Alert severity="warning">
+                <T id={isError ? 'common.namespaceError' : 'common.noNamespaces'} />
+              </Alert>
+            ) : (
+              <Loading />
+            )}
           </Container>
         </Box>
       </Root>

@@ -16,9 +16,10 @@
  */
 import { applyAPIAuthentication, resetAPIAuthentication } from '@/api/interceptors'
 import Space from '@/mui-extends/Space'
-import { getExperimentsState } from '@/openapi'
+import { getCommonQueryNamespaces, getGetCommonConfigQueryKey, getGetCommonQueryNamespacesQueryKey } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
+import { useQueryClient } from '@tanstack/react-query'
 import { Form, Formik, FormikHelpers } from 'formik'
 import { useIntl } from 'react-intl'
 
@@ -38,6 +39,7 @@ interface TokenProps {
 
 const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
   const intl = useIntl()
+  const queryClient = useQueryClient()
   const validateToken = (value: string) => {
     if (value === '') {
       return i18n('settings.addToken.tokenValidation', intl)
@@ -65,33 +67,20 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
 
     applyAPIAuthentication(values.token)
 
-    function restSteps() {
-      saveToken(values)
-
-      if (typeof onSubmitCallback === 'function') {
-        onSubmitCallback(values)
-      }
-
-      resetForm()
-    }
-
-    // Test the validity of the token in advance
-    getExperimentsState()
-      .then(restSteps)
+    return getCommonQueryNamespaces()
+      .then((scope) => {
+        // Keep the deployment config, but never reuse data from a previous login.
+        queryClient.removeQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] !== getGetCommonConfigQueryKey()[0] && queryKey[0] !== getGetCommonQueryNamespacesQueryKey()[0],
+        })
+        queryClient.setQueryData(getGetCommonQueryNamespacesQueryKey(), scope)
+        saveToken(values)
+        onSubmitCallback?.(values)
+        resetForm()
+      })
       .catch((error) => {
-        const data = error.response?.data
-
-        if (
-          data &&
-          (data.type === 'error.api.no_cluster_privilege' || data.type === 'error.api.no_namespace_privilege')
-        ) {
-          restSteps()
-
-          return
-        }
-
-        setFieldError('token', 'Please check the validity of the token')
-
+        setFieldError('token', error.response?.data?.message || i18n('common.namespaceError', intl))
         resetAPIAuthentication()
       })
   }
