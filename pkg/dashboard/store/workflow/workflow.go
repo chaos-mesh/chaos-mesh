@@ -45,7 +45,7 @@ func (it *WorkflowStore) List(ctx context.Context, namespace, name string, archi
 	var entities []core.WorkflowEntity
 	query, args := constructQueryArgs(namespace, name, "")
 
-	err := it.db.Where(query, args...).Where("archived = ?", archived).Find(&entities).Error
+	err := it.db.WithContext(ctx).Where(query, args...).Where("archived = ?", archived).Find(&entities).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
@@ -115,7 +115,7 @@ func (it *WorkflowStore) DeleteByUIDs(ctx context.Context, uids []string) error 
 }
 
 func (it *WorkflowStore) DeleteByFinishTime(ctx context.Context, ttl time.Duration) error {
-	workflows, err := it.ListMeta(context.Background(), "", "", true)
+	workflows, err := it.ListMeta(ctx, "", "", true)
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func (it *WorkflowStore) DeleteByFinishTime(ctx context.Context, ttl time.Durati
 			continue
 		}
 		if wfl.FinishTime.Add(ttl).Before(nowTime) {
-			if err := it.db.Where("uid = ?", wfl.UID).Unscoped().Delete(*it).Error; err != nil {
+			if err := it.db.WithContext(ctx).Where("uid = ?", wfl.UID).Unscoped().Delete(*it).Error; err != nil {
 				return err
 			}
 		}

@@ -134,8 +134,8 @@ func (e *eventStore) DeleteByTime(_ context.Context, start string, end string) e
 	return e.db.Where("created_at BETWEEN ? AND ?", start, end).Delete(&core.Event{}).Error
 }
 
-func (e *eventStore) DeleteByDuration(_ context.Context, duration time.Duration) error {
+func (e *eventStore) DeleteByDuration(ctx context.Context, duration time.Duration) error {
 	now := time.Now().UTC().Add(-duration).Format("2006-01-02 15:04:05")
 
-	return e.db.Where("created_at <= ?", now).Delete(&core.Event{}).Error
+	return e.db.WithContext(ctx).Where("created_at <= ?", now).Delete(&core.Event{}).Error
 }

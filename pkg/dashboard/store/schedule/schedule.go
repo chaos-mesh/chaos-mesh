@@ -50,8 +50,8 @@ type ScheduleStore struct {
 }
 
 // ListMeta implements the core.ScheduleStore.ListMeta method.
-func (e *ScheduleStore) ListMeta(_ context.Context, namespace, name string, archived bool) ([]*core.ScheduleMeta, error) {
-	db := e.db.Table("schedules")
+func (e *ScheduleStore) ListMeta(ctx context.Context, namespace, name string, archived bool) ([]*core.ScheduleMeta, error) {
+	db := e.db.WithContext(ctx).Table("schedules")
 	sches := make([]*core.ScheduleMeta, 0)
 	query, args := constructQueryArgs("", namespace, name, "")
 
@@ -108,8 +108,8 @@ func (e *ScheduleStore) Delete(_ context.Context, exp *core.Schedule) error {
 }
 
 // DeleteByFinishTime deletes schedules whose time difference is greater than the given time from FinishTime.
-func (e *ScheduleStore) DeleteByFinishTime(_ context.Context, ttl time.Duration) error {
-	sches, err := e.ListMeta(context.Background(), "", "", true)
+func (e *ScheduleStore) DeleteByFinishTime(ctx context.Context, ttl time.Duration) error {
+	sches, err := e.ListMeta(ctx, "", "", true)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func (e *ScheduleStore) DeleteByFinishTime(_ context.Context, ttl time.Duration)
 			continue
 		}
 		if sch.FinishTime.Add(ttl).Before(nowTime) {
-			if err := e.db.Table("schedules").Unscoped().Delete(sch).Error; err != nil {
+			if err := e.db.WithContext(ctx).Table("schedules").Unscoped().Delete(sch).Error; err != nil {
 				return err
 			}
 		}

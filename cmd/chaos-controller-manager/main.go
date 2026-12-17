@@ -74,6 +74,7 @@ func main() {
 
 	// set RPCTimeout config
 	grpcUtils.RPCTimeout = ccfg.ControllerCfg.RPCTimeout
+	var mgr ctrl.Manager
 	app := fx.New(
 		fx.WithLogger(fxlogr.WithLogr(&fxLogger)),
 		fx.Supply(controllermetrics.Registry),
@@ -86,13 +87,24 @@ func main() {
 			types.ChaosObjects,
 			types.WebhookObjects,
 		),
-		fx.Invoke(Run),
+		fx.Invoke(registerWebhooks),
+		fx.Populate(&mgr),
 	)
 
-	app.Run()
+	// Fx assembles the dependencies. The manager owns signal handling and shutdown.
+	if err := app.Err(); err != nil {
+		setupLog.Error(err, "unable to initialize controller manager")
+		os.Exit(1)
+	}
+
+	setupLog.Info("Starting manager")
+	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
+		setupLog.Error(err, "unable to start manager")
+		os.Exit(1)
+	}
 }
 
-// RunParams contains all the parameters needed to run the chaos-controller-manager
+// RunParams supplies the manager and its webhook dependencies.
 type RunParams struct {
 	fx.In
 	// Mgr is the controller-runtime Manager to register controllers and webhooks to.
@@ -112,10 +124,7 @@ type RunParams struct {
 	WebhookObjs []types.WebhookObject `group:"webhookObjs"`
 }
 
-// Run is the one of the entrypoints for fx application of chaos-controller-manager. It would bootstrap the
-// controller-runtime manager and register all the controllers and webhooks.
-// Please notice that Run is NOT the only one entrypoint, every other functions called by fx.Invoke are also entrypoint.
-func Run(params RunParams) error {
+func registerWebhooks(params RunParams) error {
 	mgr := params.Mgr
 	authCli := params.AuthCli
 
@@ -176,8 +185,6 @@ func Run(params RunParams) error {
 	setupLog.Info("Setting up webhook server")
 	hookServer := mgr.GetWebhookServer()
 
-	controllerRuntimeSignalHandler := ctrl.SetupSignalHandler()
-
 	if ccfg.ControllerCfg.PprofAddr != "0" {
 		go func() {
 			if err := http.ListenAndServe(ccfg.ControllerCfg.PprofAddr, nil); err != nil {
@@ -194,13 +201,6 @@ func Run(params RunParams) error {
 		),
 	},
 	)
-
-	setupLog.Info("Starting manager")
-	if err := mgr.Start(controllerRuntimeSignalHandler); err != nil {
-		setupLog.Error(err, "unable to start manager")
-		// TODO: return the error instead of exit
-		os.Exit(1)
-	}
 
 	return nil
 }

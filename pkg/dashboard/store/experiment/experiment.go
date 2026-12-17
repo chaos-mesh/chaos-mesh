@@ -52,8 +52,8 @@ type experimentStore struct {
 }
 
 // ListMeta implements the core.ExperimentStore.ListMeta method.
-func (e *experimentStore) ListMeta(_ context.Context, kind, namespace, name string, archived bool) ([]*core.ExperimentMeta, error) {
-	db := e.db.Table("experiments")
+func (e *experimentStore) ListMeta(ctx context.Context, kind, namespace, name string, archived bool) ([]*core.ExperimentMeta, error) {
+	db := e.db.WithContext(ctx).Table("experiments")
 	experiments := make([]*core.ExperimentMeta, 0)
 	query, args := constructQueryArgs(kind, namespace, name, "")
 
@@ -137,8 +137,8 @@ func (e *experimentStore) Delete(_ context.Context, exp *core.Experiment) error 
 }
 
 // DeleteByFinishTime deletes experiments whose time difference is greater than the given time from FinishTime.
-func (e *experimentStore) DeleteByFinishTime(_ context.Context, ttl time.Duration) error {
-	experiments, err := e.ListMeta(context.Background(), "", "", "", true)
+func (e *experimentStore) DeleteByFinishTime(ctx context.Context, ttl time.Duration) error {
+	experiments, err := e.ListMeta(ctx, "", "", "", true)
 	if err != nil {
 		return err
 	}
@@ -150,7 +150,7 @@ func (e *experimentStore) DeleteByFinishTime(_ context.Context, ttl time.Duratio
 			continue
 		}
 		if exp.FinishTime.Add(ttl).Before(nowTime) {
-			if err := e.db.Table("experiments").Unscoped().Delete(exp).Error; err != nil {
+			if err := e.db.WithContext(ctx).Table("experiments").Unscoped().Delete(exp).Error; err != nil {
 				return err
 			}
 		}
