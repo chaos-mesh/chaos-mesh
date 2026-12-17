@@ -25,6 +25,7 @@ import (
 	. "github.com/onsi/gomega"
 	"gorm.io/gorm"
 	authv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	authclient "k8s.io/client-go/kubernetes/typed/authorization/v1"
@@ -54,7 +55,14 @@ func (s archiveRemovalStore) FindByUID(_ context.Context, uid string) (*core.Exp
 	if uid == "missing" {
 		return nil, gorm.ErrRecordNotFound
 	}
-	return &core.Experiment{ExperimentMeta: core.ExperimentMeta{UID: uid}}, nil
+	namespace := "default"
+	if uid == "other" {
+		namespace = "private-ns"
+	}
+	return &core.Experiment{
+		ExperimentMeta: core.ExperimentMeta{UID: uid, Kind: "PodChaos", Namespace: namespace, Archived: uid != "active"},
+		Experiment:     "{}",
+	}, nil
 }
 
 func (s archiveRemovalStore) Delete(_ context.Context, experiment *core.Experiment) error {
@@ -87,23 +95,137 @@ func (s archiveEventRemovalStore) DeleteByUIDList(_ context.Context, uids []stri
 	return s.err
 }
 
-var _ = Describe("Removing archived experiments", func() {
-	BeforeEach(func() {
-		kube := fake.NewClientset()
-		kube.PrependReactor("create", "selfsubjectaccessreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
-			review := action.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
-			Expect(review.Spec.ResourceAttributes.Verb).To(Equal("patch"))
-			review.Status.Allowed = true
-			return true, review, nil
-		})
+func mockArchiveAuthorization(allow func(authv1.ResourceAttributes) bool) {
+	kube := fake.NewClientset()
+	kube.PrependReactor("create", "selfsubjectaccessreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
+		review := action.(clienttesting.CreateAction).GetObject().(*authv1.SelfSubjectAccessReview)
+		review.Status.Allowed = allow(*review.Spec.ResourceAttributes)
+		return true, review, nil
+	})
+	previous := clientpool.K8sClients
+	DeferCleanup(func() { clientpool.K8sClients = previous })
+	clientpool.K8sClients = archiveAuthPool{auth: kube.AuthorizationV1()}
+}
+
+var _ = Describe("Archived experiments", func() {
+	secureRouter := func(calls *[]string) *gin.Engine {
+		router := gin.New()
+		conf := &config.ChaosDashboardConfig{SecurityMode: true, ClusterScoped: true}
+		experiments := archiveRemovalStore{calls: calls}
+		events := archiveEventRemovalStore{calls: calls}
+		Register(router.Group("/api"), NewService(experiments, nil, events, nil, conf))
+		return router
+	}
+
+	DescribeTable("rejects missing or invalid credentials before looking up the UID", func(method string) {
 		previous := clientpool.K8sClients
 		DeferCleanup(func() { clientpool.K8sClients = previous })
+		router := gin.New()
+		// A lookup would fail the test because no store is installed.
+		Register(router.Group("/api"), NewService(nil, nil, nil, nil, &config.ChaosDashboardConfig{SecurityMode: true, ClusterScoped: true}))
+		req := httptest.NewRequest(method, "/api/archives/first", nil)
+		clientpool.K8sClients = &clientpool.ClientsPool{}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		Expect(response.Code).To(Equal(http.StatusBadRequest))
+
+		kube := fake.NewClientset()
+		kube.PrependReactor("create", "selfsubjectaccessreviews", func(clienttesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewUnauthorized("invalid token")
+		})
 		clientpool.K8sClients = archiveAuthPool{auth: kube.AuthorizationV1()}
+		req.Header.Set("Authorization", "Bearer invalid")
+		response = httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		Expect(response.Code).To(Equal(http.StatusBadRequest))
+	}, Entry("read", http.MethodGet), Entry("delete", http.MethodDelete))
+
+	DescribeTable("hides unreadable archives", func(method string) {
+		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+			return attrs.Namespace == "default"
+		})
+		calls := []string{}
+		router := secureRouter(&calls)
+		var bodies []string
+		for _, uid := range []string{"missing", "other"} {
+			req := httptest.NewRequest(method, "/api/archives/"+uid, nil)
+			req.Header.Set("Authorization", "Bearer scoped")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, req)
+			Expect(response.Code).To(Equal(http.StatusNotFound))
+			Expect(response.Body.String()).NotTo(ContainSubstring("private-ns"))
+			bodies = append(bodies, response.Body.String())
+		}
+		Expect(bodies[0]).To(Equal(bodies[1]))
+		Expect(calls).To(BeEmpty())
+	}, Entry("read", http.MethodGet), Entry("delete", http.MethodDelete))
+
+	It("keeps the permission error for a viewer who can read but cannot delete", func() {
+		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+			return attrs.Namespace == "private-ns" && attrs.Verb == "list"
+		})
+		calls := []string{}
+		router := secureRouter(&calls)
+		req := httptest.NewRequest(http.MethodDelete, "/api/archives/other", nil)
+		req.Header.Set("Authorization", "Bearer viewer")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		Expect(response.Code).To(Equal(http.StatusUnauthorized))
+		Expect(response.Body.String()).To(ContainSubstring("error.api.no_namespace_privilege"))
+		Expect(response.Body.String()).NotTo(ContainSubstring("private-ns"))
+		Expect(calls).To(BeEmpty())
 	})
+
+	DescribeTable("checks the namespace of the archived experiment",
+		func(method, path, target string, status int, verb, namespace string, wantCalls []string) {
+			calls := []string{}
+			var reviews []authv1.ResourceAttributes
+			mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+				reviews = append(reviews, attrs)
+				return attrs.Namespace == "default"
+			})
+			conf := &config.ChaosDashboardConfig{ClusterScoped: target == "", TargetNamespace: target}
+			router := gin.New()
+			experiments := archiveRemovalStore{calls: &calls}
+			events := archiveEventRemovalStore{calls: &calls}
+			Register(router.Group("/api"), NewService(experiments, nil, events, nil, conf))
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(method, "/api/archives"+path, nil))
+			Expect(response.Code).To(Equal(status), response.Body.String())
+			if method == http.MethodDelete && status == http.StatusOK {
+				Expect(response.Body.String()).To(MatchJSON(`{"status":"success"}`))
+			}
+			Expect(calls).To(Equal(wantCalls))
+			if verb != "" {
+				Expect(reviews).To(ConsistOf(authv1.ResourceAttributes{
+					Verb: verb, Namespace: namespace, Group: "chaos-mesh.org", Resource: "*",
+				}))
+			}
+		},
+		Entry("detail without a namespace", "GET", "/first", "", 200, "list", "default", []string{}),
+		Entry("deletion without a namespace", "DELETE", "/first", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
+		Entry("deletion with a matching namespace", "DELETE", "/first?namespace=default", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
+		Entry("mismatched namespace", "GET", "/other?namespace=default", "", 404, "", "", []string{}),
+		Entry("deletion with a mismatched namespace", "DELETE", "/other?namespace=default", "", 404, "", "", []string{}),
+		Entry("outside the target namespace", "DELETE", "/other", "default", 404, "", "", []string{}),
+		Entry("active experiment", "DELETE", "/active", "", 404, "", "", []string{}),
+		Entry("active experiment in a batch", "DELETE", "?uids=first,active,second&namespace=default", "", 200, "patch", "default",
+			[]string{"events:first", "events:second", "archive:first", "archive:second"}),
+		Entry("missing archive in a batch", "DELETE", "?uids=missing&namespace=default", "", 200, "patch", "default", []string{}),
+		Entry("out-of-scope archive in a batch", "DELETE", "?uids=other&namespace=default", "", 200, "patch", "default", []string{}),
+		Entry("mixed batch in one namespace", "DELETE", "?uids=first,other,missing,second&namespace=default", "", 200, "patch", "default",
+			[]string{"events:first", "events:second", "archive:first", "archive:second"}),
+		Entry("mixed batch in the target namespace", "DELETE", "?uids=first,other", "default", 200, "patch", "default",
+			[]string{"events:first", "archive:first"}),
+	)
 
 	DescribeTable("removes events before archive rows",
 		func(path string, status int, eventFailure, archiveFailure error, wantCalls []string) {
 			calls := []string{}
+			mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+				Expect(attrs.Verb).To(Equal("patch"))
+				return true
+			})
 			experiments := archiveRemovalStore{calls: &calls, err: archiveFailure}
 			events := archiveEventRemovalStore{calls: &calls, err: eventFailure}
 			router := gin.New()
