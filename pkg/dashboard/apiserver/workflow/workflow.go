@@ -217,7 +217,7 @@ func (it *Service) getWorkflowDetailByUID(c *gin.Context) {
 	// enriching the topology and spec/status with CR in kubernetes
 	repo := core.NewKubeWorkflowRepositoryForUID(kubeClient, types.UID(uid))
 
-	workflowCRInKubernetes, err := repo.Get(c.Request.Context(), namespace, name)
+	workflowCRInKubernetes, err := repo.ReadDetail(c.Request.Context(), namespace, name)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			workflowDetail, err := core.WorkflowEntity2WorkflowDetail(entity)

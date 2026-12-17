@@ -23,12 +23,10 @@ import (
 	"reflect"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
-	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -100,11 +98,20 @@ func Register(r *gin.RouterGroup, s *Service) {
 // @Failure 500 {object} u.APIError
 // @Router /experiments [get]
 func (s *Service) list(c *gin.Context) {
+	exps := s.listExperiments(c)
+	if exps == nil {
+		return
+	}
+	sort.Slice(exps, func(i, j int) bool { return exps[i].Created > exps[j].Created })
+	c.JSON(http.StatusOK, exps)
+}
+
+func (s *Service) listExperiments(c *gin.Context) []*apiservertypes.Experiment {
 	kubeCli, err := clientpool.ExtractTokenAndGetClient(c.Request.Header)
 	if err != nil {
 		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 
-		return
+		return nil
 	}
 
 	ns, name, kind := c.Query("namespace"), c.Query("name"), c.Query("kind")
@@ -130,7 +137,7 @@ func (s *Service) list(c *gin.Context) {
 				continue
 			}
 			u.SetAPImachineryError(c, err)
-			return
+			return nil
 		}
 		listed = true
 
@@ -155,14 +162,10 @@ func (s *Service) list(c *gin.Context) {
 	// An authorized list can be empty. Preserve the error when every kind was denied.
 	if !listed && forbidden != nil {
 		u.SetAPImachineryError(c, forbidden)
-		return
+		return nil
 	}
 
-	sort.Slice(exps, func(i, j int) bool {
-		return exps[i].Created > exps[j].Created
-	})
-
-	c.JSON(http.StatusOK, exps)
+	return exps
 }
 
 // @Summary Create a new chaos experiment.
@@ -565,67 +568,30 @@ func patchExperiment(ctx context.Context, kubeCli client.Client, record *core.Ex
 // @Tags experiments
 // @Produce json
 // @Param namespace query string false "namespace"
+// @Param kind query string false "filter by experiment kind"
 // @Success 200 {object} status.AllChaosStatus
 // @Failure 400 {object} u.APIError
 // @Failure 500 {object} u.APIError
 // @Router /experiments/state [get]
 func (s *Service) state(c *gin.Context) {
-	kubeCli, err := clientpool.ExtractTokenAndGetClient(c.Request.Header)
-	if err != nil {
-		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
-
+	exps := s.listExperiments(c)
+	if exps == nil {
 		return
 	}
-
-	ns := c.Query("namespace")
-	if ns == "" && !s.config.ClusterScoped && s.config.TargetNamespace != "" {
-		ns = s.config.TargetNamespace
-
-		s.log.V(1).Info("Replace query namespace", "ns", ns)
+	var counts status.AllChaosStatus
+	for _, exp := range exps {
+		switch exp.Status {
+		case status.Injecting:
+			counts.Injecting++
+		case status.Running:
+			counts.Running++
+		case status.Finished:
+			counts.Finished++
+		case status.Paused:
+			counts.Paused++
+		case status.Deleting:
+			counts.Deleting++
+		}
 	}
-
-	allChaosStatus := status.AllChaosStatus{}
-
-	g, ctx := errgroup.WithContext(c.Request.Context())
-	m := &sync.Mutex{}
-
-	var listOptions []client.ListOption
-	listOptions = append(listOptions, &client.ListOptions{Namespace: ns})
-
-	for _, chaosKind := range v1alpha1.AllKinds() {
-		list := chaosKind.SpawnList()
-
-		g.Go(func() error {
-			if err := kubeCli.List(ctx, list, listOptions...); err != nil {
-				return err
-			}
-			m.Lock()
-
-			for _, item := range list.GetItems() {
-				s := status.GetChaosStatus(item.(v1alpha1.InnerObject))
-
-				switch s {
-				case status.Injecting:
-					allChaosStatus.Injecting++
-				case status.Running:
-					allChaosStatus.Running++
-				case status.Finished:
-					allChaosStatus.Finished++
-				case status.Paused:
-					allChaosStatus.Paused++
-				}
-			}
-
-			m.Unlock()
-			return nil
-		})
-	}
-
-	if err = g.Wait(); err != nil {
-		u.SetAPImachineryError(c, err)
-
-		return
-	}
-
-	c.JSON(http.StatusOK, allChaosStatus)
+	c.JSON(http.StatusOK, counts)
 }

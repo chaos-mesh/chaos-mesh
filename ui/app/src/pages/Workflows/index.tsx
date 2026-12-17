@@ -14,6 +14,8 @@
  * limitations under the License.
  *
  */
+import { retryRead } from '@/api/interceptors'
+import { useReadAccess } from '@/api/readAccess'
 import Loading from '@/mui-extends/Loading'
 import PaperTop from '@/mui-extends/PaperTop'
 import Space from '@/mui-extends/Space'
@@ -35,6 +37,7 @@ import { v4 as uuidv4 } from 'uuid'
 
 import DataTable from '@/components/DataTable'
 import NotFound from '@/components/NotFound'
+import ReadError from '@/components/ReadError'
 import StatusLabel from '@/components/StatusLabel'
 import i18n, { T } from '@/components/T'
 
@@ -55,12 +58,16 @@ const Workflows = () => {
 
   const { setAlert, setConfirm } = useComponentActions()
 
+  const access = useReadAccess()
   const {
     data: workflows,
+    error,
     isLoading,
     refetch,
   } = useGetWorkflows(undefined, {
     query: {
+      retry: retryRead,
+      enabled: access.workflow,
       select: transformWorkflows,
     },
   })
@@ -184,7 +191,12 @@ const Workflows = () => {
     <>
       <Grow in={!isLoading} style={{ transformOrigin: '0 0 0' }}>
         <div style={{ height: '100%' }}>
-          {workflows && workflows.length > 0 ? (
+          {access.error || error || (access.ready && !access.workflow) ? (
+            <Space>
+              <NewWorkflow />
+              <ReadError error={access.error || error} denied={access.ready && !access.workflow} />
+            </Space>
+          ) : !access.ready ? null : workflows && workflows.length > 0 ? (
             <Space>
               <PaperTop title="All Workflows" subtitle="Manage your workflows." h1 divider>
                 <NewWorkflow />

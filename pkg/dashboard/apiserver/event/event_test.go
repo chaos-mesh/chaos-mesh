@@ -331,6 +331,7 @@ var _ = Describe("event", func() {
 				matched, err := ConsistOf("workflow-uid", "node-uid-1", "node-uid-2").Match(uids)
 				return err == nil && matched
 			}), core.Filter{
+				Scopes:    []core.EventScope{{Namespace: "default", Kinds: []string{"Workflow"}, Name: "demo-workflow"}, {Namespace: "default", Kinds: []string{"WorkflowNode"}}},
 				Namespace: "default",
 				Start:     "0001-01-01 00:00:00",
 				End:       "0001-01-01 00:00:00",

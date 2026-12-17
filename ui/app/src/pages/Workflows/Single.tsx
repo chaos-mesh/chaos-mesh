@@ -14,6 +14,7 @@
  * limitations under the License.
  *
  */
+import { retryRead } from '@/api/interceptors'
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
 import Space from '@/mui-extends/Space'
@@ -31,6 +32,7 @@ import { useNavigate, useParams } from 'react-router'
 
 import EventsTimeline from '@/components/EventsTimeline'
 import NodeConfiguration from '@/components/ObjectConfiguration/Node'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 import { constructWorkflowTopology } from '@/lib/cytoscape'
@@ -83,17 +85,22 @@ const Single = () => {
   const [configOpen, setConfigOpen] = useState(false)
   const topologyRef = useRef<any>(null)
 
-  const { data: workflow } = useGetWorkflowsUid(uuid!, {
+  const { data: workflow, error } = useGetWorkflowsUid(uuid!, {
     query: {
+      retry: retryRead,
       select: transformWorkflow,
     },
   })
   const modalTitle = selected === 'workflow' ? workflow?.name : selected === 'node' ? data.name : ''
-  const { data: events } = useGetEventsWorkflowUid(uuid!, { limit: 999 })
+  const { data: events, error: eventError } = useGetEventsWorkflowUid(
+    uuid!,
+    { limit: 999, namespace: workflow?.namespace },
+    { query: { enabled: !!workflow?.namespace, retry: retryRead } },
+  )
   const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid()
 
   useEffect(() => {
-    if (workflow) {
+    if (workflow?.topology?.nodes && !workflow.topology.forbidden) {
       const topology = topologyRef.current!
 
       if (typeof topology === 'function') {
@@ -157,6 +164,7 @@ const Single = () => {
     onModalOpen()
   }
 
+  if (error) return <ReadError error={error} />
   return (
     <Root>
       <Grow in={true} style={{ transformOrigin: '0 0 0' }}>
@@ -181,12 +189,16 @@ const Single = () => {
             </Space>
             <Paper sx={{ display: 'flex', flexDirection: 'column', height: 450 }}>
               <PaperTop title={i18n('workflow.topology')} />
-              <div ref={topologyRef} style={{ flex: 1 }} />
+              {workflow?.topology?.forbidden ? <ReadError denied /> : <div ref={topologyRef} style={{ flex: 1 }} />}
             </Paper>
 
             <Grid container>
               <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                {eventError ? (
+                  <ReadError error={eventError} />
+                ) : (
+                  events && <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                )}
               </Grid>
               <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
                 <Paper sx={{ height: 600, p: 0 }}>
