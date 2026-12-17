@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
 	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -459,6 +463,40 @@ func TestWorkflowHTTPTaskRoundTrip(t *testing.T) {
 	for _, action := range []string{"render", "parse", "validate"} {
 		apiRequest(t, router, http.MethodPost, "/workflows/"+action+"-task/http", `{"name":`, http.StatusBadRequest)
 	}
+}
+
+func TestServerReportsOccupiedPort(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+
+	conf := &config.ChaosDashboardConfig{ListenHost: "127.0.0.1", ListenPort: listener.Addr().(*net.TCPAddr).Port}
+	err = register(fxtest.NewLifecycle(t), gin.New(), conf, logr.Discard())
+	require.ErrorContains(t, err, listener.Addr().String())
+}
+
+func TestServerRouteMetrics(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	var router *gin.Engine
+	app := fx.New(
+		fx.NopLogger,
+		fx.Supply(registry, logr.Discard(), &config.ChaosDashboardConfig{}, runtime.NewScheme()),
+		fx.Provide(func() (client.Client, core.ExperimentStore, core.ScheduleStore, core.WorkflowStore, core.EventStore) {
+			// The kinds endpoint does not access Kubernetes or storage.
+			return nil, nil, nil, nil, nil
+		}),
+		routerModule,
+		fx.Populate(&router),
+	)
+	require.NoError(t, app.Err())
+
+	apiRequest(t, router, http.MethodGet, "/common/kinds", "", http.StatusOK)
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	require.Len(t, families, 1)
+	require.Equal(t, "chaos_dashboard_http_request_duration_seconds", families[0].GetName())
+	require.Len(t, families[0].Metric, 1)
+	require.Equal(t, uint64(1), families[0].Metric[0].GetHistogram().GetSampleCount())
 }
 
 func TestServerRoutes(t *testing.T) {
