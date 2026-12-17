@@ -280,7 +280,7 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 	}
 
 	review := func(ns string) (bool, error) {
-		allowed, err := u.ReviewNamespaceAccess(ctx, auth, ns, "list")
+		allowed, err := u.CanListDashboardResource(ctx, auth, ns)
 		if apierrors.IsUnauthorized(err) {
 			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
 		} else if err != nil {
