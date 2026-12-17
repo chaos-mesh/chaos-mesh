@@ -114,6 +114,8 @@ func (s *Service) list(c *gin.Context) {
 		s.log.V(1).Info("Replace query namespace", "ns", ns)
 	}
 
+	var forbidden error
+	listed := false
 	exps := make([]*apiservertypes.Experiment, 0)
 	for k, chaosKind := range v1alpha1.AllKinds() {
 		if kind != "" && k != kind {
@@ -121,11 +123,15 @@ func (s *Service) list(c *gin.Context) {
 		}
 
 		list := chaosKind.SpawnList()
-		if err := kubeCli.List(context.Background(), list, &client.ListOptions{Namespace: ns}); err != nil {
+		if err := kubeCli.List(c.Request.Context(), list, &client.ListOptions{Namespace: ns}); err != nil {
+			if kind == "" && apierrors.IsForbidden(err) {
+				forbidden = err
+				continue
+			}
 			u.SetAPImachineryError(c, err)
-
 			return
 		}
+		listed = true
 
 		for _, item := range list.GetItems() {
 			chaosName := item.GetName()
@@ -145,6 +151,12 @@ func (s *Service) list(c *gin.Context) {
 				Status: status.GetChaosStatus(item.(v1alpha1.InnerObject)),
 			})
 		}
+	}
+
+	// An authorized list can be empty. Preserve the error when every kind was denied.
+	if !listed && forbidden != nil {
+		u.SetAPImachineryError(c, forbidden)
+		return
 	}
 
 	sort.Slice(exps, func(i, j int) bool {

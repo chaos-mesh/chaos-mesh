@@ -17,6 +17,7 @@ package apiserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -32,6 +33,7 @@ import (
 	"go.uber.org/fx/fxtest"
 	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8syaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -159,6 +161,38 @@ func apiResources() []apiResource {
 		{"schedules", `{"apiVersion":"chaos-mesh.org/v1alpha1","kind":"Schedule","metadata":{"name":"example","namespace":"target","annotations":{"keep":"value"}},"spec":{"schedule":"*/5 * * * *","type":"PodChaos","podChaos":{"action":"pod-kill","mode":"one","selector":{"namespaces":["target"]}}}}`, &v1alpha1.Schedule{}},
 		{"workflows", `{"apiVersion":"chaos-mesh.org/v1alpha1","kind":"Workflow","metadata":{"name":"example","namespace":"target","annotations":{"keep":"value"}},"spec":{"entry":"wait","templates":[{"name":"wait","templateType":"Suspend","deadline":"1s"}]}}`, &v1alpha1.Workflow{}},
 	}
+}
+
+func TestExperimentListWithPartialPermissions(t *testing.T) {
+	pod := apiResources()[0]
+	require.NoError(t, json.Unmarshal([]byte(pod.body), pod.object))
+	forbidden := apierrors.NewForbidden(v1alpha1.SchemeGroupVersion.WithResource("networkchaos").GroupResource(), "", errors.New("denied in the namespace target"))
+	var podErr error
+	router, _ := apiRouter(t, []client.Object{pod.object}, interceptor.Funcs{
+		List: func(ctx context.Context, kube client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*v1alpha1.PodChaosList); !ok {
+				return forbidden
+			}
+			if podErr != nil {
+				return podErr
+			}
+			return kube.List(ctx, list, opts...)
+		},
+	}, nil)
+
+	response := apiRequest(t, router, http.MethodGet, "/experiments?namespace=target", "", http.StatusOK)
+	var items []struct{ Name, Namespace string }
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &items))
+	require.Equal(t, []struct{ Name, Namespace string }{{"example", "target"}}, items)
+
+	response = apiRequest(t, router, http.MethodGet, "/experiments?name=absent", "", http.StatusOK)
+	require.JSONEq(t, "[]", response.Body.String())
+	apiRequest(t, router, http.MethodGet, "/experiments?kind=NetworkChaos", "", http.StatusUnauthorized)
+
+	podErr = forbidden
+	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusUnauthorized)
+	podErr = errors.New("list unavailable")
+	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusInternalServerError)
 }
 
 func TestServerReportsOccupiedPort(t *testing.T) {
