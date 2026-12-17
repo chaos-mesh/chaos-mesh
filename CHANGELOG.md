@@ -92,6 +92,9 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 ### Fixed
 
 - Limit the Dashboard namespace picker to namespaces the user can query and load archived experiment events in the selected namespace. [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
+- Stop the Controller Manager and its control plane cache on a single termination signal [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
+- Wait for Dashboard HTTP requests and background workers to finish before closing the database on shutdown [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
+- Report Dashboard HTTP listener failures at startup and record request durations for Dashboard API routes [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
 - Require `stress-cpu.load` to be between 1 and 100 in PhysicalMachineChaos and correct the field descriptions for stress, disk I/O, and network faults [#5339](https://github.com/chaos-mesh/chaos-mesh/pull/5339)
 - Fix controller manager startup with `clusterScoped=false` and support RemoteCluster kubeconfig Secrets in either the installation or target namespace [#5333](https://github.com/chaos-mesh/chaos-mesh/pull/5333)
 - Allow Dashboard users with namespace-scoped permissions to view and delete archived experiments in their namespace. Archive deletion now preserves unarchived experiments and their events. [#5338](https://github.com/chaos-mesh/chaos-mesh/pull/5338)

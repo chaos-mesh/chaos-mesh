@@ -85,14 +85,19 @@ func TestRegisterPropagatesCancellationAndStops(t *testing.T) {
 			<-release
 			return ctx.Err()
 		}}, experimentCleanup{cleanup: cleanup}, scheduleCleanup{cleanup: cleanup}, workflowCleanup{cleanup: cleanup}, &config.TTLConfig{ResyncPeriod: time.Nanosecond}, logr.Discard())
-		Register(ctx, c)
+		done := Register(ctx, c)
 		received := <-entered
 		cancel()
 		if !errors.Is(received.Err(), context.Canceled) {
 			t.Errorf("running cleanup context error = %v, want cancellation", received.Err())
 		}
+		select {
+		case <-done:
+			t.Fatal("controller stopped before cleanup finished")
+		default:
+		}
 		close(release)
-		synctest.Wait()
+		<-done
 		if calls != 1 {
 			t.Fatalf("cleanup ran %d times after cancellation", calls)
 		}
