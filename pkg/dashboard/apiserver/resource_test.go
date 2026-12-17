@@ -359,6 +359,38 @@ func TestStatusCheckTemplateErrors(t *testing.T) {
 	require.Empty(t, cms.Items)
 }
 
+func TestExperimentListWithPartialPermissions(t *testing.T) {
+	pod := apiResources()[0]
+	require.NoError(t, json.Unmarshal([]byte(pod.body), pod.object))
+	forbidden := apierrors.NewForbidden(v1alpha1.SchemeGroupVersion.WithResource("networkchaos").GroupResource(), "", errors.New("denied in the namespace target"))
+	var podErr error
+	router, _ := apiRouter(t, []client.Object{pod.object}, interceptor.Funcs{
+		List: func(ctx context.Context, kube client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*v1alpha1.PodChaosList); !ok {
+				return forbidden
+			}
+			if podErr != nil {
+				return podErr
+			}
+			return kube.List(ctx, list, opts...)
+		},
+	}, nil)
+
+	response := apiRequest(t, router, http.MethodGet, "/experiments?namespace=target", "", http.StatusOK)
+	var items []struct{ Name, Namespace string }
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &items))
+	require.Equal(t, []struct{ Name, Namespace string }{{"example", "target"}}, items)
+
+	response = apiRequest(t, router, http.MethodGet, "/experiments?name=absent", "", http.StatusOK)
+	require.JSONEq(t, "[]", response.Body.String())
+	apiRequest(t, router, http.MethodGet, "/experiments?kind=NetworkChaos", "", http.StatusUnauthorized)
+
+	podErr = forbidden
+	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusUnauthorized)
+	podErr = errors.New("list unavailable")
+	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusInternalServerError)
+}
+
 func TestListRespectsNamespaceAndName(t *testing.T) {
 	for _, resource := range apiResources()[:2] {
 		t.Run(resource.endpoint, func(t *testing.T) {
