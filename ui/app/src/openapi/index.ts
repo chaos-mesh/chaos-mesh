@@ -54,6 +54,7 @@ import type {
   GetTemplatesStatuschecksParams,
   GetTemplatesStatuschecksStatuscheckParams,
   GetWorkflowsParams,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   PostExperimentsBody,
   StatusAllChaosStatus,
@@ -2022,6 +2023,105 @@ export const usePostCommonPods = <TError = UtilsAPIError, TContext = unknown>(
 }
 
 /**
+ * @summary Get the namespaces the current user can query in the Dashboard.
+ */
+export const getCommonQueryNamespaces = (signal?: AbortSignal) => {
+  return customInstance<PkgDashboardApiserverCommonQueryNamespaces>({
+    url: `/common/query-namespaces`,
+    method: 'GET',
+    signal,
+  })
+}
+
+export const getGetCommonQueryNamespacesQueryKey = () => {
+  return [`/common/query-namespaces`] as const
+}
+
+export const getGetCommonQueryNamespacesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>>
+}) => {
+  const { query: queryOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetCommonQueryNamespacesQueryKey()
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommonQueryNamespaces>>> = ({ signal }) =>
+    getCommonQueryNamespaces(signal)
+
+  return { queryKey, queryFn, retry: 1, retryDelay: 3000, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommonQueryNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryNamespaces>>>
+export type GetCommonQueryNamespacesQueryError = UtilsAPIError
+
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the namespaces the current user can query in the Dashboard.
+ */
+
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCommonQueryNamespacesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
  * Get the rbac config according to the user's choice.
  * @summary Get the rbac config according to the user's choice.
  */
@@ -2108,6 +2208,48 @@ export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getComm
   }
 
   return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * @summary Validate a Dashboard token without enumerating namespaces.
+ */
+export const postCommonValidateToken = (signal?: AbortSignal) => {
+  return customInstance<void>({ url: `/common/validate-token`, method: 'POST', signal })
+}
+
+export const getPostCommonValidateTokenMutationKey = () => ['postCommonValidateToken'] as const
+
+export const getPostCommonValidateTokenMutationOptions = <TError = UtilsAPIError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
+}): UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext> => {
+  const mutationKey = getPostCommonValidateTokenMutationKey()
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } }
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCommonValidateToken>>, void> = () => {
+    return postCommonValidateToken()
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type PostCommonValidateTokenMutationResult = NonNullable<Awaited<ReturnType<typeof postCommonValidateToken>>>
+
+export type PostCommonValidateTokenMutationError = UtilsAPIError
+
+/**
+ * @summary Validate a Dashboard token without enumerating namespaces.
+ */
+export const usePostCommonValidateToken = <TError = UtilsAPIError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext> => {
+  return useMutation(getPostCommonValidateTokenMutationOptions(options), queryClient)
 }
 
 /**

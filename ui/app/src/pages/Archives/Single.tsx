@@ -48,11 +48,12 @@ const Single = () => {
   const { data: events, isLoading: loadingEvents } = useEventList(
     {
       object_id: uuid,
+      namespace: kind === 'experiment' ? archive?.namespace : undefined,
       limit: 999,
     },
-    kind !== 'workflow',
+    kind === 'schedule' || (kind === 'experiment' && !!archive?.namespace),
   )
-  const loading = kind === 'workflow' ? loadingArchives : loadingArchives && loadingEvents
+  const loading = loadingArchives || loadingEvents
 
   const YAML = () => (
     <Paper sx={{ height: kind === 'workflow' ? (theme) => `calc(100vh - 56px - ${theme.spacing(18)})` : 600, p: 0 }}>

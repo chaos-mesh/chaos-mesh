@@ -6800,6 +6800,11 @@ export interface StatusAllChaosStatus {
   running?: number
 }
 
+export interface PkgDashboardApiserverCommonQueryNamespaces {
+  all: boolean
+  namespaces: string[]
+}
+
 export type DeleteArchivesParams = {
   /**
    * uids

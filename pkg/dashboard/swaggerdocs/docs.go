@@ -808,6 +808,37 @@ const docTemplate = `{
                 }
             }
         },
+        "/common/query-namespaces": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "common"
+                ],
+                "summary": "Get the namespaces the current user can query in the Dashboard.",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_dashboard_apiserver_common.QueryNamespaces"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/common/rbac-config": {
             "get": {
                 "description": "Get the rbac config according to the user's choice.",
@@ -847,6 +878,31 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/common/validate-token": {
+            "post": {
+                "tags": [
+                    "common"
+                ],
+                "summary": "Validate a Dashboard token without enumerating namespaces.",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
                     "400": {
                         "description": "Bad Request",
@@ -7671,6 +7727,24 @@ const docTemplate = `{
                 "SIGRTMAXMINUS1",
                 "SIGRTMAX"
             ]
+        },
+        "pkg_dashboard_apiserver_common.QueryNamespaces": {
+            "type": "object",
+            "required": [
+                "all",
+                "namespaces"
+            ],
+            "properties": {
+                "all": {
+                    "type": "boolean"
+                },
+                "namespaces": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
         },
         "resource.Quantity": {
             "type": "object",

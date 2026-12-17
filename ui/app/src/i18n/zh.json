@@ -325,6 +325,8 @@
     "batchOperation": "批量操作",
     "cancel": "取消",
     "cancelEdit": "取消修改",
+    "noNamespaces": "你没有权限查询此 Dashboard 中的任何命名空间。",
+    "namespaceError": "无法加载命名空间权限。",
     "chooseNamespace": "选择命名空间",
     "close": "关闭",
     "configuration": "配置",

@@ -105,6 +105,9 @@ export const applyAPIAuthentication = (token: string | GCPToken) => {
 
 export const resetAPIAuthentication = () => http.interceptors.request.eject(tokenInterceptorId)
 
+export const isNamespacedRequest = (url: string) =>
+  /^\/(archives|events|experiments|schedules|workflows)(\/|$)/.test(url)
+
 let nsInterceptorId: number
 
 export const applyNSParam = (ns: string) => {
@@ -112,16 +115,23 @@ export const applyNSParam = (ns: string) => {
     http.interceptors.request.eject(nsInterceptorId)
   }
 
+  if (!ns || ns === 'All') return
+
   nsInterceptorId = http.interceptors.request.use((config) => {
+    const url = config.url ?? ''
+    // Single experiment archives are authorized in the namespace stored with the UID.
+    const experimentArchive =
+      /^\/archives\/[^/]+$/.test(url) && url !== '/archives/schedules' && url !== '/archives/workflows'
+    // Event lists supply repeated namespace parameters through their query hooks.
     if (
-      config.url !== '/events' &&
-      config.url !== '/events/page' &&
-      /state|workflows|schedules|experiments|events|archives$/g.test(config.url!)
+      isNamespacedRequest(url) &&
+      !experimentArchive &&
+      url !== '/events' &&
+      url !== '/events/page' &&
+      (config.method === 'get' || url.startsWith('/archives')) &&
+      config.params?.namespace == null
     ) {
-      config.params = {
-        ...config.params,
-        namespace: ns === 'All' ? null : ns,
-      }
+      config.params = { ...config.params, namespace: ns }
     }
 
     return config
