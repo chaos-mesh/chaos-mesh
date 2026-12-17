@@ -26,9 +26,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/types"
 	u "github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
@@ -62,14 +64,15 @@ func NewService(
 
 // Register archives RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
-	endpoint := r.Group("/archives")
-	endpoint.Use(func(c *gin.Context) {
+	archives := r.Group("/archives")
+	// Single experiments use the namespace stored with the archive.
+	archives.GET("/:uid", s.get)
+	archives.DELETE("/:uid", s.delete)
+
+	endpoint := archives.Group("", func(c *gin.Context) {
 		u.AuthMiddleware(c, s.conf)
 	})
-
 	endpoint.GET("", s.list)
-	endpoint.GET("/:uid", s.get)
-	endpoint.DELETE("/:uid", s.delete)
 	endpoint.DELETE("", s.batchDelete)
 
 	endpoint.GET("/schedules", s.listSchedule)
@@ -124,6 +127,81 @@ func (s *Service) list(c *gin.Context) {
 	c.JSON(http.StatusOK, archives)
 }
 
+func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
+	if c.Request.Method == http.MethodDelete && !exp.Archived {
+		return false
+	}
+	if !s.conf.ClusterScoped && s.conf.TargetNamespace != "" && exp.Namespace != s.conf.TargetNamespace {
+		return false
+	}
+	ns := c.Query("namespace")
+	return ns == "" || ns == exp.Namespace
+}
+
+func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
+	client, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return nil
+	}
+	ctx := c.Request.Context()
+	verb := "list"
+	if c.Request.Method == http.MethodDelete {
+		verb = "patch"
+	}
+
+	// A successful review authenticates the token even if the caller lacks
+	// cluster-wide access. Reuse the decision only for the exact namespace.
+	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
+	var allowed bool
+	if s.conf.SecurityMode {
+		allowed, err = u.ReviewNamespaceAccess(ctx, client, ns, verb)
+		if apierrors.IsUnauthorized(err) {
+			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
+			return nil
+		}
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil
+		}
+	}
+
+	exp, err := s.archive.FindByUID(ctx, c.Param("uid"))
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return nil
+	}
+	if err == nil && s.inExperimentScope(c, exp) {
+		if !s.conf.SecurityMode || ns != exp.Namespace {
+			allowed, err = u.ReviewNamespaceAccess(ctx, client, exp.Namespace, verb)
+			if err != nil {
+				u.SetAPImachineryError(c, err)
+				return nil
+			}
+		}
+		if allowed {
+			return exp
+		}
+		if c.Request.Method == http.MethodDelete {
+			readable, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "list")
+			if err != nil {
+				u.SetAPImachineryError(c, err)
+				return nil
+			}
+			if readable {
+				u.SetAPIError(c, u.ErrNoNamespacePrivilege.New("can't patch resource in this namespace"))
+				return nil
+			}
+		}
+	}
+	// Use the same response (including full_text) for missing and hidden archives.
+	u.SetAPIError(c, u.ErrNotFound.New("Archived experiment not found"))
+	return nil
+}
+
 // @Summary Get an archived chaos experiment.
 // @Description Get the archived chaos experiment's detail by uid.
 // @Tags archives
@@ -134,20 +212,25 @@ func (s *Service) list(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [get]
 func (s *Service) get(c *gin.Context) {
-	uid := c.Param("uid")
-	exp, err := s.archive.FindByUID(context.Background(), uid)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			u.SetAPIError(c, u.ErrNotFound.New("Experiment %s not found", uid))
-		} else {
-			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-		}
-
+	exp := s.authorizedExperiment(c)
+	if exp == nil {
 		return
 	}
 
-	chaos := v1alpha1.AllKinds()[exp.Kind].SpawnObject()
-	_ = json.Unmarshal([]byte(exp.Experiment), chaos)
+	chaosKind, ok := v1alpha1.AllKinds()[exp.Kind]
+	if !ok {
+		u.SetAPIError(c, u.ErrInternalServer.New("Archived experiment kind %s is not supported", exp.Kind))
+		return
+	}
+	chaos := chaosKind.SpawnObject()
+	if strings.TrimSpace(exp.Experiment) == "null" {
+		u.SetAPIError(c, u.ErrInternalServer.New("Archived experiment snapshot cannot be null"))
+		return
+	}
+	if err := json.Unmarshal([]byte(exp.Experiment), chaos); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
 
 	c.JSON(http.StatusOK, &types.ArchiveDetail{
 		Archive: types.Archive{
@@ -182,35 +265,20 @@ func (s *Service) get(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [delete]
 func (s *Service) delete(c *gin.Context) {
-	var (
-		err error
-		exp *core.Experiment
-	)
-
-	uid := c.Param("uid")
-
-	if exp, err = s.archive.FindByUID(context.Background(), uid); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrBadRequest.New("the archived experiment is not found"))
-		} else {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		}
+	exp := s.authorizedExperiment(c)
+	if exp == nil {
 		return
 	}
 
-	if err = s.archive.Delete(context.Background(), exp); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-	} else {
-		if err = s.event.DeleteByUID(context.Background(), uid); err != nil {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		} else {
-			c.JSON(http.StatusOK, u.ResponseSuccess)
-		}
+	if err := s.event.DeleteByUID(c.Request.Context(), exp.UID); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
 	}
+	if err := s.archive.Delete(c.Request.Context(), exp); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	c.JSON(http.StatusOK, u.ResponseSuccess)
 }
 
 // @Summary Delete the specified archived experiment.
@@ -229,20 +297,35 @@ func (s *Service) batchDelete(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(errors.New("uids cannot be empty")))
+		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
-	uidSlice = strings.Split(uids, ",")
+	for uid := range strings.SplitSeq(uids, ",") {
+		record, err := s.archive.FindByUID(c.Request.Context(), uid)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+			return
+		}
+		// Skip out-of-scope archives just like missing ones to avoid disclosing their existence.
+		if !s.inExperimentScope(c, record) {
+			continue
+		}
+		uidSlice = append(uidSlice, record.UID)
+	}
+	if len(uidSlice) == 0 {
+		c.JSON(http.StatusOK, u.ResponseSuccess)
+		return
+	}
 
-	if err = s.archive.DeleteByUIDs(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.event.DeleteByUIDs(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
-	if err = s.event.DeleteByUIDs(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.archive.DeleteByUIDs(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 

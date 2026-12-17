@@ -16,11 +16,13 @@
 package utils
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	authclient "k8s.io/client-go/kubernetes/typed/authorization/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
@@ -75,22 +77,12 @@ func AuthorizeNamespaces(c *gin.Context, namespaces []string) bool {
 		verb = "patch"
 	}
 	for _, ns := range namespaces {
-		sar := &authorizationv1.SelfSubjectAccessReview{
-			Spec: authorizationv1.SelfSubjectAccessReviewSpec{
-				ResourceAttributes: &authorizationv1.ResourceAttributes{
-					Namespace: ns,
-					Verb:      verb,
-					Group:     "chaos-mesh.org",
-					Resource:  "*",
-				},
-			},
-		}
-		result, err := kubeCli.SelfSubjectAccessReviews().Create(c.Request.Context(), sar, metav1.CreateOptions{})
+		allowed, err := ReviewNamespaceAccess(c.Request.Context(), kubeCli, ns, verb)
 		if err != nil {
 			SetAPImachineryError(c, ErrInternalServer.WrapWithNoMessage(err))
 			return false
 		}
-		if !result.Status.Allowed {
+		if !allowed {
 			if ns == "" {
 				SetAPIError(c, ErrNoClusterPrivilege.New("can't %s resource in the cluster", verb))
 			} else {
@@ -100,4 +92,23 @@ func AuthorizeNamespaces(c *gin.Context, namespaces []string) bool {
 		}
 	}
 	return true
+}
+
+// ReviewNamespaceAccess checks a Dashboard permission without writing an HTTP response.
+func ReviewNamespaceAccess(ctx context.Context, kubeCli authclient.AuthorizationV1Interface, ns, verb string) (bool, error) {
+	sar := &authorizationv1.SelfSubjectAccessReview{
+		Spec: authorizationv1.SelfSubjectAccessReviewSpec{
+			ResourceAttributes: &authorizationv1.ResourceAttributes{
+				Namespace: ns,
+				Verb:      verb,
+				Group:     "chaos-mesh.org",
+				Resource:  "*",
+			},
+		},
+	}
+	result, err := kubeCli.SelfSubjectAccessReviews().Create(ctx, sar, metav1.CreateOptions{})
+	if err != nil {
+		return false, err
+	}
+	return result.Status.Allowed, nil
 }
