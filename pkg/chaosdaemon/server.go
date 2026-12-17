@@ -162,7 +162,7 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 	}
 
 	if tlsConf != (tlsConfig{}) {
-		config, err := tlsConf.serverConfig()
+		config, err := tlsConf.serverConfig(daemonServer.rootLogger)
 		if err != nil {
 			return nil, err
 		}

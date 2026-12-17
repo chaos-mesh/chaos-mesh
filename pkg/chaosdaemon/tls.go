@@ -26,19 +26,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-logr/logr"
+
 	grpcUtils "github.com/chaos-mesh/chaos-mesh/pkg/grpc"
 )
 
 // Re-read the projected Secret at handshake time. A volume update can span
 // multiple file reads, so publish only a verified configuration and keep
 // the previous one only while its chain is still valid.
-func (files tlsConfig) serverConfig() (*tls.Config, error) {
+func (files tlsConfig) serverConfig(rootLogger logr.Logger) (*tls.Config, error) {
 	current, err := files.load()
 	if err != nil {
 		return nil, err
 	}
+	logger := slog.New(logr.ToSlogHandler(rootLogger))
 	var mu sync.Mutex
-	var lastWarning time.Time
+	var lastWarning, lastRejection time.Time
 	return &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		ClientAuth: tls.RequireAndVerifyClientCert,
@@ -48,11 +51,16 @@ func (files tlsConfig) serverConfig() (*tls.Config, error) {
 			next, err := files.load()
 			if err == nil {
 				current = next
-			} else if verifyServerCertificate(current) != nil {
+			} else if currentErr := verifyServerCertificate(current); currentErr != nil {
+				if time.Since(lastRejection) >= time.Minute {
+					lastRejection = time.Now()
+					logger.Error("Rejecting TLS handshake after reload failed and the previous certificate became invalid",
+						"error", err, "previousCertificateError", currentErr)
+				}
 				return nil, err
 			} else if time.Since(lastWarning) >= time.Minute {
 				lastWarning = time.Now()
-				slog.Warn("Failed to reload chaos-daemon TLS configuration, using the previous certificate", "error", err)
+				logger.Warn("Failed to reload TLS configuration, using the previous certificate", "error", err)
 			}
 			return current, nil
 		},
