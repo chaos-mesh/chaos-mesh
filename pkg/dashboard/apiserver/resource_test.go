@@ -31,6 +31,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
 	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -470,7 +471,7 @@ func TestServerReportsOccupiedPort(t *testing.T) {
 	defer listener.Close()
 
 	conf := &config.ChaosDashboardConfig{ListenHost: "127.0.0.1", ListenPort: listener.Addr().(*net.TCPAddr).Port}
-	err = register(gin.New(), conf, logr.Discard())
+	err = register(fxtest.NewLifecycle(t), gin.New(), conf, logr.Discard())
 	require.ErrorContains(t, err, listener.Addr().String())
 }
 

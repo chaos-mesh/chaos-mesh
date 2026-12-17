@@ -16,6 +16,8 @@
 package apiserver
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -54,18 +56,25 @@ var (
 	)
 )
 
-func register(r *gin.Engine, conf *config.ChaosDashboardConfig, logger logr.Logger) error {
+func register(lc fx.Lifecycle, r *gin.Engine, conf *config.ChaosDashboardConfig, logger logr.Logger) error {
 	listenAddr := net.JoinHostPort(conf.ListenHost, fmt.Sprintf("%d", conf.ListenPort))
 	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", listenAddr, err)
 	}
 
-	go func() {
-		if err := r.RunListener(listener); err != nil {
-			logger.Error(err, "dashboard HTTP server stopped")
-		}
-	}()
+	server := &http.Server{Handler: r.Handler()}
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go func() {
+				if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					logger.Error(err, "dashboard HTTP server stopped")
+				}
+			}()
+			return nil
+		},
+		OnStop: server.Shutdown,
+	})
 	return nil
 }
 
