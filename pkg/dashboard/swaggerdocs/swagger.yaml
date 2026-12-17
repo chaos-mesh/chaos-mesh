@@ -4592,6 +4592,18 @@ definitions:
     - SIGRTMAXMINUS2
     - SIGRTMAXMINUS1
     - SIGRTMAX
+  pkg_dashboard_apiserver_common.QueryNamespaces:
+    properties:
+      all:
+        type: boolean
+      namespaces:
+        items:
+          type: string
+        type: array
+    required:
+    - all
+    - namespaces
+    type: object
   resource.Quantity:
     properties:
       Format:
@@ -8666,6 +8678,26 @@ paths:
       summary: Get pods from Kubernetes cluster.
       tags:
       - common
+  /common/query-namespaces:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pkg_dashboard_apiserver_common.QueryNamespaces'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: Get the namespaces the current user can query in the Dashboard.
+      tags:
+      - common
   /common/rbac-config:
     get:
       description: Get the rbac config according to the user's choice.
@@ -8700,6 +8732,22 @@ paths:
           schema:
             $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
       summary: Get the rbac config according to the user's choice.
+      tags:
+      - common
+  /common/validate-token:
+    post:
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: Validate a Dashboard token without enumerating namespaces.
       tags:
       - common
   /events:

@@ -19,17 +19,18 @@ import type { EventPageResponse, GetEventsPageParams, GetEventsPageSort } from '
 import { useAuthStore } from '@/zustand/auth'
 
 interface EventListParams {
+  namespace?: string
   object_id?: string
   limit?: number
 }
 
-function useEventNamespace() {
-  const namespace = useAuthStore((state) => state.namespace)
+function useEventNamespace(override?: string) {
+  const namespace = useAuthStore((state) => override ?? state.namespace)
   return namespace === 'All' ? undefined : [namespace]
 }
 
 export function useEventList(params?: EventListParams, enabled = true) {
-  const namespace = useEventNamespace()
+  const namespace = useEventNamespace(params?.namespace)
   const objectID = params?.object_id
 
   return useGetEvents(
