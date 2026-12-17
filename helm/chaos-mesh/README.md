@@ -146,6 +146,8 @@ Key component settings:
 | `chaosDaemon.socketPath` | `/var/run/docker.sock` | Host container runtime socket |
 | `chaosDaemon.privileged` | `true` | Runs the daemon as a privileged container |
 | `chaosDaemon.mtls.enabled` | `true` | Enables mTLS between the controller manager and daemon |
+| `chaosDaemon.mtls.existingServerSecret` | `""` | Existing daemon server Secret, set together with the client Secret |
+| `chaosDaemon.mtls.existingClientSecret` | `""` | Existing controller client Secret |
 | `chaosDaemon.resourceProfile` | `light` | Resource baseline: `light`, `standard`, or `intensive` |
 | `dashboard.create` | `true` | Installs the dashboard |
 | `dashboard.securityMode` | `true` | Requires dashboard credentials |
@@ -160,7 +162,7 @@ Key component settings:
 | `serviceMonitor.enabled` | `false` | Creates Prometheus Operator ServiceMonitors |
 | `serviceMonitor.additionalLabels` | `{}` | Extra ServiceMonitor labels, e.g. the one Prometheus selects on |
 | `serviceMonitor.interval` | `""` | Scrape interval; empty uses the operator default |
-| `webhook.certManager.enabled` | `false` | Uses cert-manager for webhook and daemon certificates |
+| `webhook.certManager.enabled` | `false` | Uses cert-manager for the webhook and, unless external Secrets are specified, daemon certificates |
 | `bpfki.create` | `false` | Enables the `chaos-kernel` helper |
 | `chaosDlv.enable` | `false` | Adds the Delve debugging sidecar |
 
@@ -290,7 +292,34 @@ For an OIDC provider that uses a private CA, set `dashboard.oidcSecurityMode.caB
 
 ### Certificate management
 
-By default, Helm generates self-signed certificates and stores them in Secrets. You can instead supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together.
+#### Default Helm installs
+
+Helm issues the daemon server and controller client certificates together. The initial self-signed CA also signs the default webhook certificate. You can supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together for the webhook. Subsequent webhook issuance is independent of the daemon pair. The controller and the separate Chaosd client may still change on upgrade.
+
+Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair if the checksum of both Secrets' data and the five-year expiry recorded on the server Secret still match and the expiry has not passed. This detects changes to chart-issued credentials. Helm cannot validate arbitrary X.509 chains. Protect write access to the Secrets and annotations. Missing, modified, expired or legacy pairs without this metadata are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
+
+**Plan a maintenance window for the first upgrade.** Removing the old random Pod annotation can roll the daemon once. Use a daemon image with certificate reload support before relying on in-place updates. Changing the image, arguments or mounted Secret names still changes the Pod template. Follow the [upgrade safety check](#upgrade-safety-check) even for configuration-only upgrades.
+
+#### External Secrets and offline rendering
+
+`helm template` and Argo CD cannot read live Secrets. Default offline renders still generate new credentials. For stable daemon credentials, use cert-manager or pre-create two Secrets in the release namespace and set both names:
+
+```yaml
+chaosDaemon:
+  mtls:
+    existingServerSecret: mesh-daemon-server
+    existingClientSecret: mesh-controller-client
+```
+
+Each Secret must contain PEM files named `ca.crt`, `tls.crt` (leaf first, then intermediates) and `tls.key`. Use a dedicated shared CA bundle, a server certificate valid for `chaos-daemon.chaos-mesh.org` and a client certificate valid for client authentication. Keep CA private keys outside these Secrets. To migrate, provision the pair under new names before upgrading. Helm can remove old chart-owned Secrets. The chart neither creates nor rotates the external pair. These settings do not stabilize unrelated webhook or Chaosd credentials.
+
+#### Renewal
+
+Update each Secret in place. Once Kubernetes projects the files, new daemon handshakes load the server key pair and verify its chain and DNS name against the mounted CA bundle. Invalid updates leave the previous configuration active only while its chain remains valid. Startup requires valid files. New controller clients read their mounted files. Existing connections are not renegotiated.
+
+With the same CA, renew either leaf first. For a root change, distribute a bundle containing both roots to both sides, wait for projection, replace both leaves, then remove the old root after both sides have switched. A direct CA replacement, including Helm reissuance, can interrupt new connections while the Secrets propagate. The chart does not coordinate root rotation.
+
+#### cert-manager
 
 To delegate certificate creation to cert-manager, install cert-manager and its CRDs first, following the [cert-manager installation guide](https://cert-manager.io/docs/installation/helm/), then set:
 
@@ -300,7 +329,7 @@ webhook:
     enabled: true
 ```
 
-The chart then creates namespaced Issuers and Certificates for the admission webhook and daemon mTLS Secrets. Do not use Helm's `--dry-run` alone to validate this mode because Helm cannot discover CRDs that are not installed in the cluster; use `helm template` with the relevant API version when testing locally.
+The chart then creates namespaced Issuers and Certificates for the admission webhook. It also issues the daemon pair unless external Secret names are set. Do not use Helm's `--dry-run` alone to validate this mode because Helm cannot discover CRDs that are not installed in the cluster; use `helm template` with the relevant API version when testing locally.
 
 ### Pod Security Policy compatibility
 

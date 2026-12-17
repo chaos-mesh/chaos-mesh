@@ -50,6 +50,9 @@ var _ = Describe("Helm upgrade safety check", func() {
 		lists = map[string][]object{}
 		queries = nil
 		lookup = func(version, kind, namespace, _ string) (object, error) {
+			if kind == "Secret" {
+				return nil, nil
+			}
 			queries = append(queries, namespace+"/"+kind)
 			return object{"apiVersion": version, "kind": kind + "List", "items": lists[kind]}, nil
 		}
@@ -225,8 +228,13 @@ spec:
 		Expect(render()).To(MatchError(ContainSubstring("Upgrade check incomplete")))
 	})
 
-	It("skips lookups only for the requested revision and propagates access errors on the next upgrade", func() {
-		lookup = func(string, string, string, string) (object, error) { return nil, errors.New("forbidden") }
+	It("skips safety checks only for the requested revision and propagates access errors on the next upgrade", func() {
+		lookup = func(_, kind, _, _ string) (object, error) {
+			if kind == "Secret" {
+				return nil, nil
+			}
+			return nil, errors.New("forbidden")
+		}
 		values["skipCheckForRevision"] = 2
 		Expect(render()).To(Succeed())
 		release.Revision++

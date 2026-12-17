@@ -18,12 +18,9 @@ package chaosdaemon
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
@@ -165,26 +162,11 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 	}
 
 	if tlsConf != (tlsConfig{}) {
-		caCert, err := os.ReadFile(tlsConf.CaCert)
+		config, err := tlsConf.serverConfig(daemonServer.rootLogger)
 		if err != nil {
 			return nil, err
 		}
-		caCertPool := x509.NewCertPool()
-		caCertPool.AppendCertsFromPEM(caCert)
-
-		serverCert, err := tls.LoadX509KeyPair(tlsConf.Cert, tlsConf.Key)
-		if err != nil {
-			return nil, err
-		}
-
-		creds := credentials.NewTLS(&tls.Config{
-			Certificates: []tls.Certificate{serverCert},
-			ClientCAs:    caCertPool,
-			ClientAuth:   tls.RequireAndVerifyClientCert,
-			MinVersion:   tls.VersionTLS13,
-		})
-
-		grpcOpts = append(grpcOpts, grpc.Creds(creds))
+		grpcOpts = append(grpcOpts, grpc.Creds(credentials.NewTLS(config)))
 	}
 
 	s := grpc.NewServer(grpcOpts...)
