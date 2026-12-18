@@ -15,6 +15,8 @@
  *
  */
 import { useEventList } from '@/api/events'
+import { retryRead } from '@/api/interceptors'
+import { useReadAccess } from '@/api/readAccess'
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
 import { useGetExperiments, useGetSchedules, useGetWorkflows } from '@/openapi'
@@ -32,12 +34,13 @@ import type { ReactNode } from 'react'
 import EventsChart from '@/components/EventsChart'
 import EventsTimeline from '@/components/EventsTimeline'
 import NotFound from '@/components/NotFound'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 import TotalStatus from './TotalStatus'
 import Welcome from './Welcome'
 
-const NumPanel: ReactFCWithChildren<{ title: ReactNode; num?: number; background: ReactNode }> = ({
+const NumPanel: ReactFCWithChildren<{ title: ReactNode; num?: ReactNode; background: ReactNode }> = ({
   title,
   num,
   background,
@@ -109,10 +112,23 @@ export default function Dashboard() {
     },
   ]
 
-  const { data: experiments } = useGetExperiments()
-  const { data: schedules } = useGetSchedules()
-  const { data: workflows } = useGetWorkflows()
-  const { data: events } = useEventList()
+  const access = useReadAccess()
+  const { data: experiments, error: experimentError } = useGetExperiments(undefined, {
+    query: { enabled: access.experiment, retry: retryRead },
+  })
+  const { data: schedules, error: scheduleError } = useGetSchedules(undefined, {
+    query: { enabled: access.schedule, retry: retryRead },
+  })
+  const { data: workflows, error: workflowError } = useGetWorkflows(undefined, {
+    query: { enabled: access.workflow, retry: retryRead },
+  })
+  const { data: events, error: eventError } = useEventList()
+
+  const count = (allowed: boolean, items: unknown[] | undefined, error: unknown) => {
+    if (access.ready && !allowed) return '—'
+    if (error) return <ReadError error={error} />
+    return items?.length
+  }
 
   return (
     <TourProvider
@@ -143,36 +159,43 @@ export default function Dashboard() {
             <Grid item xs={4}>
               <NumPanel
                 title={i18n('experiments.title')}
-                num={experiments?.length}
+                num={count(access.experiment, experiments, experimentError)}
                 background={<ScienceOutlinedIcon color="primary" style={{ fontSize: '3em' }} />}
               />
             </Grid>
             <Grid item xs={4}>
               <NumPanel
                 title={i18n('schedules.title')}
-                num={schedules?.length}
+                num={count(access.schedule, schedules, scheduleError)}
                 background={<ScheduleIcon color="primary" style={{ fontSize: '3em' }} />}
               />
             </Grid>
             <Grid item xs={4}>
               <NumPanel
                 title={i18n('workflows.title')}
-                num={workflows?.length}
+                num={count(access.workflow, workflows, workflowError)}
                 background={<AccountTreeOutlinedIcon color="primary" style={{ fontSize: '3em' }} />}
               />
             </Grid>
             <Grid item xs={12}>
+              {access.ready && (!access.schedule || !access.workflow || !access.experiment) && (
+                <Typography variant="body2">{i18n('common.unavailableCounts')}</Typography>
+              )}
               <Welcome />
             </Grid>
             <Grid item xs={12}>
               <Paper>
                 <PaperTop title={i18n('common.timeline')} boxProps={{ mb: 3 }} />
-                {events &&
+                {eventError ? (
+                  <ReadError error={eventError} />
+                ) : (
+                  events &&
                   (animationDone ? (
                     <EventsChart events={events} position="relative" height={300} />
                   ) : (
                     <Box height={300} />
-                  ))}
+                  ))
+                )}
               </Paper>
             </Grid>
           </Grid>
@@ -181,18 +204,24 @@ export default function Dashboard() {
             <Grid item xs={12}>
               <Paper>
                 <PaperTop title={i18n('dashboard.totalStatus')} boxProps={{ sx: { mb: 3 } }} />
-                {experiments &&
+                {access.error || experimentError ? (
+                  <ReadError error={access.error || experimentError} />
+                ) : access.ready && !access.experiment ? (
+                  <ReadError denied />
+                ) : (
+                  experiments &&
                   (animationDone ? (
                     <TotalStatus position="relative" height={experiments.length > 0 ? 300 : '100%'} />
                   ) : (
                     <Box height={experiments.length > 0 ? 300 : '100%'}>
                       {experiments.length === 0 && <NotFound>{i18n('experiments.notFound')}</NotFound>}
                     </Box>
-                  ))}
+                  ))
+                )}
               </Paper>
             </Grid>
             <Grid item xs={12}>
-              {events && (
+              {!eventError && events && (
                 <EventsTimeline
                   events={events.slice(0, 6)}
                   paperProps={{

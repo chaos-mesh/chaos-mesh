@@ -6827,6 +6827,7 @@ export interface TypesSchedule {
 }
 
 export interface TypesScheduleDetail {
+  children_forbidden?: boolean
   created_at?: string
   experiment_uids?: string[]
   kind?: string
@@ -6919,6 +6920,7 @@ export interface CoreNode {
 }
 
 export interface CoreTopology {
+  forbidden?: boolean
   nodes?: CoreNode[]
 }
 
@@ -7071,6 +7073,13 @@ export type GetCommonPhysicalmachineLabelsParams = {
    * The physicalMachine's namespace list, split by ,
    */
   physicalMachineNamespaceList: string
+}
+
+export type GetCommonQueryKindsParams = {
+  /**
+   * Selected namespace, omitted for cluster-wide queries
+   */
+  namespace?: string
 }
 
 export type GetCommonRbacConfigParams = {
@@ -7321,6 +7330,10 @@ export type GetExperimentsStateParams = {
    * namespace
    */
   namespace?: string
+  /**
+   * filter by experiment kind
+   */
+  kind?: string
 }
 
 export type DeleteSchedulesParams = {

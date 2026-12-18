@@ -35,6 +35,7 @@ import {
   getGetCommonNamespacesResponseMock,
   getGetCommonPhysicalmachineAnnotationsResponseMock,
   getGetCommonPhysicalmachineLabelsResponseMock,
+  getGetCommonQueryKindsResponseMock,
   getGetCommonQueryNamespacesResponseMock,
   getGetCommonRbacConfigResponseMock,
   getGetEventsIdResponseMock,
@@ -117,6 +118,7 @@ export {
   getGetCommonPhysicalmachineLabelsResponseMock,
   getPostCommonPhysicalmachinesResponseMock,
   getPostCommonPodsResponseMock,
+  getGetCommonQueryKindsResponseMock,
   getGetCommonQueryNamespacesResponseMock,
   getGetCommonRbacConfigResponseMock,
   getGetEventsResponseMock,
@@ -680,6 +682,28 @@ export const getPostCommonPodsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getPostCommonPodsResponseMock(),
+        { status: 200 },
+      )
+    },
+    options,
+  )
+}
+
+export const getGetCommonQueryKindsMockHandler = (
+  overrideResponse?: string[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string[]> | string[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/common/query-kinds',
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0)
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetCommonQueryKindsResponseMock(),
         { status: 200 },
       )
     },
@@ -1553,6 +1577,7 @@ export const getChaosMeshDashboardAPIMock = () => [
   getGetCommonPhysicalmachineLabelsMockHandler(),
   getPostCommonPhysicalmachinesMockHandler(),
   getPostCommonPodsMockHandler(),
+  getGetCommonQueryKindsMockHandler(),
   getGetCommonQueryNamespacesMockHandler(),
   getGetCommonRbacConfigMockHandler(),
   getPostCommonValidateTokenMockHandler(),

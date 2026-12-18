@@ -808,6 +808,48 @@ const docTemplate = `{
                 }
             }
         },
+        "/common/query-kinds": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "common"
+                ],
+                "summary": "List resource kinds the current user can list in the selected scope.",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Selected namespace, omitted for cluster-wide queries",
+                        "name": "namespace",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/common/query-namespaces": {
             "get": {
                 "produces": [
@@ -1571,6 +1613,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "namespace",
                         "name": "namespace",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter by experiment kind",
+                        "name": "kind",
                         "in": "query"
                     }
                 ],
@@ -6944,6 +6992,9 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleDetail": {
             "type": "object",
             "properties": {
+                "children_forbidden": {
+                    "type": "boolean"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -7239,6 +7290,9 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Topology": {
             "type": "object",
             "properties": {
+                "forbidden": {
+                    "type": "boolean"
+                },
                 "nodes": {
                     "type": "array",
                     "items": {

@@ -52,7 +52,7 @@ const EventsChart: ReactFCWithChildren<EventsChartProps> = ({ events, ...rest })
   }, [events, theme])
 
   return (
-    <Box {...rest} ref={chartRef}>
+    <Box {...rest} key={events.length ? 'chart' : 'empty'} ref={chartRef}>
       {events.length === 0 && <NotFound>{i18n('events.notFound')}</NotFound>}
     </Box>
   )

@@ -385,7 +385,11 @@ func TestExperimentListWithPartialPermissions(t *testing.T) {
 	require.JSONEq(t, "[]", response.Body.String())
 	apiRequest(t, router, http.MethodGet, "/experiments?kind=NetworkChaos", "", http.StatusUnauthorized)
 
+	response = apiRequest(t, router, http.MethodGet, "/experiments/state?namespace=target", "", http.StatusOK)
+	require.JSONEq(t, `{"injecting":1,"running":0,"finished":0,"paused":0,"deleting":0}`, response.Body.String())
+	apiRequest(t, router, http.MethodGet, "/experiments/state?kind=NetworkChaos", "", http.StatusUnauthorized)
 	podErr = forbidden
+	apiRequest(t, router, http.MethodGet, "/experiments/state", "", http.StatusUnauthorized)
 	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusUnauthorized)
 	podErr = errors.New("list unavailable")
 	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusInternalServerError)

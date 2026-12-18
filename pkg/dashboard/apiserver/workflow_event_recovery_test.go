@@ -74,11 +74,15 @@ func newWorkflowEventsFixture(t *testing.T) workflowEventsFixture {
 		{"other-namespace", "target", "2026-01-02T12:50:00Z"},
 		{"child-a", "other", "2026-01-02T12:55:00Z"},
 	} {
+		kind, name := "WorkflowNode", row.uid
+		if row.uid == "workflow-id" {
+			kind, name = "Workflow", "example"
+		}
 		created, err := time.Parse(time.RFC3339, row.timestamp)
 		require.NoError(t, err)
 		require.NoError(t, fixture.events.Create(context.Background(), &core.Event{
 			ID: uint(i + 1), ObjectID: row.uid, Namespace: row.namespace, CreatedAt: created,
-			Name: row.uid, Kind: "WorkflowNode", Type: "Normal", Reason: "Observed", Message: row.timestamp,
+			Name: name, Kind: kind, Type: "Normal", Reason: "Observed", Message: row.timestamp,
 		}))
 	}
 	var rows []core.Event
@@ -143,6 +147,11 @@ func TestWorkflowEventsSelection(t *testing.T) {
 	fixture.assertUnchanged(t)
 }
 
+func TestWorkflowEventsRejectMismatchedNamespace(t *testing.T) {
+	fixture := newWorkflowEventsFixture(t)
+	apiRequest(t, fixture.router, http.MethodGet, workflowEventsPath+"?namespace=other", "", http.StatusNotFound)
+}
+
 func TestWorkflowEventsDatabaseRecovery(t *testing.T) {
 	for _, stage := range []struct{ name, table string }{
 		{"workflow lookup", "workflow_entities"}, {"event lookup", "events"},
@@ -167,7 +176,7 @@ func TestWorkflowEventsWorkflowStateRecovery(t *testing.T) {
 		name string
 		code int
 	}{
-		{"missing", http.StatusNotFound}, {"archived", http.StatusBadRequest},
+		{"missing", http.StatusNotFound}, {"archived", http.StatusOK},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := newWorkflowEventsFixture(t)
@@ -177,10 +186,11 @@ func TestWorkflowEventsWorkflowStateRecovery(t *testing.T) {
 				require.NoError(t, fixture.db.Model(&fixture.workflow).Update("archived", true).Error)
 			}
 			response := apiRequest(t, fixture.router, http.MethodGet, workflowEventsPath, "", scenario.code)
-			assertAPIError(t, response, scenario.code)
 			if scenario.name == "missing" {
+				assertAPIError(t, response, scenario.code)
 				require.NoError(t, fixture.db.Create(&fixture.workflow).Error)
 			} else {
+				fixture.assertResponse(t, response, 5, 1)
 				require.NoError(t, fixture.db.Model(&fixture.workflow).Update("archived", false).Error)
 			}
 			fixture.assertResponse(t, apiRequest(t, fixture.router, http.MethodGet, workflowEventsPath, "", http.StatusOK), 5, 2, 3, 1, 4)
