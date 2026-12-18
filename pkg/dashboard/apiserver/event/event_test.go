@@ -274,6 +274,38 @@ var _ = Describe("event", func() {
 	})
 
 	Context("CascadeFetchEventsForWorkflow", func() {
+		DescribeTable("uses the stored workflow identity for archived events", func(query string, status int) {
+			events := new(MockEventService)
+			workflows := new(MockWorkflowStore)
+			workflows.On("FindByUID", "workflow-uid").Return(&core.WorkflowEntity{
+				WorkflowMeta: core.WorkflowMeta{UID: "workflow-uid", Namespace: "default", Name: "demo-workflow", Archived: true},
+			}, nil)
+			if status == http.StatusOK {
+				events.On("ListByUIDListWithFilter", mock.Anything, []string{"workflow-uid"}, core.Filter{
+					Scopes:    []core.EventScope{{Namespace: "default", Kinds: []string{"Workflow"}, Name: "demo-workflow"}},
+					Namespace: "default",
+					Start:     "0001-01-01 00:00:00",
+					End:       "0001-01-01 00:00:00",
+				}).Return([]*core.Event{{ObjectID: "workflow-uid"}}, nil)
+			}
+			r := gin.New()
+			Register(r.Group("/api"), &Service{conf: &config.ChaosDashboardConfig{ClusterScoped: true}, event: events, workflowStore: workflows})
+			response := httptest.NewRecorder()
+			r.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/events/workflow/workflow-uid"+query, nil))
+			Expect(response.Code).To(Equal(status))
+			if status == http.StatusOK {
+				var rows []core.Event
+				Expect(json.Unmarshal(response.Body.Bytes(), &rows)).To(Succeed())
+				Expect(rows).To(HaveLen(1))
+				Expect(rows[0].ObjectID).To(Equal("workflow-uid"))
+			}
+			events.AssertExpectations(GinkgoT())
+			workflows.AssertExpectations(GinkgoT())
+		},
+			Entry("rejects a mismatched namespace", "?namespace=other", http.StatusNotFound),
+			Entry("returns only workflow events after archival", "", http.StatusOK),
+		)
+
 		It("sorts by CreatedAt and applies limit after batching", func() {
 			eventStore := new(MockEventService)
 			workflowStore := new(MockWorkflowStore)
@@ -342,7 +374,11 @@ var _ = Describe("event", func() {
 				Name:      "node-1",
 			}
 
-			eventStore.On("ListByUIDListWithFilter", mock.Anything, mock.AnythingOfType("[]string"), core.Filter{
+			eventStore.On("ListByUIDListWithFilter", mock.Anything, mock.MatchedBy(func(uids []string) bool {
+				matched, err := ConsistOf("workflow-uid", "node-uid-1", "node-uid-2").Match(uids)
+				return err == nil && matched
+			}), core.Filter{
+				Scopes:    []core.EventScope{{Namespace: "default", Kinds: []string{"Workflow"}, Name: "demo-workflow"}, {Namespace: "default", Kinds: []string{"WorkflowNode"}}},
 				Namespace: "default",
 				Start:     "0001-01-01 00:00:00",
 				End:       "0001-01-01 00:00:00",

@@ -60,7 +60,7 @@ func (s archiveRemovalStore) FindByUID(_ context.Context, uid string) (*core.Exp
 		namespace = "private-ns"
 	}
 	return &core.Experiment{
-		ExperimentMeta: core.ExperimentMeta{UID: uid, Kind: "PodChaos", Namespace: namespace, Archived: uid != "active"},
+		ExperimentMeta: core.ExperimentMeta{UID: uid, Name: uid, Kind: "PodChaos", Namespace: namespace, Archived: uid != "active"},
 		Experiment:     "{}",
 	}, nil
 }
@@ -160,6 +160,25 @@ var _ = Describe("Archived experiments", func() {
 		Expect(calls).To(BeEmpty())
 	}, Entry("read", http.MethodGet), Entry("delete", http.MethodDelete))
 
+	It("limits get to the named archive without granting delete access", func() {
+		calls := []string{}
+		router := secureRouter(&calls)
+		mockArchiveAuthorization(func(a authv1.ResourceAttributes) bool {
+			return a.Verb == "get" && a.Resource == "podchaos" && a.Namespace == "default" && a.Name == "first"
+		})
+		for _, tc := range []struct {
+			method, path string
+			code         int
+		}{
+			{"GET", "/first", 200}, {"GET", "/second", 404}, {"DELETE", "/first", 404},
+		} {
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(tc.method, "/api/archives"+tc.path, nil))
+			Expect(response.Code).To(Equal(tc.code))
+		}
+		Expect(calls).To(BeEmpty())
+	})
+
 	It("keeps the permission error for a viewer who can read but cannot delete", func() {
 		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
 			return attrs.Namespace == "private-ns" && attrs.Verb == "list"
@@ -197,12 +216,16 @@ var _ = Describe("Archived experiments", func() {
 			}
 			Expect(calls).To(Equal(wantCalls))
 			if verb != "" {
+				resource, name := "*", ""
+				if method == http.MethodGet {
+					resource, name = "podchaos", "first"
+				}
 				Expect(reviews).To(ConsistOf(authv1.ResourceAttributes{
-					Verb: verb, Namespace: namespace, Group: "chaos-mesh.org", Resource: "*",
+					Verb: verb, Namespace: namespace, Group: "chaos-mesh.org", Resource: resource, Name: name,
 				}))
 			}
 		},
-		Entry("detail without a namespace", "GET", "/first", "", 200, "list", "default", []string{}),
+		Entry("detail without a namespace", "GET", "/first", "", 200, "get", "default", []string{}),
 		Entry("deletion without a namespace", "DELETE", "/first", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
 		Entry("deletion with a matching namespace", "DELETE", "/first?namespace=default", "", 200, "patch", "default", []string{"events:first", "archive:first"}),
 		Entry("mismatched namespace", "GET", "/other?namespace=default", "", 404, "", "", []string{}),

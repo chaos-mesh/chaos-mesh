@@ -52,8 +52,11 @@ type experimentStore struct {
 }
 
 // ListMeta implements the core.ExperimentStore.ListMeta method.
-func (e *experimentStore) ListMeta(ctx context.Context, kind, namespace, name string, archived bool) ([]*core.ExperimentMeta, error) {
+func (e *experimentStore) ListMeta(ctx context.Context, kind, namespace, name string, archived bool, allowedKinds ...string) ([]*core.ExperimentMeta, error) {
 	db := e.db.WithContext(ctx).Table("experiments")
+	if allowedKinds != nil {
+		db = db.Where("kind IN ?", allowedKinds)
+	}
 	experiments := make([]*core.ExperimentMeta, 0)
 	query, args := constructQueryArgs(kind, namespace, name, "")
 

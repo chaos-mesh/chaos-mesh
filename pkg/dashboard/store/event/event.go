@@ -79,6 +79,7 @@ func (e *eventStore) ListByFilter(_ context.Context, filter core.Filter) ([]*cor
 }
 
 func listByFilter(statement *gorm.DB, filter core.Filter) ([]*core.Event, error) {
+	statement = restrictEvents(statement, filter.Scopes)
 	var (
 		events []*core.Event
 		limit  int

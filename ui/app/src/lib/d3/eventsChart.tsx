@@ -85,21 +85,7 @@ export default function gen({
     hours: 0.5,
   })
 
-  const colorPalette = d3
-    .scaleOrdinal<string, string>()
-    .range(d3.schemeTableau10)
-    .domain(events.map((d) => d.object_id!))
-
-  const allUniqueExperiments = [...new Set(events.map((d) => d.name + '/' + d.object_id))].map((d) => {
-    const [name, uuid] = d.split('/')
-
-    return {
-      name,
-      uuid,
-    }
-  })
-  const allUniqueUUIDs = allUniqueExperiments.map((d) => d.uuid)
-
+  const colorPalette = d3.scaleOrdinal<string, string>().range(d3.schemeTableau10)
   let zoom: d3.ZoomBehavior<SVGSVGElement, unknown>
 
   const svg = d3
@@ -130,7 +116,6 @@ export default function gen({
   const y = d3
     .scaleBand()
     .range([0, height - margin.top - margin.bottom])
-    .domain(allUniqueUUIDs)
     .padding(0.5)
   // gYAxisLeft
   svg
@@ -150,17 +135,10 @@ export default function gen({
     .attr('y1', margin.top)
     .attr('y2', height - 30)
 
-  const timelines = svg
+  const timelineRoot = svg
     .append('g')
     .attr('transform', `translate(${margin.left}, ${margin.top})`)
     .attr('stroke-opacity', 0.24)
-    .selectAll()
-    .data(allUniqueUUIDs)
-    .join('line')
-    .attr('y1', (d) => y(d)! + y.bandwidth() / 2)
-    .attr('y2', (d) => y(d)! + y.bandwidth() / 2)
-    .attr('x2', width - margin.right - margin.left)
-    .attr('stroke', colorPalette)
 
   // clipX
   svg
@@ -177,19 +155,17 @@ export default function gen({
   const legendsRoot = d3
     .select(document.createElement('div'))
     .attr('class', `chaos-events-legends${theme === 'light' ? '' : ' dark'}`)
-  if (enableLegends) {
-    legends()
-  }
-  function legends() {
+  function legends(objects: Event[]) {
     const legends = legendsRoot
-      .selectAll()
-      .data(allUniqueExperiments)
-      .enter()
-      .append('div')
-      .on('click', function (_, d) {
-        const _events = events.filter((e) => e.object_id === d.uuid)
-        const event = _events[0]
-
+      .selectAll<HTMLDivElement, Event>(':scope > div')
+      .data(objects, (event) => event.object_id!)
+      .join((enter) => {
+        const row = enter.append('div')
+        row.append('div').attr('class', 'square')
+        row.append('div').attr('class', 'experiment')
+        return row
+      })
+      .on('click', function (_, event) {
         svg
           .transition()
           .duration(750)
@@ -201,14 +177,10 @@ export default function gen({
               .translate(-x(DateTime.fromISO(event.created_at!)), 0),
           )
       })
+    legends.select('.square').style('background', (d) => colorPalette(d.object_id!))
     legends
-      .append('div')
-      .attr('class', 'square')
-      .attr('style', (d) => `background: ${colorPalette(d.uuid)};`)
-    legends
-      .insert('div')
-      .attr('class', 'experiment')
-      .attr('title', (d) => d.name)
+      .select('.experiment')
+      .attr('title', (d) => d.name!)
       .text((d) => _.truncate(d.name))
   }
 
@@ -240,9 +212,25 @@ export default function gen({
    * @param {Event[]} events
    */
   function update(events: Event[]) {
+    const objects = _.uniqBy(events, 'object_id')
+    const ids = objects.map((event) => event.object_id!)
+    y.domain(ids)
+    colorPalette.domain(ids)
+    const timelines = timelineRoot
+      .selectAll('line')
+      .data(ids)
+      .join('line')
+      .attr('y1', (d) => y(d)! + y.bandwidth() / 2)
+      .attr('y2', (d) => y(d)! + y.bandwidth() / 2)
+      .attr('x2', width - margin.right - margin.left)
+      .attr('stroke', colorPalette)
+
+    if (enableLegends) legends(objects)
+    tooltip.style('opacity', 0).style('z-index', -1).html('')
+
     const circles = gMain
-      .selectAll('circle')
-      .data(events)
+      .selectAll<SVGCircleElement, Event>('circle')
+      .data(events, (event) => String(event.id))
       .join((enter) => {
         const newCx = (d: Event) => newX(DateTime.fromISO(d.created_at!))
 

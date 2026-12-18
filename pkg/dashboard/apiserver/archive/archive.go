@@ -65,25 +65,25 @@ func NewService(
 // Register archives RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
 	archives := r.Group("/archives")
-	// Single experiments use the namespace stored with the archive.
-	archives.GET("/:uid", s.get)
+	authenticate := u.AuthenticateRecordRead(s.conf)
+	archives.GET("/:uid", authenticate, s.get)
 	archives.DELETE("/:uid", s.delete)
 
-	endpoint := archives.Group("", func(c *gin.Context) {
+	deletes := archives.Group("", func(c *gin.Context) {
 		u.AuthMiddleware(c, s.conf)
 	})
-	endpoint.GET("", s.list)
-	endpoint.DELETE("", s.batchDelete)
+	archives.GET("", s.list)
+	deletes.DELETE("", s.batchDelete)
 
-	endpoint.GET("/schedules", s.listSchedule)
-	endpoint.GET("/schedules/:uid", s.detailSchedule)
-	endpoint.DELETE("/schedules/:uid", s.deleteSchedule)
-	endpoint.DELETE("/schedules", s.batchDeleteSchedule)
+	archives.GET("/schedules", s.listSchedule)
+	archives.GET("/schedules/:uid", authenticate, s.detailSchedule)
+	deletes.DELETE("/schedules/:uid", s.deleteSchedule)
+	deletes.DELETE("/schedules", s.batchDeleteSchedule)
 
-	endpoint.GET("/workflows", s.listWorkflow)
-	endpoint.GET("/workflows/:uid", s.detailWorkflow)
-	endpoint.DELETE("/workflows/:uid", s.deleteWorkflow)
-	endpoint.DELETE("/workflows", s.batchDeleteWorkflow)
+	archives.GET("/workflows", s.listWorkflow)
+	archives.GET("/workflows/:uid", authenticate, s.detailWorkflow)
+	deletes.DELETE("/workflows/:uid", s.deleteWorkflow)
+	deletes.DELETE("/workflows", s.batchDeleteWorkflow)
 }
 
 // @Summary Get archived chaos experiments.
@@ -105,7 +105,15 @@ func (s *Service) list(c *gin.Context) {
 		ns = s.conf.TargetNamespace
 	}
 
-	metas, err := s.archive.ListMeta(context.Background(), kind, ns, name, true)
+	kinds := u.ExperimentKinds
+	if _, ok := v1alpha1.AllKinds()[kind]; ok {
+		kinds = []string{kind}
+	}
+	allowed, ok := u.AuthorizeList(c, ns, kinds)
+	if !ok {
+		return
+	}
+	metas, err := s.archive.ListMeta(c.Request.Context(), kind, ns, name, true, allowed...)
 	if err != nil {
 		c.Status(http.StatusInternalServerError)
 		_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
@@ -128,7 +136,7 @@ func (s *Service) list(c *gin.Context) {
 }
 
 func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
-	if c.Request.Method == http.MethodDelete && !exp.Archived {
+	if !exp.Archived {
 		return false
 	}
 	if !s.conf.ClusterScoped && s.conf.TargetNamespace != "" && exp.Namespace != s.conf.TargetNamespace {
@@ -138,18 +146,13 @@ func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
 	return ns == "" || ns == exp.Namespace
 }
 
-func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
+func (s *Service) experimentForDelete(c *gin.Context) *core.Experiment {
 	client, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
 	if err != nil {
 		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 		return nil
 	}
 	ctx := c.Request.Context()
-	verb := "list"
-	if c.Request.Method == http.MethodDelete {
-		verb = "patch"
-	}
-
 	// A successful review authenticates the token even if the caller lacks
 	// cluster-wide access. Reuse the decision only for the exact namespace.
 	ns := c.Query("namespace")
@@ -158,7 +161,7 @@ func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
 	}
 	var allowed bool
 	if s.conf.SecurityMode {
-		allowed, err = u.ReviewNamespaceAccess(ctx, client, ns, verb)
+		allowed, err = u.ReviewNamespaceAccess(ctx, client, ns, "patch")
 		if apierrors.IsUnauthorized(err) {
 			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
 			return nil
@@ -176,7 +179,7 @@ func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
 	}
 	if err == nil && s.inExperimentScope(c, exp) {
 		if !s.conf.SecurityMode || ns != exp.Namespace {
-			allowed, err = u.ReviewNamespaceAccess(ctx, client, exp.Namespace, verb)
+			allowed, err = u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "patch")
 			if err != nil {
 				u.SetAPImachineryError(c, err)
 				return nil
@@ -185,16 +188,14 @@ func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
 		if allowed {
 			return exp
 		}
-		if c.Request.Method == http.MethodDelete {
-			readable, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "list")
-			if err != nil {
-				u.SetAPImachineryError(c, err)
-				return nil
-			}
-			if readable {
-				u.SetAPIError(c, u.ErrNoNamespacePrivilege.New("can't patch resource in this namespace"))
-				return nil
-			}
+		readable, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "list")
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil
+		}
+		if readable {
+			u.SetAPIError(c, u.ErrNoNamespacePrivilege.New("can't patch resource in this namespace"))
+			return nil
 		}
 	}
 	// Use the same response (including full_text) for missing and hidden archives.
@@ -212,8 +213,15 @@ func (s *Service) authorizedExperiment(c *gin.Context) *core.Experiment {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [get]
 func (s *Service) get(c *gin.Context) {
-	exp := s.authorizedExperiment(c)
-	if exp == nil {
+	exp, err := s.archive.FindByUID(c.Request.Context(), c.Param("uid"))
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	if err != nil || !u.CanGetRecord(c, s.conf, exp.Namespace, exp.Kind, exp.Name) {
+		if !c.IsAborted() {
+			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment not found"))
+		}
 		return
 	}
 
@@ -265,7 +273,7 @@ func (s *Service) get(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [delete]
 func (s *Service) delete(c *gin.Context) {
-	exp := s.authorizedExperiment(c)
+	exp := s.experimentForDelete(c)
 	if exp == nil {
 		return
 	}
@@ -344,8 +352,14 @@ func (s *Service) batchDelete(c *gin.Context) {
 func (s *Service) listSchedule(c *gin.Context) {
 	name := c.Query("name")
 	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
 
-	metas, err := s.archiveSchedule.ListMeta(context.Background(), ns, name, true)
+	if _, ok := u.AuthorizeList(c, ns, []string{v1alpha1.KindSchedule}); !ok {
+		return
+	}
+	metas, err := s.archiveSchedule.ListMeta(c.Request.Context(), ns, name, true)
 	if err != nil {
 		c.Status(http.StatusInternalServerError)
 		_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
@@ -388,11 +402,10 @@ func (s *Service) detailSchedule(c *gin.Context) {
 		return
 	}
 
-	exp, err := s.archiveSchedule.FindByUID(context.Background(), uid)
+	exp, err := s.archiveSchedule.FindByUID(c.Request.Context(), uid)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusNotFound)
-			_ = c.Error(u.ErrBadRequest.New("the archived schedule is not found"))
+			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
 		} else {
 			c.Status(http.StatusInternalServerError)
 			_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
@@ -400,6 +413,12 @@ func (s *Service) detailSchedule(c *gin.Context) {
 		return
 	}
 
+	if !u.CanGetRecord(c, s.conf, exp.Namespace, v1alpha1.KindSchedule, exp.Name) {
+		if !c.IsAborted() {
+			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
+		}
+		return
+	}
 	sch := &v1alpha1.Schedule{}
 	if err := json.Unmarshal([]byte(exp.Schedule), &sch); err != nil {
 		c.Status(http.StatusInternalServerError)
@@ -521,8 +540,14 @@ func (s *Service) batchDeleteSchedule(c *gin.Context) {
 func (s *Service) listWorkflow(c *gin.Context) {
 	name := c.Query("name")
 	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
 
-	metas, err := s.workflowStore.ListMeta(context.Background(), ns, name, true)
+	if _, ok := u.AuthorizeList(c, ns, []string{v1alpha1.KindWorkflow}); !ok {
+		return
+	}
+	metas, err := s.workflowStore.ListMeta(c.Request.Context(), ns, name, true)
 	if err != nil {
 		c.Status(http.StatusInternalServerError)
 		_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
@@ -565,11 +590,10 @@ func (s *Service) detailWorkflow(c *gin.Context) {
 		return
 	}
 
-	meta, err := s.workflowStore.FindByUID(context.Background(), uid)
+	meta, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrBadRequest.New("the archived workflow is not found"))
+			u.SetAPIError(c, u.ErrNotFound.New("the archived workflow is not found"))
 		} else {
 			c.Status(http.StatusInternalServerError)
 			_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
@@ -577,6 +601,12 @@ func (s *Service) detailWorkflow(c *gin.Context) {
 		return
 	}
 
+	if !u.CanGetRecord(c, s.conf, meta.Namespace, v1alpha1.KindWorkflow, meta.Name) {
+		if !c.IsAborted() {
+			u.SetAPIError(c, u.ErrNotFound.New("the archived workflow is not found"))
+		}
+		return
+	}
 	workflow := &v1alpha1.Workflow{}
 	if err := json.Unmarshal([]byte(meta.Workflow), &workflow); err != nil {
 		c.Status(http.StatusInternalServerError)

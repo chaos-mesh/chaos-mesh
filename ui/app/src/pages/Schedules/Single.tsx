@@ -15,6 +15,7 @@
  *
  */
 import { useEventList } from '@/api/events'
+import { retryRead } from '@/api/interceptors'
 import Loading from '@/mui-extends/Loading'
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
@@ -24,7 +25,7 @@ import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline'
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
-import { Box, Button, Grid, Grow } from '@mui/material'
+import { Alert, Box, Button, Grid, Grow } from '@mui/material'
 import yaml from 'js-yaml'
 import { lazy } from 'react'
 import { useIntl } from 'react-intl'
@@ -32,7 +33,8 @@ import { useNavigate, useParams } from 'react-router'
 
 import EventsTimeline from '@/components/EventsTimeline'
 import ObjectConfiguration from '@/components/ObjectConfiguration'
-import i18n from '@/components/T'
+import ReadError from '@/components/ReadError'
+import i18n, { T } from '@/components/T'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
@@ -44,9 +46,17 @@ const Single = () => {
 
   const { setConfirm, setAlert } = useComponentActions()
 
-  const { data: schedule, isLoading: isLoading1, refetch } = useGetSchedulesUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useEventList({ object_id: uuid, limit: 999 })
-  const loading = isLoading1 || isLoading2
+  const {
+    data: schedule,
+    isLoading: loading,
+    error,
+    refetch,
+  } = useGetSchedulesUid(uuid!, { query: { retry: retryRead } })
+  const { data: events, error: eventError } = useEventList(
+    { object_id: uuid, limit: 999, namespace: schedule?.namespace },
+    !!schedule?.namespace,
+  )
+
   const { mutateAsync: deleteSchedules } = useDeleteSchedulesUid()
   const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()
   const { mutateAsync: startSchedules } = usePutSchedulesStartUid()
@@ -120,6 +130,7 @@ const Single = () => {
     }
   }
 
+  if (error) return <ReadError error={error} />
   return (
     <>
       <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
@@ -158,14 +169,28 @@ const Single = () => {
 
             <Paper>{schedule && <ObjectConfiguration config={schedule} inSchedule />}</Paper>
 
+            {schedule?.children_forbidden && (
+              <Alert severity="warning">
+                <T
+                  id="common.childrenDenied"
+                  values={{ resource: schedule.kind === 'Workflow' ? 'workflows' : schedule.kind?.toLowerCase() }}
+                />
+              </Alert>
+            )}
             <Grid container>
               <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <Paper sx={{ display: 'flex', flexDirection: 'column', height: 600 }}>
-                  <PaperTop title={i18n('events.title')} boxProps={{ mb: 3 }} />
-                  <Box flex={1} overflow="scroll">
-                    {events && <EventsTimeline events={events} />}
-                  </Box>
-                </Paper>
+                {eventError ? (
+                  <ReadError error={eventError} />
+                ) : (
+                  events && (
+                    <Paper sx={{ display: 'flex', flexDirection: 'column', height: 600 }}>
+                      <PaperTop title={i18n('events.title')} boxProps={{ mb: 3 }} />
+                      <Box flex={1} overflow="scroll">
+                        <EventsTimeline events={events} />
+                      </Box>
+                    </Paper>
+                  )
+                )}
               </Grid>
               <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
                 <Paper sx={{ height: 600, p: 0 }}>

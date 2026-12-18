@@ -3758,6 +3758,8 @@ definitions:
     type: object
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleDetail:
     properties:
+      children_forbidden:
+        type: boolean
       created_at:
         type: string
       experiment_uids:
@@ -3968,6 +3970,8 @@ definitions:
     - ScheduleNode
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Topology:
     properties:
+      forbidden:
+        type: boolean
       nodes:
         items:
           $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Node'
@@ -8492,6 +8496,33 @@ paths:
       summary: Get pods from Kubernetes cluster.
       tags:
       - common
+  /common/query-kinds:
+    get:
+      parameters:
+      - description: Selected namespace, omitted for cluster-wide queries
+        in: query
+        name: namespace
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: string
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: List resource kinds the current user can list in the selected scope.
+      tags:
+      - common
   /common/query-namespaces:
     get:
       produces:
@@ -9079,6 +9110,10 @@ paths:
       - description: namespace
         in: query
         name: namespace
+        type: string
+      - description: filter by experiment kind
+        in: query
+        name: kind
         type: string
       produces:
       - application/json
