@@ -16,7 +16,6 @@
 package archive
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -29,6 +28,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/types"
 	u "github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
@@ -37,24 +37,24 @@ import (
 
 // Service defines a handler service for archives.
 type Service struct {
-	archive         core.ExperimentStore
-	archiveSchedule core.ScheduleStore
-	event           core.EventStore
+	experimentStore core.ExperimentStore
+	scheduleStore   core.ScheduleStore
+	eventStore      core.EventStore
 	workflowStore   core.WorkflowStore
 	conf            *config.ChaosDashboardConfig
 }
 
 func NewService(
-	archive core.ExperimentStore,
-	archiveSchedule core.ScheduleStore,
-	event core.EventStore,
+	experimentStore core.ExperimentStore,
+	scheduleStore core.ScheduleStore,
+	eventStore core.EventStore,
 	workflowStore core.WorkflowStore,
 	conf *config.ChaosDashboardConfig,
 ) *Service {
 	return &Service{
-		archive:         archive,
-		archiveSchedule: archiveSchedule,
-		event:           event,
+		experimentStore: experimentStore,
+		scheduleStore:   scheduleStore,
+		eventStore:      eventStore,
 		workflowStore:   workflowStore,
 		conf:            conf,
 	}
@@ -62,25 +62,26 @@ func NewService(
 
 // Register archives RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
-	endpoint := r.Group("/archives")
-	endpoint.Use(func(c *gin.Context) {
+	archives := r.Group("/archives")
+	authenticate := u.AuthenticateRecordRead(s.conf)
+	archives.GET("/:uid", authenticate, s.get)
+	archives.DELETE("/:uid", authenticate, s.delete)
+
+	deletes := archives.Group("", func(c *gin.Context) {
 		u.AuthMiddleware(c, s.conf)
 	})
+	archives.GET("", s.list)
+	deletes.DELETE("", s.batchDelete)
 
-	endpoint.GET("", s.list)
-	endpoint.GET("/:uid", s.get)
-	endpoint.DELETE("/:uid", s.delete)
-	endpoint.DELETE("", s.batchDelete)
+	archives.GET("/schedules", s.listSchedule)
+	archives.GET("/schedules/:uid", authenticate, s.detailSchedule)
+	deletes.DELETE("/schedules/:uid", s.deleteSchedule)
+	deletes.DELETE("/schedules", s.batchDeleteSchedule)
 
-	endpoint.GET("/schedules", s.listSchedule)
-	endpoint.GET("/schedules/:uid", s.detailSchedule)
-	endpoint.DELETE("/schedules/:uid", s.deleteSchedule)
-	endpoint.DELETE("/schedules", s.batchDeleteSchedule)
-
-	endpoint.GET("/workflows", s.listWorkflow)
-	endpoint.GET("/workflows/:uid", s.detailWorkflow)
-	endpoint.DELETE("/workflows/:uid", s.deleteWorkflow)
-	endpoint.DELETE("/workflows", s.batchDeleteWorkflow)
+	archives.GET("/workflows", s.listWorkflow)
+	archives.GET("/workflows/:uid", authenticate, s.detailWorkflow)
+	deletes.DELETE("/workflows/:uid", s.deleteWorkflow)
+	deletes.DELETE("/workflows", s.batchDeleteWorkflow)
 }
 
 // @Summary Get archived chaos experiments.
@@ -102,10 +103,17 @@ func (s *Service) list(c *gin.Context) {
 		ns = s.conf.TargetNamespace
 	}
 
-	metas, err := s.archive.ListMeta(context.Background(), kind, ns, name, true)
+	kinds := u.ExperimentKinds
+	if _, ok := v1alpha1.AllKinds()[kind]; ok {
+		kinds = []string{kind}
+	}
+	allowed, ok := u.AuthorizeList(c, ns, kinds)
+	if !ok {
+		return
+	}
+	metas, err := s.experimentStore.ListMeta(c.Request.Context(), kind, ns, name, true, allowed...)
 	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
+		u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		return
 	}
 
@@ -124,6 +132,53 @@ func (s *Service) list(c *gin.Context) {
 	c.JSON(http.StatusOK, archives)
 }
 
+func (s *Service) inExperimentScope(c *gin.Context, exp *core.Experiment) bool {
+	if !exp.Archived {
+		return false
+	}
+	if !s.conf.ClusterScoped && s.conf.TargetNamespace != "" && exp.Namespace != s.conf.TargetNamespace {
+		return false
+	}
+	ns := c.Query("namespace")
+	return ns == "" || ns == exp.Namespace
+}
+
+func (s *Service) experimentForDelete(c *gin.Context) *core.Experiment {
+	client, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return nil
+	}
+	ctx := c.Request.Context()
+	exp, err := s.experimentStore.FindByUID(ctx, c.Param("uid"))
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return nil
+	}
+	if err == nil && s.inExperimentScope(c, exp) {
+		allowed, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "patch")
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil
+		}
+		if allowed {
+			return exp
+		}
+		readable, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "list")
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil
+		}
+		if readable {
+			u.SetAPIError(c, u.ErrNoNamespacePrivilege.New("can't patch resource in this namespace"))
+			return nil
+		}
+	}
+	// Use the same response (including full_text) for missing and hidden archives.
+	u.SetAPIError(c, u.ErrNotFound.New("Archived experiment not found"))
+	return nil
+}
+
 // @Summary Get an archived chaos experiment.
 // @Description Get the archived chaos experiment's detail by uid.
 // @Tags archives
@@ -134,29 +189,39 @@ func (s *Service) list(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [get]
 func (s *Service) get(c *gin.Context) {
-	uid := c.Param("uid")
-	exp, err := s.archive.FindByUID(context.Background(), uid)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
-		} else {
-			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+	exp, err := s.experimentStore.FindByUID(c.Request.Context(), c.Param("uid"))
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	if err != nil || !u.CanGetRecord(c, s.conf, exp.Namespace, exp.Kind, exp.Name) {
+		if !c.IsAborted() {
+			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment not found"))
 		}
-
 		return
 	}
 
-	chaos := v1alpha1.AllKinds()[exp.Kind].SpawnObject()
-	_ = json.Unmarshal([]byte(exp.Experiment), chaos)
+	chaosKind, ok := v1alpha1.AllKinds()[exp.Kind]
+	if !ok {
+		u.SetAPIError(c, u.ErrInternalServer.New("Archived experiment kind %s is not supported", exp.Kind))
+		return
+	}
+	chaos := chaosKind.SpawnObject()
+	if strings.TrimSpace(exp.Experiment) == "null" {
+		u.SetAPIError(c, u.ErrInternalServer.New("Archived experiment snapshot cannot be null"))
+		return
+	}
+	if err := json.Unmarshal([]byte(exp.Experiment), chaos); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
 
 	c.JSON(http.StatusOK, &types.ArchiveDetail{
-		Archive: types.Archive{
-			UID:       exp.UID,
-			Kind:      exp.Kind,
-			Name:      exp.Name,
-			Namespace: exp.Namespace,
-			Created:   exp.StartTime.Format(time.RFC3339),
-		},
+		UID:       exp.UID,
+		Kind:      exp.Kind,
+		Name:      exp.Name,
+		Namespace: exp.Namespace,
+		Created:   exp.StartTime.Format(time.RFC3339),
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{
 				APIVersion: reflect.ValueOf(chaos).Elem().FieldByName("APIVersion").String(),
@@ -182,35 +247,20 @@ func (s *Service) get(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/{uid} [delete]
 func (s *Service) delete(c *gin.Context) {
-	var (
-		err error
-		exp *core.Experiment
-	)
-
-	uid := c.Param("uid")
-
-	if exp, err = s.archive.FindByUID(context.Background(), uid); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrBadRequest.New("the archived experiment is not found"))
-		} else {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		}
+	exp := s.experimentForDelete(c)
+	if exp == nil {
 		return
 	}
 
-	if err = s.archive.Delete(context.Background(), exp); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-	} else {
-		if err = s.event.DeleteByUID(context.Background(), uid); err != nil {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		} else {
-			c.JSON(http.StatusOK, u.ResponseSuccess)
-		}
+	if err := s.eventStore.DeleteByUID(c.Request.Context(), exp.UID); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
 	}
+	if err := s.experimentStore.Delete(c.Request.Context(), exp); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	c.JSON(http.StatusOK, u.ResponseSuccess)
 }
 
 // @Summary Delete the specified archived experiment.
@@ -229,20 +279,35 @@ func (s *Service) batchDelete(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(errors.New("uids cannot be empty")))
+		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
-	uidSlice = strings.Split(uids, ",")
+	for uid := range strings.SplitSeq(uids, ",") {
+		record, err := s.experimentStore.FindByUID(c.Request.Context(), uid)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+			return
+		}
+		// Skip out-of-scope archives just like missing ones to avoid disclosing their existence.
+		if !s.inExperimentScope(c, record) {
+			continue
+		}
+		uidSlice = append(uidSlice, record.UID)
+	}
+	if len(uidSlice) == 0 {
+		c.JSON(http.StatusOK, u.ResponseSuccess)
+		return
+	}
 
-	if err = s.archive.DeleteByUIDs(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.eventStore.DeleteByUIDList(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
-	if err = s.event.DeleteByUIDList(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.experimentStore.DeleteByUIDs(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 
@@ -261,11 +326,16 @@ func (s *Service) batchDelete(c *gin.Context) {
 func (s *Service) listSchedule(c *gin.Context) {
 	name := c.Query("name")
 	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
 
-	metas, err := s.archiveSchedule.ListMeta(context.Background(), ns, name, true)
+	if _, ok := u.AuthorizeList(c, ns, []string{v1alpha1.KindSchedule}); !ok {
+		return
+	}
+	metas, err := s.scheduleStore.ListMeta(c.Request.Context(), ns, name, true)
 	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
+		u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		return
 	}
 
@@ -300,38 +370,39 @@ func (s *Service) detailSchedule(c *gin.Context) {
 	uid := c.Param("uid")
 
 	if uid == "" {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrBadRequest.New("uid cannot be empty"))
+		u.SetAPIError(c, u.ErrBadRequest.New("uid cannot be empty"))
 		return
 	}
 
-	exp, err := s.archiveSchedule.FindByUID(context.Background(), uid)
+	exp, err := s.scheduleStore.FindByUID(c.Request.Context(), uid)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusNotFound)
-			_ = c.Error(u.ErrBadRequest.New("the archived schedule is not found"))
+			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
 		} else {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
+			u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		}
 		return
 	}
 
+	if !u.AuthorizeRecordRead(c, s.conf, exp.Namespace, v1alpha1.KindSchedule, exp.Name, "the archived schedule is not found") {
+		return
+	}
 	sch := &v1alpha1.Schedule{}
 	if err := json.Unmarshal([]byte(exp.Schedule), &sch); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	if sch == nil {
+		u.SetAPIError(c, u.ErrInternalServer.New("Archived schedule snapshot cannot be null"))
 		return
 	}
 
 	detail = types.ArchiveDetail{
-		Archive: types.Archive{
-			UID:       exp.UID,
-			Kind:      exp.Kind,
-			Name:      exp.Name,
-			Namespace: exp.Namespace,
-			Created:   exp.StartTime.Format(time.RFC3339),
-		},
+		UID:       exp.UID,
+		Kind:      exp.Kind,
+		Name:      exp.Name,
+		Namespace: exp.Namespace,
+		Created:   exp.StartTime.Format(time.RFC3339),
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{
 				APIVersion: sch.APIVersion,
@@ -366,28 +437,24 @@ func (s *Service) deleteSchedule(c *gin.Context) {
 
 	uid := c.Param("uid")
 
-	if exp, err = s.archiveSchedule.FindByUID(context.Background(), uid); err != nil {
+	if exp, err = s.scheduleStore.FindByUID(c.Request.Context(), uid); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrBadRequest.New("the archived schedule is not found"))
+			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
 		} else {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		}
 		return
 	}
 
-	if err = s.archiveSchedule.Delete(context.Background(), exp); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-	} else {
-		if err = s.event.DeleteByUID(context.Background(), uid); err != nil {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		} else {
-			c.JSON(http.StatusOK, u.ResponseSuccess)
-		}
+	if err = s.eventStore.DeleteByUID(c.Request.Context(), exp.UID); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
 	}
+	if err = s.scheduleStore.Delete(c.Request.Context(), exp); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	c.JSON(http.StatusOK, u.ResponseSuccess)
 }
 
 // @Summary Delete the specified archived schedule.
@@ -406,20 +473,31 @@ func (s *Service) batchDeleteSchedule(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(errors.New("uids cannot be empty")))
+		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
-	uidSlice = strings.Split(uids, ",")
+	for uid := range strings.SplitSeq(uids, ",") {
+		record, err := s.scheduleStore.FindByUID(c.Request.Context(), uid)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+			return
+		}
+		uidSlice = append(uidSlice, record.UID)
+	}
+	if len(uidSlice) == 0 {
+		c.JSON(http.StatusOK, u.ResponseSuccess)
+		return
+	}
 
-	if err = s.archiveSchedule.DeleteByUIDs(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.eventStore.DeleteByUIDList(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
-	if err = s.event.DeleteByUIDList(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.scheduleStore.DeleteByUIDs(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 
@@ -438,11 +516,16 @@ func (s *Service) batchDeleteSchedule(c *gin.Context) {
 func (s *Service) listWorkflow(c *gin.Context) {
 	name := c.Query("name")
 	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
 
-	metas, err := s.workflowStore.ListMeta(context.Background(), ns, name, true)
+	if _, ok := u.AuthorizeList(c, ns, []string{v1alpha1.KindWorkflow}); !ok {
+		return
+	}
+	metas, err := s.workflowStore.ListMeta(c.Request.Context(), ns, name, true)
 	if err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
+		u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		return
 	}
 
@@ -477,38 +560,39 @@ func (s *Service) detailWorkflow(c *gin.Context) {
 	uid := c.Param("uid")
 
 	if uid == "" {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrBadRequest.New("uid cannot be empty"))
+		u.SetAPIError(c, u.ErrBadRequest.New("uid cannot be empty"))
 		return
 	}
 
-	meta, err := s.workflowStore.FindByUID(context.Background(), uid)
+	meta, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrBadRequest.New("the archived workflow is not found"))
+			u.SetAPIError(c, u.ErrNotFound.New("the archived workflow is not found"))
 		} else {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.NewWithNoMessage())
+			u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		}
 		return
 	}
 
+	if !u.AuthorizeRecordRead(c, s.conf, meta.Namespace, v1alpha1.KindWorkflow, meta.Name, "the archived workflow is not found") {
+		return
+	}
 	workflow := &v1alpha1.Workflow{}
 	if err := json.Unmarshal([]byte(meta.Workflow), &workflow); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	if workflow == nil {
+		u.SetAPIError(c, u.ErrInternalServer.New("Archived workflow snapshot cannot be null"))
 		return
 	}
 
 	detail = types.ArchiveDetail{
-		Archive: types.Archive{
-			UID:       meta.UID,
-			Kind:      v1alpha1.KindWorkflow,
-			Name:      meta.Name,
-			Namespace: meta.Namespace,
-			Created:   meta.CreatedAt.Format(time.RFC3339),
-		},
+		UID:       meta.UID,
+		Kind:      v1alpha1.KindWorkflow,
+		Name:      meta.Name,
+		Namespace: meta.Namespace,
+		Created:   meta.CreatedAt.Format(time.RFC3339),
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{
 				APIVersion: workflow.APIVersion,
@@ -536,23 +620,26 @@ func (s *Service) detailWorkflow(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/workflows/{uid} [delete]
 func (s *Service) deleteWorkflow(c *gin.Context) {
-	var (
-		err error
-	)
-
 	uid := c.Param("uid")
 
-	if err = s.workflowStore.DeleteByUID(context.Background(), uid); err != nil {
-		c.Status(http.StatusInternalServerError)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-	} else {
-		if err = s.event.DeleteByUID(context.Background(), uid); err != nil {
-			c.Status(http.StatusInternalServerError)
-			_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		} else {
-			c.JSON(http.StatusOK, u.ResponseSuccess)
-		}
+	record, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusOK, u.ResponseSuccess)
+		return
 	}
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	if err = s.eventStore.DeleteByUID(c.Request.Context(), record.UID); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	if err = s.workflowStore.DeleteByUID(c.Request.Context(), record.UID); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	c.JSON(http.StatusOK, u.ResponseSuccess)
 }
 
 // @Summary Delete the specified archived workflows.
@@ -571,20 +658,31 @@ func (s *Service) batchDeleteWorkflow(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
-		c.Status(http.StatusBadRequest)
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(errors.New("uids cannot be empty")))
+		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
-	uidSlice = strings.Split(uids, ",")
+	for uid := range strings.SplitSeq(uids, ",") {
+		record, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+			return
+		}
+		uidSlice = append(uidSlice, record.UID)
+	}
+	if len(uidSlice) == 0 {
+		c.JSON(http.StatusOK, u.ResponseSuccess)
+		return
+	}
 
-	if err = s.workflowStore.DeleteByUIDs(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.eventStore.DeleteByUIDList(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
-	if err = s.event.DeleteByUIDList(context.Background(), uidSlice); err != nil {
-		_ = c.Error(u.ErrInternalServer.WrapWithNoMessage(err))
-		c.Status(http.StatusInternalServerError)
+	if err = s.workflowStore.DeleteByUIDs(c.Request.Context(), uidSlice); err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 

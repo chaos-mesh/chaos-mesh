@@ -15,17 +15,20 @@
 
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	"path"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // PodIOChaosSpec defines the desired state of IOChaos
 type PodIOChaosSpec struct {
 	// VolumeMountPath represents the target mount path
 	// It must be a root of mount path now.
 	// TODO: search the mount parent of any path automatically.
-	// TODO: support multiple different volume mount path in one pod
 	VolumeMountPath string `json:"volumeMountPath"`
 
-	// TODO: support multiple different container to inject in one pod
+	// Container and VolumeMountPath identify the default target for actions.
 	// +optional
 	Container *string `json:"container,omitempty"`
 
@@ -34,8 +37,33 @@ type PodIOChaosSpec struct {
 	Actions []IOChaosAction `json:"actions,omitempty"`
 }
 
+// PodIOTarget identifies a mount in a container's mount namespace.
+type PodIOTarget struct {
+	Container       string `json:"container"`
+	VolumeMountPath string `json:"volumeMountPath"`
+}
+
+func (target PodIOTarget) Canonical() PodIOTarget {
+	if target.VolumeMountPath != "" {
+		target.VolumeMountPath = path.Clean(target.VolumeMountPath)
+	}
+	return target
+}
+
+func (s PodIOChaosSpec) DefaultTarget() PodIOTarget {
+	target := PodIOTarget{VolumeMountPath: s.VolumeMountPath}
+	if s.Container != nil {
+		target.Container = *s.Container
+	}
+	return target.Canonical()
+}
+
 // IOChaosAction defines a possible action of IOChaos
 type IOChaosAction struct {
+	// Target overrides the default container and mount path.
+	// +optional
+	Target *PodIOTarget `json:"target,omitempty"`
+
 	Type IOChaosType `json:"type"`
 
 	Filter `json:",inline"`
@@ -147,7 +175,7 @@ type MistakeSpec struct {
 type FillingType string
 
 const (
-	// All zero
+	// Zero fills incorrect data segments with zero bytes.
 	Zero FillingType = "zero"
 
 	// Random octets
@@ -210,12 +238,12 @@ const (
 	Bmap        IoMethod = "bmap"
 )
 
+// PodIOChaos is the Schema for the podiochaos API
 // +chaos-mesh:base
 // +chaos-mesh:webhook:enableUpdate
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +genclient
-// PodIOChaos is the Schema for the podiochaos API
 type PodIOChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -226,7 +254,19 @@ type PodIOChaos struct {
 	Status PodIOChaosStatus `json:"status,omitempty"`
 }
 
+// PodIOTargetStatus records the helper and rules applied to a single mount.
+type PodIOTargetStatus struct {
+	PodIOTarget   `json:",inline"`
+	Pid           int64  `json:"pid,omitempty"`
+	StartTime     int64  `json:"startTime,omitempty"`
+	RulesHash     string `json:"rulesHash,omitempty"`
+	FailedMessage string `json:"failedMessage,omitempty"`
+}
+
 type PodIOChaosStatus struct {
+	// Targets contains active mounts and mounts with a pending error.
+	// +optional
+	Targets []PodIOTargetStatus `json:"targets,omitempty"`
 
 	// Pid represents a running toda process id
 	// +optional

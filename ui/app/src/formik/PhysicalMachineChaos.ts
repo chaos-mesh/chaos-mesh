@@ -42,6 +42,10 @@ export const actions = [
     'file-append',
     'file-replace',
     'vm',
+    'http-abort',
+    'http-delay',
+    'http-config',
+    'http-request',
     'user_defined',
   ],
   data = [
@@ -93,14 +97,13 @@ export const actions = [
           label: 'path',
           value: '',
           helperText:
-            'specifies the location to fill data in. if path not provided, payload will read/write from/into a temp file, temp file will be deleted after writing',
+            'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000, K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB',
+          helperText: 'Amount of data to read, write, or allocate, for example 1MiB or 512kB.',
         },
       ],
       when: "action=='disk-fill'",
@@ -114,20 +117,19 @@ export const actions = [
           label: 'path',
           value: '',
           helperText:
-            'specifies the location to fill data in. if path not provided, payload will read/write from/into a temp file, temp file will be deleted after writing',
+            'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
         },
         {
           field: 'number',
           label: 'payload-process-num',
           value: 0,
-          helperText: 'specifies the number of process work on writing, default 1, only 1-255 is valid value',
+          helperText: 'Number of concurrent read or write processes. Specify a value from 1 to 255.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000, K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB',
+          helperText: 'Amount of data to read, write, or allocate, for example 1MiB or 512kB.',
         },
       ],
       when: "action=='disk-read-payload'",
@@ -141,20 +143,19 @@ export const actions = [
           label: 'path',
           value: '',
           helperText:
-            'specifies the location to fill data in. if path not provided, payload will read/write from/into a temp file, temp file will be deleted after writing',
+            'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
         },
         {
           field: 'number',
           label: 'payload-process-num',
           value: 0,
-          helperText: 'specifies the number of process work on writing, default 1, only 1-255 is valid value',
+          helperText: 'Number of concurrent read or write processes. Specify a value from 1 to 255.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000, K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB',
+          helperText: 'Amount of data to read, write, or allocate, for example 1MiB or 512kB.',
         },
       ],
       when: "action=='disk-write-payload'",
@@ -674,6 +675,18 @@ export const actions = [
       children: [
         {
           field: 'text',
+          label: 'authMechanism',
+          value: '',
+          helperText: 'The authentication mechanism of kafka client',
+        },
+        {
+          field: 'text',
+          label: 'configFile',
+          value: '',
+          helperText: 'The path of server config',
+        },
+        {
+          field: 'text',
           label: 'host',
           value: '',
           helperText: 'The host of kafka server',
@@ -729,6 +742,12 @@ export const actions = [
       children: [
         {
           field: 'text',
+          label: 'authMechanism',
+          value: '',
+          helperText: 'The authentication mechanism of kafka client',
+        },
+        {
+          field: 'text',
           label: 'host',
           value: '',
           helperText: 'The host of kafka server',
@@ -778,9 +797,21 @@ export const actions = [
       children: [
         {
           field: 'text',
+          label: 'authMechanism',
+          value: '',
+          helperText: 'The authentication mechanism of kafka client',
+        },
+        {
+          field: 'text',
           label: 'configFile',
           value: '',
           helperText: 'The path of server config',
+        },
+        {
+          field: 'text',
+          label: 'host',
+          value: '',
+          helperText: 'The host of kafka server',
         },
         {
           field: 'select',
@@ -798,9 +829,27 @@ export const actions = [
         },
         {
           field: 'text',
+          label: 'password',
+          value: '',
+          helperText: 'The password of kafka client',
+        },
+        {
+          field: 'number',
+          label: 'port',
+          value: 0,
+          helperText: 'The port of kafka server',
+        },
+        {
+          field: 'text',
           label: 'topic',
           value: '',
           helperText: 'The topic to attack',
+        },
+        {
+          field: 'text',
+          label: 'username',
+          value: '',
+          helperText: 'The username of kafka client',
         },
       ],
       when: "action=='kafka-io'",
@@ -925,8 +974,7 @@ export const actions = [
           field: 'text',
           label: 'accept-tcp-flags',
           value: '',
-          helperText:
-            'only the packet which match the tcp flag can be accepted, others will be dropped. only set when the IPProtocol is tcp, used for partition.',
+          helperText: 'The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.',
         },
         {
           field: 'text',
@@ -1192,7 +1240,7 @@ export const actions = [
           label: 'accept-tcp-flags',
           value: '',
           helperText:
-            'only the packet which match the tcp flag can be accepted, others will be dropped. only set when the IPProtocol is tcp, used for partition.',
+            'Allow TCP packets with matching flags through the partition. If you set this field, set ip-protocol to tcp.',
         },
         {
           field: 'text',
@@ -1223,7 +1271,7 @@ export const actions = [
           field: 'text',
           label: 'ip-protocol',
           value: '',
-          helperText: 'only impact egress traffic to these IP addresses',
+          helperText: 'Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.',
         },
       ],
       when: "action=='network-partition'",
@@ -1376,11 +1424,10 @@ export const actions = [
           helperText: 'The password of Redis server',
         },
         {
-          field: 'select',
+          field: 'text',
           label: 'redisPath',
-          value: false,
-          items: [true, false],
-          helperText: 'The path of `redis-server` command-line tool',
+          value: '',
+          helperText: 'The directory containing the redis-server executable. Defaults to PATH lookup when empty.',
         },
       ],
       when: "action=='redis-restart'",
@@ -1415,11 +1462,10 @@ export const actions = [
           helperText: 'The password of Redis server',
         },
         {
-          field: 'select',
+          field: 'text',
           label: 'redisPath',
-          value: false,
-          items: [true, false],
-          helperText: 'The path of `redis-server` command-line tool',
+          value: '',
+          helperText: 'The directory containing the redis-server executable. Defaults to PATH lookup when empty.',
         },
       ],
       when: "action=='redis-stop'",
@@ -1438,8 +1484,7 @@ export const actions = [
           field: 'number',
           label: 'load',
           value: 0,
-          helperText:
-            'specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.',
+          helperText: 'Target CPU load per worker, expressed as a percentage from 1 to 100.',
         },
         {
           field: 'label',
@@ -1451,7 +1496,8 @@ export const actions = [
           field: 'number',
           label: 'workers',
           value: 0,
-          helperText: 'specifies N workers to apply the stressor.',
+          helperText:
+            'Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.',
         },
       ],
       when: "action=='stress-cpu'",
@@ -1464,14 +1510,14 @@ export const actions = [
           field: 'label',
           label: 'options',
           value: [],
-          helperText: 'extend stress-ng options',
+          helperText: 'Additional arguments for memStress.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
           helperText:
-            'specifies N bytes consumed per vm worker, default is the total available memory. One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..',
+            'Total memory to allocate across all workers. Use an absolute size such as 100MiB. Percentages are not supported.',
         },
       ],
       when: "action=='stress-mem'",

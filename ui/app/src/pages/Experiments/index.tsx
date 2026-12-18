@@ -14,6 +14,8 @@
  * limitations under the License.
  *
  */
+import { retryRead } from '@/api/interceptors'
+import { useReadAccess } from '@/api/readAccess'
 import Loading from '@/mui-extends/Loading'
 import Space from '@/mui-extends/Space'
 import {
@@ -39,6 +41,7 @@ import { FixedSizeList as RWList, ListChildComponentProps as RWListChildComponen
 
 import NotFound from '@/components/NotFound'
 import ObjectListItem from '@/components/ObjectListItem'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 import { transByKind } from '@/lib/byKind'
@@ -62,7 +65,14 @@ export default function Experiments() {
   const batchLength = Object.keys(batch).length
   const isBatchEmpty = batchLength === 0
 
-  const { data: experiments, isLoading: loading, refetch } = useGetExperiments()
+  const access = useReadAccess()
+  const {
+    data: items,
+    error,
+    isLoading: loading,
+    refetch,
+  } = useGetExperiments(undefined, { query: { enabled: access.experiment, retry: retryRead } })
+  const experiments = access.experiment ? items : undefined
   const { mutateAsync: deleteExperimentsByUUID } = useDeleteExperimentsUid()
   const { mutateAsync: deleteExperiments } = useDeleteExperiments()
   const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
@@ -171,7 +181,7 @@ export default function Experiments() {
           variant="outlined"
           startIcon={isBatchEmpty ? <FilterListIcon /> : <CloseIcon />}
           onClick={handleBatchSelect}
-          disabled={experiments?.length === 0}
+          disabled={!experiments?.length || !!error}
         >
           {i18n(`common.${isBatchEmpty ? 'batchOperation' : 'cancel'}`)}
         </Button>
@@ -192,7 +202,13 @@ export default function Experiments() {
         )}
       </Space>
 
+      {access.error || error ? (
+        <ReadError error={access.error || error} />
+      ) : (
+        access.ready && !access.experiment && <ReadError denied />
+      )}
       {experiments &&
+        !error &&
         experiments.length > 0 &&
         Object.entries(_.groupBy(experiments, 'kind')).map(([kind, experimentsByKind]) => (
           <Box key={kind} mb={6}>
@@ -209,7 +225,7 @@ export default function Experiments() {
           </Box>
         ))}
 
-      {!loading && experiments?.length === 0 && (
+      {!error && !loading && experiments?.length === 0 && (
         <NotFound illustrated textAlign="center">
           <Typography>{i18n('experiments.notFound')}</Typography>
         </NotFound>

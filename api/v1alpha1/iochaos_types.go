@@ -33,7 +33,7 @@ type IOChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   IOChaosSpec   `json:"spec,omitempty"`
+	Spec   IOChaosSpec   `json:"spec"`
 	Status IOChaosStatus `json:"status,omitempty"`
 }
 
@@ -42,6 +42,7 @@ var _ InnerObjectWithSelector = (*IOChaos)(nil)
 var _ InnerObject = (*IOChaos)(nil)
 
 // IOChaosSpec defines the desired state of IOChaos
+// +kubebuilder:validation:XValidation:rule="self.action != 'fault' || (has(self.errno) && self.errno != 0)",message="action fault: errno 0 is not supported"
 type IOChaosSpec struct {
 	ContainerSelector `json:",inline"`
 
@@ -88,9 +89,11 @@ type IOChaosSpec struct {
 	// default: 100.
 	// +optional
 	// +kubebuilder:default=100
-	Percent int `json:"percent,omitempty" webhook:"Percent"`
+	// +kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100",message="percent field should be in 0-100"
+	Percent *int `json:"percent,omitempty" webhook:"Percent"`
 
 	// VolumePath represents the mount path of injected volume
+	// +kubebuilder:validation:MinLength=1
 	VolumePath string `json:"volumePath"`
 
 	// Duration represents the duration of the chaos action.
@@ -116,12 +119,12 @@ type IOChaosStatus struct {
 	Instances map[string]int64 `json:"instances,omitempty"`
 }
 
-func (obj *IOChaos) GetSelectorSpecs() map[string]interface{} {
-	return map[string]interface{}{
+func (obj *IOChaos) GetSelectorSpecs() map[string]any {
+	return map[string]any{
 		".": &obj.Spec.ContainerSelector,
 	}
 }
 
-func (obj *IOChaos) GetCustomStatus() interface{} {
+func (obj *IOChaos) GetCustomStatus() any {
 	return &obj.Status.Instances
 }

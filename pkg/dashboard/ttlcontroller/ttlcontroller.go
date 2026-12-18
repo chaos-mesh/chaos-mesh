@@ -29,50 +29,54 @@ import (
 )
 
 type Controller struct {
-	logger     logr.Logger
-	event      core.EventStore
-	experiment core.ExperimentStore
-	schedule   core.ScheduleStore
-	workflow   core.WorkflowStore
-	ttlconfig  *config.TTLConfig
+	logger          logr.Logger
+	eventStore      core.EventStore
+	experimentStore core.ExperimentStore
+	scheduleStore   core.ScheduleStore
+	workflowStore   core.WorkflowStore
+	ttlconfig       *config.TTLConfig
 }
 
 // NewController returns a new database ttl controller
 func NewController(
-	event core.EventStore,
-	experiment core.ExperimentStore,
-	schedule core.ScheduleStore,
-	workflow core.WorkflowStore,
+	eventStore core.EventStore,
+	experimentStore core.ExperimentStore,
+	scheduleStore core.ScheduleStore,
+	workflowStore core.WorkflowStore,
 	ttlconfig *config.TTLConfig,
 	logger logr.Logger,
 ) *Controller {
 	return &Controller{
-		experiment: experiment,
-		event:      event,
-		schedule:   schedule,
-		workflow:   workflow,
-		ttlconfig:  ttlconfig,
-		logger:     logger,
+		experimentStore: experimentStore,
+		eventStore:      eventStore,
+		scheduleStore:   scheduleStore,
+		workflowStore:   workflowStore,
+		ttlconfig:       ttlconfig,
+		logger:          logger,
 	}
 }
 
-// Register periodically calls function runWorker to delete the data.
-func Register(ctx context.Context, c *Controller) {
-	defer utilruntime.HandleCrash()
-
-	c.logger.Info("Starting database TTL controller")
-
-	go wait.Until(c.runWorker, c.ttlconfig.ResyncPeriod, ctx.Done())
+// Register starts periodic cleanup and closes the returned channel when it stops.
+func Register(ctx context.Context, c *Controller) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer utilruntime.HandleCrash()
+		c.logger.Info("Starting database TTL controller")
+		wait.UntilWithContext(ctx, c.runWorker, c.ttlconfig.ResyncPeriod)
+	}()
+	return done
 }
 
 // runWorker is a long-running function that will be called in order to delete the events, archives, schedule, and workflow.
-func (c *Controller) runWorker() {
+func (c *Controller) runWorker(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
 	c.logger.Info("Deleting expired data from the database")
 
-	ctx := context.Background()
-
-	_ = c.event.DeleteByDuration(ctx, c.ttlconfig.EventTTL)
-	c.experiment.DeleteByFinishTime(ctx, c.ttlconfig.ExperimentTTL)
-	c.schedule.DeleteByFinishTime(ctx, c.ttlconfig.ScheduleTTL)
-	c.workflow.DeleteByFinishTime(ctx, c.ttlconfig.WorkflowTTL)
+	_ = c.eventStore.DeleteByDuration(ctx, c.ttlconfig.EventTTL)
+	c.experimentStore.DeleteByFinishTime(ctx, c.ttlconfig.ExperimentTTL)
+	c.scheduleStore.DeleteByFinishTime(ctx, c.ttlconfig.ScheduleTTL)
+	c.workflowStore.DeleteByFinishTime(ctx, c.ttlconfig.WorkflowTTL)
 }

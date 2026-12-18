@@ -26,16 +26,45 @@ import (
 	versioned "github.com/chaos-mesh/chaos-mesh/pkg/client/versioned"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	runtime "k8s.io/apimachinery/pkg/runtime"
+	schema "k8s.io/apimachinery/pkg/runtime/schema"
 	watch "k8s.io/apimachinery/pkg/watch"
 	cache "k8s.io/client-go/tools/cache"
 )
 
 // EnvoyGatewayChaosInformer provides access to a shared informer and lister for
-// Envoygatewaychaos.
+// Envoygatewaychaos. Prefer using the type-safe variant (see [TypedEnvoyGatewayChaosInformer]).
 type EnvoyGatewayChaosInformer interface {
 	Informer() cache.SharedIndexInformer
 	Lister() apiv1alpha1.EnvoyGatewayChaosLister
 }
+
+// TypedEnvoyGatewayChaosInformer provides access to a shared informer and lister for
+// Envoygatewaychaos, including the type-safe TypedInformer variant.
+// It is a superset of EnvoyGatewayChaosInformer.
+type TypedEnvoyGatewayChaosInformer interface {
+	Informer() cache.SharedIndexInformer
+	TypedInformer() EnvoyGatewayChaosIndexInformer
+	Lister() apiv1alpha1.EnvoyGatewayChaosLister
+}
+
+// EnvoyGatewayChaosIndexInformer is a wrapper around the underlying [cache.SharedIndexInformer]
+// with type-safe variants of several methods.
+type EnvoyGatewayChaosIndexInformer cache.TypedSharedIndexInformer[*chaosmeshapiv1alpha1.EnvoyGatewayChaos]
+
+// EnvoyGatewayChaosHandlerFuncs is a specialization of [cache.TypedResourceEventHandlerFuncs] for EnvoyGatewayChaos.
+type EnvoyGatewayChaosHandlerFuncs = cache.TypedResourceEventHandlerFuncs[*chaosmeshapiv1alpha1.EnvoyGatewayChaos]
+
+// EnvoyGatewayChaosDetailedHandlerFuncs is a specialization of [cache.TypedResourceEventHandlerDetailedFuncs] for EnvoyGatewayChaos.
+type EnvoyGatewayChaosDetailedHandlerFuncs = cache.TypedResourceEventHandlerDetailedFuncs[*chaosmeshapiv1alpha1.EnvoyGatewayChaos]
+
+// EnvoyGatewayChaosFilteringHandler is a specialization of [cache.TypedFilteringResourceEventHandler] for EnvoyGatewayChaos.
+type EnvoyGatewayChaosFilteringHandler = cache.TypedFilteringResourceEventHandler[*chaosmeshapiv1alpha1.EnvoyGatewayChaos]
+
+// EnvoyGatewayChaosIndexers is a specialization of [cache.TypedIndexers] for EnvoyGatewayChaos.
+type EnvoyGatewayChaosIndexers = cache.TypedIndexers[*chaosmeshapiv1alpha1.EnvoyGatewayChaos]
+
+// DeletedEnvoyGatewayChaos is a specialization of [cache.DeletedObject] for EnvoyGatewayChaos.
+type DeletedEnvoyGatewayChaos = cache.DeletedObject[*chaosmeshapiv1alpha1.EnvoyGatewayChaos]
 
 type envoyGatewayChaosInformer struct {
 	factory          internalinterfaces.SharedInformerFactory
@@ -46,55 +75,132 @@ type envoyGatewayChaosInformer struct {
 // NewEnvoyGatewayChaosInformer constructs a new informer for EnvoyGatewayChaos type.
 // Always prefer using an informer factory to get a shared informer instead of getting an independent
 // one. This reduces memory footprint and number of connections to the server.
+// If you really need an independent one, prefer using the type-safe variant (see [NewTypedEnvoyGatewayChaosInformer]).
 func NewEnvoyGatewayChaosInformer(client versioned.Interface, namespace string, resyncPeriod time.Duration, indexers cache.Indexers) cache.SharedIndexInformer {
-	return NewFilteredEnvoyGatewayChaosInformer(client, namespace, resyncPeriod, indexers, nil)
+	return NewEnvoyGatewayChaosInformerWithOptions(client, namespace, internalinterfaces.InformerOptions{ResyncPeriod: resyncPeriod, Indexers: indexers})
+}
+
+// NewTypedEnvoyGatewayChaosInformer constructs a new informer for EnvoyGatewayChaos type.
+// Always prefer using an informer factory to get a shared informer instead of getting an independent
+// one. This reduces memory footprint and number of connections to the server.
+func NewTypedEnvoyGatewayChaosInformer(client versioned.Interface, namespace string, resyncPeriod time.Duration, indexers EnvoyGatewayChaosIndexers) EnvoyGatewayChaosIndexInformer {
+	return NewTypedEnvoyGatewayChaosInformerWithOptions(client, namespace, internalinterfaces.InformerOptions{ResyncPeriod: resyncPeriod, Indexers: cache.TypedIndexersToIndexers(indexers)})
 }
 
 // NewFilteredEnvoyGatewayChaosInformer constructs a new informer for EnvoyGatewayChaos type.
 // Always prefer using an informer factory to get a shared informer instead of getting an independent
 // one. This reduces memory footprint and number of connections to the server.
+// If you really need an independent one, prefer using the type-safe variant (see [NewTypedFilteredEnvoyGatewayChaosInformer]).
 func NewFilteredEnvoyGatewayChaosInformer(client versioned.Interface, namespace string, resyncPeriod time.Duration, indexers cache.Indexers, tweakListOptions internalinterfaces.TweakListOptionsFunc) cache.SharedIndexInformer {
-	return cache.NewSharedIndexInformer(
+	return NewTypedEnvoyGatewayChaosInformerWithOptions(client, namespace, internalinterfaces.InformerOptions{ResyncPeriod: resyncPeriod, Indexers: indexers, TweakListOptions: tweakListOptions})
+}
+
+// NewTypedFilteredEnvoyGatewayChaosInformer constructs a new informer for EnvoyGatewayChaos type.
+// Always prefer using an informer factory to get a shared informer instead of getting an independent
+// one. This reduces memory footprint and number of connections to the server.
+func NewTypedFilteredEnvoyGatewayChaosInformer(client versioned.Interface, namespace string, resyncPeriod time.Duration, indexers EnvoyGatewayChaosIndexers, tweakListOptions internalinterfaces.TweakListOptionsFunc) EnvoyGatewayChaosIndexInformer {
+	return NewTypedEnvoyGatewayChaosInformerWithOptions(client, namespace, internalinterfaces.InformerOptions{ResyncPeriod: resyncPeriod, Indexers: cache.TypedIndexersToIndexers(indexers), TweakListOptions: tweakListOptions})
+}
+
+// NewEnvoyGatewayChaosInformerWithOptions constructs a new informer for EnvoyGatewayChaos type with additional options.
+// Always prefer using an informer factory to get a shared informer instead of getting an independent
+// one. This reduces memory footprint and number of connections to the server.
+// If you really need an independent one, prefer using the type-safe variant (see [NewTypedEnvoyGatewayChaosInformerWithOptions]).
+func NewEnvoyGatewayChaosInformerWithOptions(client versioned.Interface, namespace string, options internalinterfaces.InformerOptions) cache.SharedIndexInformer {
+	return NewTypedEnvoyGatewayChaosInformerWithOptions(client, namespace, options)
+}
+
+// NewTypedEnvoyGatewayChaosInformerWithOptions constructs a new informer for EnvoyGatewayChaos type with additional options.
+// Always prefer using an informer factory to get a shared informer instead of getting an independent
+// one. This reduces memory footprint and number of connections to the server.
+func NewTypedEnvoyGatewayChaosInformerWithOptions(client versioned.Interface, namespace string, options internalinterfaces.InformerOptions) EnvoyGatewayChaosIndexInformer {
+	gvr := schema.GroupVersionResource{Group: "api", Version: "v1alpha1", Resource: "envoygatewaychaoss"}
+	identifier := options.InformerName.WithResource(gvr)
+	tweakListOptions := options.TweakListOptions
+	return cache.NewTypedSharedIndexInformer[*chaosmeshapiv1alpha1.EnvoyGatewayChaos](cache.NewSharedIndexInformerWithOptions(
 		cache.ToListWatcherWithWatchListSemantics(&cache.ListWatch{
-			ListFunc: func(options v1.ListOptions) (runtime.Object, error) {
+			ListFunc: func(opts v1.ListOptions) (runtime.Object, error) {
 				if tweakListOptions != nil {
-					tweakListOptions(&options)
+					tweakListOptions(&opts)
 				}
-				return client.ApiV1alpha1().Envoygatewaychaos(namespace).List(context.Background(), options)
+				return client.ApiV1alpha1().Envoygatewaychaos(namespace).List(context.Background(), opts)
 			},
-			WatchFunc: func(options v1.ListOptions) (watch.Interface, error) {
+			WatchFunc: func(opts v1.ListOptions) (watch.Interface, error) {
 				if tweakListOptions != nil {
-					tweakListOptions(&options)
+					tweakListOptions(&opts)
 				}
-				return client.ApiV1alpha1().Envoygatewaychaos(namespace).Watch(context.Background(), options)
+				return client.ApiV1alpha1().Envoygatewaychaos(namespace).Watch(context.Background(), opts)
 			},
-			ListWithContextFunc: func(ctx context.Context, options v1.ListOptions) (runtime.Object, error) {
+			ListWithContextFunc: func(ctx context.Context, opts v1.ListOptions) (runtime.Object, error) {
 				if tweakListOptions != nil {
-					tweakListOptions(&options)
+					tweakListOptions(&opts)
 				}
-				return client.ApiV1alpha1().Envoygatewaychaos(namespace).List(ctx, options)
+				return client.ApiV1alpha1().Envoygatewaychaos(namespace).List(ctx, opts)
 			},
-			WatchFuncWithContext: func(ctx context.Context, options v1.ListOptions) (watch.Interface, error) {
+			WatchFuncWithContext: func(ctx context.Context, opts v1.ListOptions) (watch.Interface, error) {
 				if tweakListOptions != nil {
-					tweakListOptions(&options)
+					tweakListOptions(&opts)
 				}
-				return client.ApiV1alpha1().Envoygatewaychaos(namespace).Watch(ctx, options)
+				return client.ApiV1alpha1().Envoygatewaychaos(namespace).Watch(ctx, opts)
 			},
 		}, client),
 		&chaosmeshapiv1alpha1.EnvoyGatewayChaos{},
-		resyncPeriod,
-		indexers,
-	)
+		cache.SharedIndexInformerOptions{
+			ResyncPeriod: options.ResyncPeriod,
+			Indexers:     options.Indexers,
+			Identifier:   identifier,
+		},
+	))
 }
 
 func (f *envoyGatewayChaosInformer) defaultInformer(client versioned.Interface, resyncPeriod time.Duration) cache.SharedIndexInformer {
-	return NewFilteredEnvoyGatewayChaosInformer(client, f.namespace, resyncPeriod, cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc}, f.tweakListOptions)
+	return NewTypedEnvoyGatewayChaosInformerWithOptions(client, f.namespace, internalinterfaces.InformerOptions{ResyncPeriod: resyncPeriod, Indexers: cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc}, InformerName: f.factory.InformerName(), TweakListOptions: f.tweakListOptions})
 }
 
 func (f *envoyGatewayChaosInformer) Informer() cache.SharedIndexInformer {
-	return f.factory.InformerFor(&chaosmeshapiv1alpha1.EnvoyGatewayChaos{}, f.defaultInformer)
+	return f.TypedInformer()
+}
+
+func (f *envoyGatewayChaosInformer) TypedInformer() EnvoyGatewayChaosIndexInformer {
+	return cache.NewTypedSharedIndexInformer[*chaosmeshapiv1alpha1.EnvoyGatewayChaos](f.factory.InformerFor(&chaosmeshapiv1alpha1.EnvoyGatewayChaos{}, f.defaultInformer))
 }
 
 func (f *envoyGatewayChaosInformer) Lister() apiv1alpha1.EnvoyGatewayChaosLister {
 	return apiv1alpha1.NewEnvoyGatewayChaosLister(f.Informer().GetIndexer())
+}
+
+// ToTypedEnvoyGatewayChaosInformer converts an untyped informer into a TypedEnvoyGatewayChaosInformer.
+//
+// WARNING: this conversion is only safe if the informer handles objects of type
+// *EnvoyGatewayChaos. If that is not the case, calling type-safe methods of the returned
+// TypedEnvoyGatewayChaosInformer leads to runtime panics. A safer alternative is to pass
+// around a TypedEnvoyGatewayChaosInformer instances that was obtained from a
+// SharedInformerFactory.
+func ToTypedEnvoyGatewayChaosInformer(informer EnvoyGatewayChaosInformer) TypedEnvoyGatewayChaosInformer {
+	if informer, ok := informer.(TypedEnvoyGatewayChaosInformer); ok {
+		return informer
+	}
+	return &envoyGatewayChaosTypedInformerAdapter{informer}
+}
+
+type envoyGatewayChaosTypedInformerAdapter struct {
+	EnvoyGatewayChaosInformer
+}
+
+func (a *envoyGatewayChaosTypedInformerAdapter) TypedInformer() EnvoyGatewayChaosIndexInformer {
+	return cache.NewTypedSharedIndexInformer[*chaosmeshapiv1alpha1.EnvoyGatewayChaos](a.Informer())
+}
+
+// ToEnvoyGatewayChaosIndexInformer converts an untyped informer into a EnvoyGatewayChaosIndexInformer.
+//
+// WARNING: this conversion is only safe if the informer handles objects of type
+// *EnvoyGatewayChaos. If that is not the case, calling type-safe methods of the returned
+// EnvoyGatewayChaosIndexInformer leads to runtime panics. A safer alternative is to pass
+// around a EnvoyGatewayChaosIndexInformer instances that was obtained from a
+// SharedInformerFactory.
+func ToEnvoyGatewayChaosIndexInformer(informer cache.SharedIndexInformer) EnvoyGatewayChaosIndexInformer {
+	if informer, ok := informer.(EnvoyGatewayChaosIndexInformer); ok {
+		return informer
+	}
+	return cache.NewTypedSharedIndexInformer[*chaosmeshapiv1alpha1.EnvoyGatewayChaos](informer)
 }

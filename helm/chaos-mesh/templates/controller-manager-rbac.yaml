@@ -99,6 +99,20 @@ rules:
     resources:
       - subjectaccessreviews
     verbs: [ "create" ]
+  {{- $controllers := .Values.controllerManager.enabledControllers }}
+  {{- if and (not .Values.clusterScoped) (or (has "*" $controllers) (has "remotecluster" $controllers)) }}
+  - apiGroups: [ "chaos-mesh.org" ]
+    resources: [ "remoteclusters" ]
+    verbs: [ "get", "list", "watch", "update" ]
+  - apiGroups: [ "chaos-mesh.org" ]
+    resources: [ "remoteclusters/status" ]
+    verbs: [ "update" ]
+  {{- end }}
+  {{- if and .Values.dashboard.securityMode (not .Values.clusterScoped) }}
+  - apiGroups: [ "chaos-mesh.org" ]
+    resources: [ "physicalmachinechaos", "workflownodes" ]
+    verbs: [ "use" ]
+  {{- end }}
 
 ---
 kind: Role

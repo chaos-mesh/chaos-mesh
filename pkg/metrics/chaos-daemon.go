@@ -54,6 +54,7 @@ func WithHistogramName(name string) grpcprometheus.HistogramOption {
 
 type ChaosDaemonMetricsCollector struct {
 	crClient            crclients.ContainerRuntimeInfoClient
+	iptablesSaveCmd     string
 	logger              logr.Logger
 	iptablesPackets     *prometheus.GaugeVec
 	iptablesPacketBytes *prometheus.GaugeVec
@@ -64,7 +65,8 @@ type ChaosDaemonMetricsCollector struct {
 // NewChaosDaemonMetricsCollector initializes metrics for each chaos daemon
 func NewChaosDaemonMetricsCollector(logger logr.Logger) *ChaosDaemonMetricsCollector {
 	return &ChaosDaemonMetricsCollector{
-		logger: logger,
+		iptablesSaveCmd: "iptables-save",
+		logger:          logger,
 		iptablesPackets: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Subsystem: chaosDaemonMetricsSubsystem,
 			Name:      "iptables_packets",
@@ -108,6 +110,13 @@ func (collector *ChaosDaemonMetricsCollector) InjectCrClient(client crclients.Co
 	return collector
 }
 
+// InjectIptablesSaveCmd sets the iptables-save binary matching the iptables
+// backend used by chaos-daemon.
+func (collector *ChaosDaemonMetricsCollector) InjectIptablesSaveCmd(cmd string) *ChaosDaemonMetricsCollector {
+	collector.iptablesSaveCmd = cmd
+	return collector
+}
+
 func (collector *ChaosDaemonMetricsCollector) collectNetworkMetrics() {
 	collector.iptablesPackets.Reset()
 	collector.iptablesPacketBytes.Reset()
@@ -144,7 +153,7 @@ func (collector *ChaosDaemonMetricsCollector) collectNetworkMetrics() {
 			"containerID", containerID,
 		)
 
-		tables, err := utils.GetIptablesContentByNetNS(pid)
+		tables, err := utils.GetIptablesContentByNetNS(collector.iptablesSaveCmd, pid)
 		if err != nil {
 			log.Error(err, "fail to collect iptables metrics")
 		}

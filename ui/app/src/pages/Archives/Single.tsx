@@ -14,11 +14,13 @@
  * limitations under the License.
  *
  */
+import { useEventList } from '@/api/events'
+import { retryRead } from '@/api/interceptors'
 import Loading from '@/mui-extends/Loading'
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
 import Space from '@/mui-extends/Space'
-import { useGetArchivesSchedulesUid, useGetArchivesUid, useGetArchivesWorkflowsUid, useGetEvents } from '@/openapi'
+import { useGetArchivesSchedulesUid, useGetArchivesUid, useGetArchivesWorkflowsUid } from '@/openapi'
 import { Box, Grid, Grow } from '@mui/material'
 import yaml from 'js-yaml'
 import { lazy } from 'react'
@@ -26,6 +28,7 @@ import { useParams } from 'react-router'
 
 import EventsTimeline from '@/components/EventsTimeline'
 import ObjectConfiguration from '@/components/ObjectConfiguration'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 import { useQuery } from '@/lib/hooks'
@@ -43,18 +46,19 @@ const Single = () => {
         ? useGetArchivesSchedulesUid
         : useGetArchivesUid
 
-  const { data: archive, isLoading: loadingArchives } = useGetArchives(uuid!)
-  const { data: events, isLoading: loadingEvents } = useGetEvents(
+  const { data: archive, isLoading: loading, error } = useGetArchives(uuid!, { query: { retry: retryRead } })
+  const { data: events, error: eventError } = useEventList(
     {
       object_id: uuid,
+      namespace: archive?.namespace,
       limit: 999,
     },
-    { query: { enabled: kind !== 'workflow' } },
+    !!archive?.namespace,
   )
-  const loading = kind === 'workflow' ? loadingArchives : loadingArchives && loadingEvents
 
+  if (error) return <ReadError error={error} />
   const YAML = () => (
-    <Paper sx={{ height: kind === 'workflow' ? (theme) => `calc(100vh - 56px - ${theme.spacing(18)})` : 600, p: 0 }}>
+    <Paper sx={{ height: 600, p: 0 }}>
       {archive && (
         <Space display="flex" flexDirection="column" height="100%">
           <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
@@ -76,26 +80,27 @@ const Single = () => {
       <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
         <div>
           {archive && <title>{`Archive ${archive.name}`}</title>}
-          {kind !== 'workflow' ? (
-            <Space spacing={6}>
-              {archive && (
-                <Paper>
-                  <ObjectConfiguration config={archive} inSchedule={kind === 'schedule'} inArchive={true} />
-                </Paper>
-              )}
 
-              <Grid container>
-                <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                  <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-                </Grid>
-                <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                  <YAML />
-                </Grid>
+          <Space spacing={6}>
+            {archive && kind !== 'workflow' && (
+              <Paper>
+                <ObjectConfiguration config={archive} inSchedule={kind === 'schedule'} inArchive={true} />
+              </Paper>
+            )}
+
+            <Grid container>
+              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
+                {eventError ? (
+                  <ReadError error={eventError} />
+                ) : (
+                  events && <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                )}
               </Grid>
-            </Space>
-          ) : (
-            <YAML />
-          )}
+              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
+                <YAML />
+              </Grid>
+            </Grid>
+          </Space>
         </div>
       </Grow>
 
