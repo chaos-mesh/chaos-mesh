@@ -195,21 +195,36 @@ func listsResource(rules []authorizationv1.ResourceRule, resource string) bool {
 	})
 }
 
+// SetAuthError maps Kubernetes Unauthorized errors to a bad-request token error
+// and forwards other API errors through SetAPImachineryError.
+func SetAuthError(c *gin.Context, err error) {
+	if apierrors.IsUnauthorized(err) {
+		SetAPIError(c, ErrBadRequest.New("invalid token"))
+	} else {
+		SetAPImachineryError(c, err)
+	}
+}
+
+// CanListKind checks list permission for a single Dashboard resource kind.
+func CanListKind(ctx context.Context, auth authclient.AuthorizationV1Interface, ns, kind string) (bool, error) {
+	if !slices.Contains(EventKinds, kind) {
+		return false, nil
+	}
+	return reviewResourceAccess(ctx, auth, ns, "list", resourceForKind(kind), "")
+}
+
 // ListKinds returns nil for unrestricted access and a non-nil subset otherwise.
-// A rules review can narrow the candidates. Only access reviews authorize database reads.
-func ListKinds(ctx context.Context, auth authclient.AuthorizationV1Interface, ns string, kinds []string, hint bool) ([]string, error) {
-	if len(kinds) == 1 && slices.Contains(EventKinds, kinds[0]) {
-		ok, err := reviewResourceAccess(ctx, auth, ns, "list", resourceForKind(kinds[0]), "")
+func ListKinds(ctx context.Context, auth authclient.AuthorizationV1Interface, ns string, kinds []string) ([]string, error) {
+	if len(kinds) == 1 {
+		ok, err := CanListKind(ctx, auth, ns, kinds[0])
 		if err != nil || ok {
 			return kinds, err
 		}
 		return []string{}, nil
 	}
-	if !hint || ns == "" {
-		all, err := ReviewNamespaceAccess(ctx, auth, ns, "list")
-		if err != nil || all {
-			return nil, err
-		}
+	all, err := ReviewNamespaceAccess(ctx, auth, ns, "list")
+	if err != nil || all {
+		return nil, err
 	}
 	rules, complete, err := listRules(ctx, auth, ns)
 	if err != nil {
@@ -224,13 +239,10 @@ func ListKinds(ctx context.Context, auth authclient.AuthorizationV1Interface, ns
 		}
 		resource := resourceForKind(kind)
 		if complete {
-			if !listsResource(rules, resource) {
-				continue
-			}
-			if hint {
+			if listsResource(rules, resource) {
 				allowed[i] = kind
-				continue
 			}
+			continue
 		}
 		reviews.Go(func() error {
 			ok, err := reviewResourceAccess(reviewCtx, auth, ns, "list", resource, "")
@@ -258,10 +270,8 @@ func AuthenticateRecordRead(conf *config.ChaosDashboardConfig) gin.HandlerFunc {
 			SetAPIError(c, ErrBadRequest.WrapWithNoMessage(err))
 			return
 		}
-		if _, err = ReviewNamespaceAccess(c.Request.Context(), auth, "", "get"); apierrors.IsUnauthorized(err) {
-			SetAPIError(c, ErrBadRequest.New("invalid token"))
-		} else if err != nil {
-			SetAPImachineryError(c, err)
+		if _, err = ReviewNamespaceAccess(c.Request.Context(), auth, "", "get"); err != nil {
+			SetAuthError(c, err)
 		}
 	}
 }
@@ -291,6 +301,18 @@ func CanGetRecord(c *gin.Context, conf *config.ChaosDashboardConfig, ns, kind, n
 	return ok
 }
 
+// AuthorizeRecordRead authorizes a single stored record read and writes a uniform
+// not-found error when access is denied without an upstream error.
+func AuthorizeRecordRead(c *gin.Context, conf *config.ChaosDashboardConfig, ns, kind, name, notFoundFormat string, args ...any) bool {
+	if CanGetRecord(c, conf, ns, kind, name) {
+		return true
+	}
+	if !c.IsAborted() {
+		SetAPIError(c, ErrNotFound.New(notFoundFormat, args...))
+	}
+	return false
+}
+
 // AuthorizeList rejects an entirely inaccessible collection before querying storage.
 func AuthorizeList(c *gin.Context, ns string, kinds []string) ([]string, bool) {
 	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
@@ -298,7 +320,7 @@ func AuthorizeList(c *gin.Context, ns string, kinds []string) ([]string, bool) {
 		SetAPIError(c, ErrBadRequest.WrapWithNoMessage(err))
 		return nil, false
 	}
-	allowed, err := ListKinds(c.Request.Context(), auth, ns, kinds, false)
+	allowed, err := ListKinds(c.Request.Context(), auth, ns, kinds)
 	if err != nil {
 		SetAPImachineryError(c, err)
 		return nil, false

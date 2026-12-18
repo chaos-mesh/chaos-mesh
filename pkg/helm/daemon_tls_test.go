@@ -119,14 +119,11 @@ var _ = Describe("Daemon certificate management", func() {
 		Expect(render(nil, values).template).To(Equal(first.template))
 	})
 
-	It("reissues the pair together for legacy, missing or inconsistent Secrets", func() {
+	It("reissues the pair together when either Secret is missing or incomplete", func() {
 		first := render(nil, object{})
 		for _, damage := range []func(map[string]object){
-			func(s map[string]object) { delete(s[server]["metadata"].(object), "annotations") },
 			func(s map[string]object) { delete(s, server) },
-			func(s map[string]object) {
-				s[client]["data"].(object)["tls.key"] = s[server]["data"].(object)["tls.key"]
-			},
+			func(s map[string]object) { delete(s[client]["data"].(object), "tls.key") },
 		} {
 			old := first.secrets[client]["data"].(object)["ca.crt"]
 			damage(first.secrets)

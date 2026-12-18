@@ -16,81 +16,98 @@
 package chaosdaemon
 
 import (
-	"bytes"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/pem"
 	"fmt"
-	"log/slog"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/go-logr/logr"
 
 	grpcUtils "github.com/chaos-mesh/chaos-mesh/pkg/grpc"
 )
 
-// Re-read the projected Secret at handshake time. A volume update can span
-// multiple file reads, so publish only a verified configuration and keep
-// the previous one only while its chain is still valid.
+// Re-read the projected Secret at handshake time when files change, publishing
+// only a verified configuration and keeping the previous one while still valid.
 func (files tlsConfig) serverConfig(rootLogger logr.Logger) (*tls.Config, error) {
-	current, err := files.load()
+	current, stamps, err := files.load()
 	if err != nil {
 		return nil, err
 	}
-	logger := slog.New(logr.ToSlogHandler(rootLogger))
+
 	var mu sync.Mutex
-	var lastWarning, lastRejection time.Time
+	var lastErr string
 	return &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		ClientAuth: tls.RequireAndVerifyClientCert,
 		GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			next, err := files.load()
+
+			if nextStamps, err := files.stat(); err == nil && sameFileStats(stamps, nextStamps) {
+				return current, nil
+			}
+			next, nextStamps, err := files.load()
 			if err == nil {
 				current = next
-			} else if currentErr := verifyServerCertificate(current); currentErr != nil {
-				if time.Since(lastRejection) >= time.Minute {
-					lastRejection = time.Now()
-					logger.Error("Rejecting TLS handshake after reload failed and the previous certificate became invalid",
-						"error", err, "previousCertificateError", currentErr)
+				stamps = nextStamps
+				lastErr = ""
+				return current, nil
+			}
+			if currentErr := verifyServerCertificate(current); currentErr != nil {
+				if msg := err.Error(); msg != lastErr {
+					lastErr = msg
+					rootLogger.Error(err, "rejecting TLS handshake after reload failed and previous certificate became invalid",
+						"previousCertificateError", currentErr)
 				}
 				return nil, err
-			} else if time.Since(lastWarning) >= time.Minute {
-				lastWarning = time.Now()
-				logger.Warn("Failed to reload TLS configuration, using the previous certificate", "error", err)
+			}
+			if msg := err.Error(); msg != lastErr {
+				lastErr = msg
+				rootLogger.Error(err, "failed to reload TLS configuration, using previous certificate")
 			}
 			return current, nil
 		},
 	}, nil
 }
 
-func (files tlsConfig) load() (*tls.Config, error) {
+func (files tlsConfig) stat() ([3]os.FileInfo, error) {
+	var infos [3]os.FileInfo
+	for i, path := range [3]string{files.CaCert, files.Cert, files.Key} {
+		info, err := os.Stat(path)
+		if err != nil {
+			return infos, err
+		}
+		infos[i] = info
+	}
+	return infos, nil
+}
+
+func sameFileStats(a, b [3]os.FileInfo) bool {
+	for i := range a {
+		if !os.SameFile(a[i], b[i]) || !a[i].ModTime().Equal(b[i].ModTime()) || a[i].Size() != b[i].Size() {
+			return false
+		}
+	}
+	return true
+}
+
+func (files tlsConfig) load() (*tls.Config, [3]os.FileInfo, error) {
+	stamps, err := files.stat()
+	if err != nil {
+		return nil, stamps, err
+	}
 	ca, err := os.ReadFile(files.CaCert)
 	if err != nil {
-		return nil, err
+		return nil, stamps, err
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		return nil, stamps, fmt.Errorf("invalid CA bundle in %s", files.CaCert)
 	}
 	pair, err := tls.LoadX509KeyPair(files.Cert, files.Key)
 	if err != nil {
-		return nil, err
-	}
-	roots := x509.NewCertPool()
-	for len(bytes.TrimSpace(ca)) > 0 {
-		block, rest := pem.Decode(ca)
-		if block == nil || block.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("invalid CA bundle in %s", files.CaCert)
-		}
-		root, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			return nil, err
-		}
-		if !root.IsCA {
-			return nil, fmt.Errorf("expected a CA certificate in %s", files.CaCert)
-		}
-		roots.AddCert(root)
-		ca = rest
+		return nil, stamps, err
 	}
 	cfg := &tls.Config{
 		Certificates: []tls.Certificate{pair},
@@ -99,9 +116,9 @@ func (files tlsConfig) load() (*tls.Config, error) {
 		MinVersion:   tls.VersionTLS13,
 	}
 	if err := verifyServerCertificate(cfg); err != nil {
-		return nil, err
+		return nil, stamps, err
 	}
-	return cfg, nil
+	return cfg, stamps, nil
 }
 
 func verifyServerCertificate(cfg *tls.Config) error {
