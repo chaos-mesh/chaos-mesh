@@ -84,23 +84,62 @@ var _ = Describe("Dispatching time skew to the clock images", func() {
 		}))
 	})
 
-	DescribeTable("preserves injection errors in the order the images are called",
-		func(firstFails bool, expected []string) {
-			if firstFails {
-				clock.attachErr = failure
-			} else {
-				timeOfDay.attachErr = failure
-			}
-			Expect(skew.Inject(pid)).To(MatchError(failure))
-			var images []string
-			for _, call := range calls {
-				images = append(images, call.image)
-			}
-			Expect(images).To(Equal(expected))
-		},
-		Entry("stops before the second attach if the first fails", true, []string{"clock_gettime"}),
-		Entry("reports a failed second attach", false, []string{"clock_gettime", "gettimeofday"}),
-	)
+	It("stops before the second attach if clock_gettime fails", func() {
+		clock.attachErr = failure
+		Expect(skew.Inject(pid)).To(MatchError(failure))
+		Expect(calls).To(Equal([]clockImageCall{
+			{"clock_gettime", "attach", int(pid), clockVariables},
+		}))
+	})
+
+	It("rolls back clock_gettime when gettimeofday attach fails on initial injection", func() {
+		timeOfDay.attachErr = failure
+		Expect(skew.Inject(pid)).To(MatchError(failure))
+		Expect(calls).To(Equal([]clockImageCall{
+			{"clock_gettime", "attach", int(pid), clockVariables},
+			{"gettimeofday", "attach", int(pid), timeOfDayVariables},
+			{"clock_gettime", "recover", int(pid), clockVariables},
+		}))
+	})
+
+	It("preserves both errors if clock_gettime rollback also fails", func() {
+		rollbackErr := errors.New("rollback failed")
+		timeOfDay.attachErr = failure
+		clock.recoverErr = rollbackErr
+		err := skew.Inject(pid)
+		Expect(err).To(MatchError(ContainSubstring(failure.Error())))
+		Expect(err).To(MatchError(ContainSubstring(rollbackErr.Error())))
+		Expect(calls).To(Equal([]clockImageCall{
+			{"clock_gettime", "attach", int(pid), clockVariables},
+			{"gettimeofday", "attach", int(pid), timeOfDayVariables},
+			{"clock_gettime", "recover", int(pid), clockVariables},
+		}))
+	})
+
+	It("does not roll back clock_gettime if gettimeofday fails when updating an already-injected process", func() {
+		Expect(skew.Inject(pid)).To(Succeed())
+		calls = nil
+
+		timeOfDay.attachErr = failure
+		Expect(skew.Inject(pid)).To(MatchError(failure))
+		Expect(calls).To(Equal([]clockImageCall{
+			{"clock_gettime", "attach", int(pid), clockVariables},
+			{"gettimeofday", "attach", int(pid), timeOfDayVariables},
+		}))
+
+		// After a successful Recover, a subsequent failed initial injection rolls back again.
+		timeOfDay.attachErr = nil
+		Expect(skew.Recover(pid)).To(Succeed())
+		calls = nil
+
+		timeOfDay.attachErr = failure
+		Expect(skew.Inject(pid)).To(MatchError(failure))
+		Expect(calls).To(Equal([]clockImageCall{
+			{"clock_gettime", "attach", int(pid), clockVariables},
+			{"gettimeofday", "attach", int(pid), timeOfDayVariables},
+			{"clock_gettime", "recover", int(pid), clockVariables},
+		}))
+	})
 
 	It("rejects non-PID identifiers before accessing either image", func() {
 		id := tasks.PodContainerName("app")

@@ -144,6 +144,7 @@ type Skew struct {
 	SkewConfig   Config
 	clockGetTime processImage
 	getTimeOfDay processImage
+	injected     bool
 
 	locker sync.Mutex
 	logger logr.Logger
@@ -203,11 +204,12 @@ func (s *Skew) Inject(pid tasks.IsID) error {
 
 	s.logger.Info("injecting time skew", "pid", pid)
 
-	err := s.clockGetTime.AttachToProcess(int(sysPID), map[string]uint64{
+	clockVars := map[string]uint64{
 		externVarClockIDsMask: s.SkewConfig.clockIDsMask,
 		externVarTvSecDelta:   uint64(s.SkewConfig.deltaSeconds),
 		externVarTvNsecDelta:  uint64(s.SkewConfig.deltaNanoSeconds),
-	})
+	}
+	err := s.clockGetTime.AttachToProcess(int(sysPID), clockVars)
 	if err != nil {
 		return err
 	}
@@ -217,8 +219,15 @@ func (s *Skew) Inject(pid tasks.IsID) error {
 		externVarTvNsecDelta: uint64(s.SkewConfig.deltaNanoSeconds),
 	})
 	if err != nil {
+		if !s.injected {
+			if recoverErr := s.clockGetTime.Recover(int(sysPID), clockVars); recoverErr != nil {
+				s.logger.Error(recoverErr, "failed to roll back clock_gettime after gettimeofday attach failed", "pid", pid)
+				return errors.Wrapf(err, "rollback clock_gettime failed: %v", recoverErr)
+			}
+		}
 		return err
 	}
+	s.injected = true
 	return nil
 }
 
@@ -259,5 +268,6 @@ func (s *Skew) Recover(pid tasks.IsID) error {
 		return err2
 	}
 
+	s.injected = false
 	return nil
 }
