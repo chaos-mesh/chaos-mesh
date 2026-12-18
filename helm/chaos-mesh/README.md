@@ -271,7 +271,7 @@ When the Gateway is in another namespace, its listener must allow routes from th
 
 Helm issues the daemon server and controller client certificates together. The initial self-signed CA also signs the default webhook certificate. You can supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together for the webhook. Subsequent webhook issuance is independent of the daemon pair. The controller and the separate Chaosd client may still change on upgrade.
 
-Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair if the checksum of both Secrets' data and the five-year expiry recorded on the server Secret still match and the expiry has not passed. This detects changes to chart-issued credentials. Helm cannot validate arbitrary X.509 chains. Protect write access to the Secrets and annotations. Missing, modified, expired or legacy pairs without this metadata are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
+Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair when both Secrets exist and contain `ca.crt`, `tls.crt`, and `tls.key`. Missing or incomplete pairs are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
 
 **Plan a maintenance window for the first upgrade.** Removing the old random Pod annotation can roll the daemon once. Use a daemon image with certificate reload support before relying on in-place updates. Changing the image, arguments or mounted Secret names still changes the Pod template.
 

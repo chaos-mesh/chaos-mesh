@@ -31,7 +31,6 @@ import (
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
 	v1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -276,18 +275,10 @@ func (s *Service) validateToken(c *gin.Context) {
 
 	// A completed review authenticates the token even if the user cannot list resources.
 	if _, err := u.ReviewNamespaceAccess(c.Request.Context(), auth, "", "list"); err != nil {
-		setReviewError(c, err)
+		u.SetAuthError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
-}
-
-func setReviewError(c *gin.Context, err error) {
-	if apierrors.IsUnauthorized(err) {
-		u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
-	} else {
-		u.SetAPImachineryError(c, err)
-	}
 }
 
 type QueryNamespaces struct {
@@ -318,7 +309,7 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 	if s.conf.ClusterScoped {
 		all, err := u.CanListDashboardResource(ctx, auth, "")
 		if err != nil {
-			setReviewError(c, err)
+			u.SetAuthError(c, err)
 			return
 		}
 		if all {
@@ -348,7 +339,7 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 		})
 	}
 	if err := reviews.Wait(); err != nil {
-		setReviewError(c, err)
+		u.SetAuthError(c, err)
 		return
 	}
 	allowed = slices.DeleteFunc(allowed, func(ns string) bool { return ns == "" })
@@ -727,9 +718,9 @@ func (s *Service) queryKinds(c *gin.Context) {
 	if ns == "" && !s.conf.ClusterScoped {
 		ns = s.conf.TargetNamespace
 	}
-	kinds, err := u.ListKinds(c.Request.Context(), auth, ns, u.EventKinds, true)
+	kinds, err := u.ListKinds(c.Request.Context(), auth, ns, u.EventKinds)
 	if err != nil {
-		setReviewError(c, err)
+		u.SetAuthError(c, err)
 		return
 	}
 	if kinds == nil {
