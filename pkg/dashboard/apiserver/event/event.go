@@ -235,21 +235,20 @@ func (s *Service) timelineScopes(c *gin.Context, ns, uid string) ([]core.EventSc
 	if ns != "" && row.Namespace != ns {
 		return []core.EventScope{}, true
 	}
-	kinds := []string{row.Kind}
 	if !u.CanGetRecord(c, s.conf, row.Namespace, row.Kind, row.Name) {
 		if c.IsAborted() {
 			return nil, false
 		}
-		allowed, err := u.ListKinds(ctx, auth, ns, kinds, false)
+		allowed, err := u.CanListKind(ctx, auth, ns, row.Kind)
 		if err != nil {
 			u.SetAPImachineryError(c, err)
 			return nil, false
 		}
-		if allowed != nil && len(allowed) == 0 {
+		if !allowed {
 			return []core.EventScope{}, true
 		}
 	}
-	return []core.EventScope{{Namespace: row.Namespace, Kinds: kinds, Name: row.Name}}, true
+	return []core.EventScope{{Namespace: row.Namespace, Kinds: []string{row.Kind}, Name: row.Name}}, true
 }
 
 // @Summary cascadeFetchEventsForWorkflow list all events for Workflow and related WorkflowNode.
@@ -290,10 +289,7 @@ func (s *Service) cascadeFetchEventsForWorkflow(c *gin.Context) {
 	}
 
 	ns := workflowEntity.Namespace
-	if !u.CanGetRecord(c, s.conf, ns, v1alpha1.KindWorkflow, workflowEntity.Name) {
-		if !c.IsAborted() {
-			u.SetAPIError(c, u.ErrNotFound.New("this requested workflow is not found, uid: %s", uid))
-		}
+	if !u.AuthorizeRecordRead(c, s.conf, ns, v1alpha1.KindWorkflow, workflowEntity.Name, "this requested workflow is not found, uid: %s", uid) {
 		return
 	}
 	objectIDs := []string{uid}
@@ -389,10 +385,7 @@ func (s *Service) get(c *gin.Context) {
 		return
 	}
 
-	if !u.CanGetRecord(c, s.conf, event.Namespace, event.Kind, event.Name) {
-		if !c.IsAborted() {
-			u.SetAPIError(c, u.ErrNotFound.New("Event %s not found", id))
-		}
+	if !u.AuthorizeRecordRead(c, s.conf, event.Namespace, event.Kind, event.Name, "Event %s not found", id) {
 		return
 	}
 	c.JSON(http.StatusOK, event)

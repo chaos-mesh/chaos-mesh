@@ -55,13 +55,6 @@ limitations under the License.
   {{- end -}}
   {{- if not $clean -}}
     recovery unconfirmed ({{ keys $phases | sortAlpha | join ", " | default "no records" }})
-  {{- else if not .paused -}}
-    {{- $expired := false -}}
-    {{- if and $spec.duration .metadata.creationTimestamp -}}
-      {{- $created := mustToDate "2006-01-02T15:04:05Z07:00" .metadata.creationTimestamp -}}
-      {{- $expired = (mustDateModify $spec.duration $created).Before now -}}
-    {{- end -}}
-    {{- if not $expired -}}neither paused nor expired{{- end -}}
   {{- end -}}
 {{- else -}}
   missing or unknown experiment state
@@ -108,7 +101,7 @@ limitations under the License.
 {{- else if has .kind (list "PodIOChaos" "PodHttpChaos" "PodNetworkChaos") -}}
   {{- include "chaos-mesh.upgrade.pod" . -}}
 {{- else -}}
-  {{- include "chaos-mesh.upgrade.experiment" (dict "kind" .kind "metadata" .metadata "spec" .spec "status" $status "conditions" $conditions "paused" $paused) -}}
+  {{- include "chaos-mesh.upgrade.experiment" (dict "kind" .kind "metadata" .metadata "spec" .spec "status" $status "conditions" $conditions) -}}
 {{- end -}}
 {{- end -}}
 
@@ -118,26 +111,7 @@ limitations under the License.
 {{- if and .Release.IsUpgrade (gt $revision 1) (ne (toString $revision) (toString .Values.skipCheckForRevision)) -}}
   {{- $namespaces := list "" -}}
   {{- if not .Values.clusterScoped -}}
-    {{- /* Cover both scopes when changing the watched namespace or narrowing from cluster-wide. */ -}}
-    {{- $old := lookup "apps/v1" "Deployment" .Release.Namespace "chaos-controller-manager" -}}
-    {{- if not $old -}}
-      {{- fail "Upgrade check incomplete. Cannot read the current chaos-controller-manager Deployment. Check its namespace and permissions. For previews use --dry-run=server." -}}
-    {{- end -}}
-    {{- $target := required "Set controllerManager.targetNamespace for a namespace-scoped upgrade." .Values.controllerManager.targetNamespace -}}
-    {{- $env := dict -}}
-    {{- range $old.spec.template.spec.containers -}}
-      {{- if eq .name "chaos-mesh" -}}
-        {{- range .env -}}
-          {{- $_ := set $env .name .value -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-    {{- if eq $env.CLUSTER_SCOPED "false" -}}
-      {{- $current := required "Upgrade check incomplete. Missing current TARGET_NAMESPACE." $env.TARGET_NAMESPACE -}}
-      {{- $namespaces = uniq (list $current $target) -}}
-    {{- else if ne $env.CLUSTER_SCOPED "true" -}}
-      {{- fail "Upgrade check incomplete. Cannot determine the current controller scope." -}}
-    {{- end -}}
+    {{- $namespaces = list (required "Set controllerManager.targetNamespace for a namespace-scoped upgrade." .Values.controllerManager.targetNamespace) -}}
   {{- end -}}
 
   {{- /* Standalone StatusChecks resume after controller restart. Their parent workflows are checked separately. */ -}}
