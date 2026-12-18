@@ -32,7 +32,7 @@ import { AutocompleteField, SelectField } from '@/components/FormField'
 import MoreOptions from '@/components/MoreOptions'
 import { T } from '@/components/T'
 
-import { arrToObjBySep, objToArrBySep } from '@/lib/utils'
+import { arrToObjBySep, isCloudChaos, objToArrBySep } from '@/lib/utils'
 
 import DeprecatedAddress from './DeprecatedAddress'
 import Mode from './Mode'
@@ -201,7 +201,7 @@ interface ConditionalScopeProps extends ScopeProps {
 }
 
 const ConditionalScope = ({ kind, ...rest }: ConditionalScopeProps) => {
-  const disabled = kind === 'AWSChaos' || kind === 'GCPChaos'
+  const disabled = isCloudChaos(kind)
 
   const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
 

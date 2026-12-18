@@ -16,6 +16,8 @@
  */
 import { array, object, string } from 'yup'
 
+import { isCloudChaos } from '@/lib/utils'
+
 import { Belong } from './data'
 
 const scopeInitialValuesSchema = {
@@ -40,7 +42,7 @@ const workflowNodeInfoSchema = (kind: string, action?: string) => ({
 const workflowSchema = (kind: string, action?: string) => {
   return kind !== 'Suspend'
     ? object({
-        ...(kind !== 'PhysicalMachineChaos' && scopeInitialValuesSchema),
+        ...(kind !== 'PhysicalMachineChaos' && !isCloudChaos(kind) && scopeInitialValuesSchema),
         ...workflowNodeInfoSchema(kind, action),
       })
     : null
