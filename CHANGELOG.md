@@ -27,6 +27,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Forward `mysqlConnectorVersion` and `sqlType` to chaosd for PhysicalMachineChaos `jvm-mysql` experiments. Preserve large integer parameters such as `kafka-fill.maxBytes`. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
+- Preserve target selectors, JVM return values and network source ports in Dashboard experiments and schedules. Fix Workflow form bindings for JVM rule names, file renames and HTTP patches. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Respect resource-specific read permissions in Dashboard experiment counts, search, schedules, workflows, events and archives. Refresh permissions for the selected namespace when returning to the Dashboard tab and keep timeline legends in sync with visible events. Individual event and archive details require `get` on the owning resource. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347)
 - Limit the Dashboard namespace picker to namespaces the user can query. Keep direct experiment links available to users with only `get` permission and load archived events in the experiment's own namespace. [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
 - Show experiments in the Dashboard when a user can list only some experiment kinds. [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345)

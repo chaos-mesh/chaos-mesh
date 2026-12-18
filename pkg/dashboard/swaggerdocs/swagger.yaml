@@ -2121,7 +2121,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec'
         description: |-
-          +ui:form:when=action=='file-create'
+          +ui:form:when=action=='file-rename'
           +optional
       file-replace:
         allOf:

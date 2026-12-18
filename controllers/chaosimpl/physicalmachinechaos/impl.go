@@ -20,7 +20,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -78,64 +77,15 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		address = physicalMachine.Spec.Address
 	}
 
-	// for example, physicalMachinechaos.Spec.Action is 'network-delay', action is 'network', subAction is 'delay'
-	// notice: 'process', 'vm', 'clock' and 'user_defined' action has no subAction, set subAction to ""
-	actions := strings.SplitN(string(physicalMachineChaos.Spec.Action), "-", 2)
-	if len(actions) == 1 {
-		actions = append(actions, "")
-	} else if len(actions) != 2 {
-		err := errors.New("action invalid")
-		return v1alpha1.NotInjected, err
-	}
-	action, subAction := actions[0], actions[1]
-	physicalMachineChaos.Spec.ExpInfo.Action = subAction
-
-	/*
-		transform ExpInfo in PhysicalMachineChaos to json data required by chaosd
-		for example:
-		    ExpInfo: &ExpInfo {
-			    UID: "123",
-				Action: "cpu",
-				StressCPU: &StressCPU {
-					Load: 1,
-					Workers: 1,
-				}
-			}
-
-			transform to json data: "{\"uid\":\"123\",\"action\":\"cpu\",\"load\":1,\"workers\":1}
-	*/
-	var expInfoMap map[string]interface{}
-	expInfoBytes, _ := json.Marshal(physicalMachineChaos.Spec.ExpInfo)
-	err := json.Unmarshal(expInfoBytes, &expInfoMap)
+	path, requestBody, err := buildChaosdAttackRequest(physicalMachineChaos.Spec)
 	if err != nil {
-		impl.Log.Error(err, "fail to unmarshal experiment info")
-		return v1alpha1.NotInjected, err
-	}
-	configKV, ok := expInfoMap[string(physicalMachineChaos.Spec.Action)].(map[string]interface{})
-	if !ok {
-		err = errors.New("transform action config to map failed")
-		impl.Log.Error(err, "")
-		return v1alpha1.NotInjected, err
-	}
-	delete(expInfoMap, string(physicalMachineChaos.Spec.Action))
-	for k, v := range configKV {
-		expInfoMap[k] = v
-	}
-	if physicalMachineChaos.Spec.Action == v1alpha1.PMDiskFillAction {
-		delete(expInfoMap, "fill-by-fallocate")
-		expInfoMap["fallocate"] = physicalMachineChaos.Spec.DiskFill.FillByFallocate
-	}
-
-	expInfoBytes, err = json.Marshal(expInfoMap)
-	if err != nil {
-		impl.Log.Error(err, "fail to marshal experiment info")
 		return v1alpha1.NotInjected, err
 	}
 
-	url := fmt.Sprintf("%s/api/attack/%s", address, action)
+	url := address + path
 	impl.Log.Info("HTTP request", "address", address, "action", physicalMachineChaos.Spec.Action)
 
-	statusCode, body, err := impl.doHttpRequest(ctx, "POST", url, bytes.NewBuffer(expInfoBytes))
+	statusCode, body, err := impl.doHttpRequest(ctx, http.MethodPost, url, bytes.NewReader(requestBody))
 	if err != nil {
 		return v1alpha1.NotInjected, errors.Wrap(err, body)
 	}

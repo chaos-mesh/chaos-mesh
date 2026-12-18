@@ -5000,7 +5000,7 @@ const docTemplate = `{
                     ]
                 },
                 "file-rename": {
-                    "description": "+ui:form:when=action=='file-create'\n+optional",
+                    "description": "+ui:form:when=action=='file-rename'\n+optional",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec"

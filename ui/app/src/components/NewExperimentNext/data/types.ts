@@ -844,7 +844,7 @@ const data: Record<Kind, Definition> = {
         key: 'return',
         spec: {
           action: 'return' as any,
-          value: {
+          returnValue: {
             field: 'text',
             label: 'Value',
             value: '',
@@ -924,7 +924,7 @@ const networkPhysicCommon: Spec = {
     value: 'all',
     helperText: 'Specify the IP protocol',
   },
-  sourceport: {
+  'source-port': {
     field: 'text',
     label: 'Source Port',
     value: '',
@@ -1184,7 +1184,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             },
           },
           correlation: undefined as any,
-          sourceport: undefined as any,
+          'source-port': undefined as any,
           'egress-port': undefined as any,
           percent: undefined as any,
         },
@@ -1224,8 +1224,6 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             value: 0,
             helperText: 'The maximum depletion rate of the bucket',
           },
-          direction: networkCommon['direction'],
-
           device: {
             field: 'text',
             label: 'Device',
