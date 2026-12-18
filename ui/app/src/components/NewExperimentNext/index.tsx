@@ -68,7 +68,12 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
     const { env, data } = parseYAML(original)
     const { kind, basic, spec } = data
 
-    const action = spec.action ?? ''
+    let action = spec.action ?? ''
+    if (kind === 'HTTPChaos') {
+      // HTTPChaos stores the target and operation separately.
+      const operation = ['abort', 'delay', 'replace', 'patch'].find((key) => spec[key])
+      if (operation && spec.target) action = `${spec.target.toLowerCase()}-${operation}`
+    }
 
     setExternalExp({
       env,

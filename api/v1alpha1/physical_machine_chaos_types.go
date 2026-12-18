@@ -343,7 +343,7 @@ type ExpInfo struct {
 	// +optional
 	FileDelete *FileDeleteSpec `json:"file-delete,omitempty"`
 
-	// +ui:form:when=action=='file-create'
+	// +ui:form:when=action=='file-rename'
 	// +optional
 	FileRename *FileRenameSpec `json:"file-rename,omitempty"`
 

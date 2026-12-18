@@ -16,14 +16,17 @@
  */
 import Space from '@/mui-extends/Space'
 import {
-  useGetCommonAnnotations,
-  useGetCommonLabels,
+  getGetCommonAnnotationsQueryOptions,
+  getGetCommonLabelsQueryOptions,
+  getGetCommonPhysicalmachineAnnotationsQueryOptions,
+  getGetCommonPhysicalmachineLabelsQueryOptions,
   usePostCommonPhysicalmachines,
   usePostCommonPods,
 } from '@/openapi'
 import type { Env } from '@/zustand/experiment'
 import { useSettingStore } from '@/zustand/setting'
 import { MenuItem, Typography } from '@mui/material'
+import { useQuery } from '@tanstack/react-query'
 import { getIn, useFormikContext } from 'formik'
 import { useEffect, useMemo } from 'react'
 
@@ -34,7 +37,6 @@ import { T } from '@/components/T'
 
 import { arrToObjBySep, objToArrBySep } from '@/lib/utils'
 
-import DeprecatedAddress from './DeprecatedAddress'
 import Mode from './Mode'
 import TargetsTable from './TargetsTable'
 
@@ -47,7 +49,7 @@ interface ScopeProps {
 }
 
 const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTitle }: ScopeProps) => {
-  const { values, setFieldValue, errors, touched } = useFormikContext()
+  const { initialValues, values, setFieldValue, errors, touched } = useFormikContext()
   const {
     namespaces: currentNamespaces,
     labelSelectors: currentLabels,
@@ -56,27 +58,17 @@ const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTit
 
   const enableKubeSystemNS = useSettingStore((state) => state.enableKubeSystemNS)
 
-  const { data: labels } = useGetCommonLabels(
-    {
-      podNamespaceList: currentNamespaces.join(','),
-    },
-    {
-      query: {
-        enabled: currentNamespaces.length > 0,
-        initialData: {},
-      },
-    },
+  const namespaceList = currentNamespaces.join(',')
+  const options = { query: { enabled: currentNamespaces.length > 0, initialData: {} } }
+  const { data: labels } = useQuery(
+    env === 'k8s'
+      ? getGetCommonLabelsQueryOptions({ podNamespaceList: namespaceList }, options)
+      : getGetCommonPhysicalmachineLabelsQueryOptions({ physicalMachineNamespaceList: namespaceList }, options),
   )
-  const { data: annotations } = useGetCommonAnnotations(
-    {
-      podNamespaceList: currentNamespaces.join(','),
-    },
-    {
-      query: {
-        enabled: currentNamespaces.length > 0,
-        initialData: {},
-      },
-    },
+  const { data: annotations } = useQuery(
+    env === 'k8s'
+      ? getGetCommonAnnotationsQueryOptions({ podNamespaceList: namespaceList }, options)
+      : getGetCommonPhysicalmachineAnnotationsQueryOptions({ physicalMachineNamespaceList: namespaceList }, options),
   )
   const kvSeparator = ': '
   const labelKVs = useMemo(() => objToArrBySep(labels!, kvSeparator), [labels])
@@ -90,14 +82,14 @@ const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTit
   useEffect(() => {
     // Set namespaces automatically when `targetNamespace` is set because there is only one namespace.
     if (namespaces.length === 1) {
-      setFieldValue(`${scope}.namespace`, namespaces)
-
-      // Set namespace in metadata automatically too.
-      if (scope === 'spec.selector') {
-        setFieldValue('namespace', namespaces[0])
+      if (!getIn(initialValues, `${scope}.namespaces`)?.length) {
+        setFieldValue(`${scope}.namespaces`, namespaces)
+      }
+      if (scope === 'spec.selector' && !getIn(initialValues, 'metadata.namespace')) {
+        setFieldValue('metadata.namespace', namespaces[0])
       }
     }
-  }, [namespaces, scope, setFieldValue])
+  }, [initialValues, namespaces, scope, setFieldValue])
 
   useEffect(() => {
     if (currentNamespaces.length > 0) {
@@ -159,22 +151,24 @@ const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTit
           options={annotationKVs}
         />
 
-        <SelectField<string[]>
-          multiple
-          name={`${scope}.podPhaseSelectors`}
-          label={<T id="k8s.podPhaseSelectors" />}
-          helperText={<T id="newE.scope.phaseSelectorsHelper" />}
-          fullWidth
-        >
-          {podPhases.map((option) => (
-            <MenuItem key={option} value={option}>
-              {option}
-            </MenuItem>
-          ))}
-        </SelectField>
+        {env === 'k8s' && (
+          <SelectField<string[]>
+            multiple
+            name={`${scope}.podPhaseSelectors`}
+            label={<T id="k8s.podPhaseSelectors" />}
+            helperText={<T id="newE.scope.phaseSelectorsHelper" />}
+            fullWidth
+          >
+            {podPhases.map((option) => (
+              <MenuItem key={option} value={option}>
+                {option}
+              </MenuItem>
+            ))}
+          </SelectField>
+        )}
       </MoreOptions>
 
-      <Mode modeScope={modeScope} scope={scope} />
+      <Mode modeScope={modeScope} />
 
       <div>
         <Typography fontWeight="medium">
@@ -203,8 +197,6 @@ interface ConditionalScopeProps extends ScopeProps {
 const ConditionalScope = ({ kind, ...rest }: ConditionalScopeProps) => {
   const disabled = kind === 'AWSChaos' || kind === 'GCPChaos'
 
-  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
-
   if (disabled) {
     return (
       <Typography
@@ -212,10 +204,6 @@ const ConditionalScope = ({ kind, ...rest }: ConditionalScopeProps) => {
         sx={{ color: 'text.disabled' }}
       >{`${kind} does not need to define the scope.`}</Typography>
     )
-  }
-
-  if (rest.env === 'physic' && !useNewPhysicalMachine) {
-    return <DeprecatedAddress />
   }
 
   return <Scope {...rest} />

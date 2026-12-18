@@ -2063,7 +2063,7 @@ export interface V1alpha1PhysicalMachineChaosSpec {
    */
   'file-modify'?: V1alpha1FileModifyPrivilegeSpec
   /**
-   * +ui:form:when=action=='file-create'
+   * +ui:form:when=action=='file-rename'
    * +optional
    */
   'file-rename'?: V1alpha1FileRenameSpec

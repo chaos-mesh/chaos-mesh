@@ -107,7 +107,10 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	*/
 	var expInfoMap map[string]any
 	expInfoBytes, _ := json.Marshal(physicalMachineChaos.Spec.ExpInfo)
-	err := json.Unmarshal(expInfoBytes, &expInfoMap)
+	// Keep integer parameters such as kafka-fill.maxBytes exact while flattening the action.
+	decoder := json.NewDecoder(bytes.NewReader(expInfoBytes))
+	decoder.UseNumber()
+	err := decoder.Decode(&expInfoMap)
 	if err != nil {
 		impl.Log.Error(err, "fail to unmarshal experiment info")
 		return v1alpha1.NotInjected, err
@@ -120,9 +123,19 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	}
 	delete(expInfoMap, string(physicalMachineChaos.Spec.Action))
 	maps.Copy(expInfoMap, configKV)
-	if physicalMachineChaos.Spec.Action == v1alpha1.PMDiskFillAction {
+	switch physicalMachineChaos.Spec.Action {
+	case v1alpha1.PMDiskFillAction:
 		delete(expInfoMap, "fill-by-fallocate")
 		expInfoMap["fallocate"] = physicalMachineChaos.Spec.DiskFill.FillByFallocate
+	case v1alpha1.PMJVMMySQLAction:
+		if version, ok := expInfoMap["mysqlConnectorVersion"]; ok {
+			expInfoMap["mysql-connector-version"] = version
+			delete(expInfoMap, "mysqlConnectorVersion")
+		}
+		if sqlType, ok := expInfoMap["sqlType"]; ok {
+			expInfoMap["sql-type"] = sqlType
+			delete(expInfoMap, "sqlType")
+		}
 	}
 
 	expInfoBytes, err = json.Marshal(expInfoMap)
