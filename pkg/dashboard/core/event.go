@@ -31,10 +31,15 @@ type EventStore interface {
 	// ListByUIDList returns an event list by the UID string list.
 	ListByUIDList(context.Context, []string) ([]*Event, error)
 
+	// ListByUIDListWithFilter returns an event list by the UID string list with additional filters.
+	ListByUIDListWithFilter(context.Context, []string, Filter) ([]*Event, error)
+
 	// ListByExperiment returns an event list by the namespace, name, or kind.
 	ListByExperiment(context context.Context, namespace string, name string, kind string) ([]*Event, error)
 
 	ListByFilter(context.Context, Filter) ([]*Event, error)
+
+	Query(context.Context, EventQuery) (EventResult, error)
 
 	// Find returns an event by ID.
 	Find(context.Context, uint) (*Event, error)
@@ -54,6 +59,7 @@ type EventStore interface {
 
 type Event struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
+	SourceUID *string   `gorm:"size:128;uniqueIndex:event_source_uid,where:source_uid IS NOT NULL" json:"-"`
 	ObjectID  string    `gorm:"index:object_id" json:"object_id"`
 	CreatedAt time.Time `json:"created_at"`
 	Namespace string    `json:"namespace"`
@@ -62,4 +68,56 @@ type Event struct {
 	Type      string    `json:"type"`
 	Reason    string    `json:"reason"`
 	Message   string    `gorm:"type:text;size:32768" json:"message"`
+}
+
+type EventSort string
+
+const (
+	EventSortID        EventSort = "id"
+	EventSortObjectID  EventSort = "object_id"
+	EventSortNamespace EventSort = "namespace"
+	EventSortName      EventSort = "name"
+	EventSortKind      EventSort = "kind"
+	EventSortCreatedAt EventSort = "created_at"
+	EventSortMessage   EventSort = "message"
+)
+
+type EventOrder string
+
+const (
+	EventOrderAsc  EventOrder = "asc"
+	EventOrderDesc EventOrder = "desc"
+)
+
+type EventWindow struct {
+	Offset int
+	Limit  int
+}
+
+// EventScope binds each allowed kind to its namespace. An empty namespace
+// denotes a cluster-wide grant. Name restricts a single-object timeline.
+type EventScope struct {
+	Namespace string
+	Kinds     []string
+	Name      string
+}
+
+type EventQuery struct {
+	Scopes       []EventScope
+	Namespaces   []string
+	Names        []string
+	Kinds        []string
+	ObjectIDs    []string
+	Start        *time.Time
+	End          *time.Time
+	Sort         EventSort
+	Order        EventOrder
+	Window       *EventWindow
+	IncludeTotal bool
+}
+
+type EventResult struct {
+	Events  []*Event
+	HasMore bool
+	Total   *int64
 }

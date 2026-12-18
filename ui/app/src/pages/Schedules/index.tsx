@@ -14,6 +14,8 @@
  * limitations under the License.
  *
  */
+import { retryRead } from '@/api/interceptors'
+import { useReadAccess } from '@/api/readAccess'
 import Loading from '@/mui-extends/Loading'
 import Space from '@/mui-extends/Space'
 import {
@@ -40,6 +42,7 @@ import { FixedSizeList as RWList, ListChildComponentProps as RWListChildComponen
 
 import NotFound from '@/components/NotFound'
 import ObjectListItem from '@/components/ObjectListItem'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 import { transByKind } from '@/lib/byKind'
@@ -63,7 +66,14 @@ const Schedules = () => {
   const batchLength = Object.keys(batch).length
   const isBatchEmpty = batchLength === 0
 
-  const { data: schedules, isLoading: loading, refetch } = useGetSchedules()
+  const access = useReadAccess()
+  const {
+    data: items,
+    error,
+    isLoading: loading,
+    refetch,
+  } = useGetSchedules(undefined, { query: { enabled: access.schedule, retry: retryRead } })
+  const schedules = access.schedule ? items : undefined
   const { mutateAsync: deleteSchedulesByUUID } = useDeleteSchedulesUid()
   const { mutateAsync: deleteSchedules } = useDeleteSchedules()
   const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()
@@ -174,7 +184,7 @@ const Schedules = () => {
           variant="outlined"
           startIcon={isBatchEmpty ? <FilterListIcon /> : <CloseIcon />}
           onClick={handleBatchSelect}
-          disabled={schedules?.length === 0}
+          disabled={!schedules?.length || !!error}
         >
           {i18n(`common.${isBatchEmpty ? 'batchOperation' : 'cancel'}`)}
         </Button>
@@ -190,7 +200,13 @@ const Schedules = () => {
         )}
       </Space>
 
+      {access.error || error ? (
+        <ReadError error={access.error || error} />
+      ) : (
+        access.ready && !access.schedule && <ReadError denied />
+      )}
       {schedules &&
+        !error &&
         schedules.length > 0 &&
         Object.entries(_.groupBy(schedules, 'kind')).map(([type, schedulesByType]) => (
           <Box key={type} mb={6}>
@@ -207,7 +223,7 @@ const Schedules = () => {
           </Box>
         ))}
 
-      {!loading && schedules?.length === 0 && (
+      {!error && !loading && schedules?.length === 0 && (
         <NotFound illustrated textAlign="center">
           <Typography>{i18n('schedules.notFound')}</Typography>
         </NotFound>

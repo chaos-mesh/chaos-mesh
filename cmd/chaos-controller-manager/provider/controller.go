@@ -16,7 +16,6 @@
 package provider
 
 import (
-	"context"
 	"math"
 	"net"
 	"strconv"
@@ -151,35 +150,43 @@ func NewClient(mgr ctrl.Manager, scheme *runtime.Scheme) (client.Client, error) 
 	}, nil
 }
 
-type noCacheReader struct {
+// NoCacheReader provides the uncached reader named no-cache.
+type NoCacheReader struct {
 	fx.Out
 
 	client.Reader `name:"no-cache"`
 }
 
 // NewNoCacheReader builds a client.Reader with no cache.
-// TODO: we could return with fx.Annotate instead of struct noCacheReader and magic name "no-cache"
-func NewNoCacheReader(mgr ctrl.Manager) noCacheReader {
-	return noCacheReader{
+// TODO: we could return with fx.Annotate instead of struct NoCacheReader and magic name "no-cache"
+func NewNoCacheReader(mgr ctrl.Manager) NoCacheReader {
+	return NoCacheReader{
 		Reader: mgr.GetAPIReader(),
 	}
 }
 
-type controlPlaneCacheReader struct {
+// ControlPlaneCacheReader provides the reader named control-plane-cache.
+type ControlPlaneCacheReader struct {
 	fx.Out
 
 	client.Reader `name:"control-plane-cache"`
+	Cache         cache.Cache `name:"control-plane-cache"`
 }
 
-// NewControlPlaneCacheReader builds a client.Reader with cache for certain usage for control plane
-func NewControlPlaneCacheReader(logger logr.Logger, cfg *rest.Config) (controlPlaneCacheReader, error) {
+type controlPlaneCache struct{ cache.Cache }
+
+// GetCache lets the manager start and sync this cache before leader election.
+func (c controlPlaneCache) GetCache() cache.Cache { return c.Cache }
+
+// NewControlPlaneCacheReader builds a cached reader for the control plane namespace.
+func NewControlPlaneCacheReader(mgr ctrl.Manager, cfg *rest.Config) (ControlPlaneCacheReader, error) {
 	httpClient, err := rest.HTTPClientFor(cfg)
 	if err != nil {
-		return controlPlaneCacheReader{}, err
+		return ControlPlaneCacheReader{}, err
 	}
 	mapper, err := apiutil.NewDynamicRESTMapper(cfg, httpClient)
 	if err != nil {
-		return controlPlaneCacheReader{}, err
+		return ControlPlaneCacheReader{}, err
 	}
 
 	scheme := runtime.NewScheme()
@@ -194,17 +201,8 @@ func NewControlPlaneCacheReader(logger logr.Logger, cfg *rest.Config) (controlPl
 		},
 	})
 	if err != nil {
-		return controlPlaneCacheReader{}, err
+		return ControlPlaneCacheReader{}, err
 	}
-	// TODO: store the channel and use it to stop
-	// FIXME: goroutine leaks
-	go func() {
-		// FIXME: get context from parameter
-		err := cacheReader.Start(context.TODO())
-		if err != nil {
-			logger.Error(err, "fail to start cached client")
-		}
-	}()
 
 	c, err := client.New(cfg, client.Options{Scheme: scheme, Mapper: mapper, Cache: &client.CacheOptions{
 		Reader:       cacheReader,
@@ -212,11 +210,16 @@ func NewControlPlaneCacheReader(logger logr.Logger, cfg *rest.Config) (controlPl
 		Unstructured: false,
 	}})
 	if err != nil {
-		return controlPlaneCacheReader{}, err
+		return ControlPlaneCacheReader{}, err
 	}
 
-	return controlPlaneCacheReader{
+	if err := mgr.Add(controlPlaneCache{cacheReader}); err != nil {
+		return ControlPlaneCacheReader{}, err
+	}
+
+	return ControlPlaneCacheReader{
 		Reader: c,
+		Cache:  cacheReader,
 	}, nil
 }
 

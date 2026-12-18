@@ -78,6 +78,7 @@ ScheduleDetail represents an archive instance.
 It inherits `Schedule` and adds complete definition of a schedule.
 */
 type ScheduleDetail struct {
+	ChildrenForbidden bool `json:"children_forbidden,omitempty"`
 	Schedule
 	ExperimentUIDs []string            `json:"experiment_uids"`
 	KubeObject     core.KubeObjectDesc `json:"kube_object"`
@@ -97,7 +98,7 @@ StatusCheckTemplateDetail represents an archive instance.
 It inherits `StatusCheckTemplateBase` and adds complete definition of a Status Check template.
 */
 type StatusCheckTemplateDetail struct {
-	StatusCheckTemplateBase `json:",inline,omitempty"`
+	StatusCheckTemplateBase `json:",inline"`
 	Spec                    v1alpha1.StatusCheckTemplate `json:"spec"`
 }
 

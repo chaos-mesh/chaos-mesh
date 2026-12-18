@@ -14,15 +14,16 @@
  * limitations under the License.
  *
  */
+import { useReadAccess } from '@/api/readAccess'
 import Paper from '@/mui-extends/Paper'
 import Tooltip from '@/mui-extends/Tooltip'
 import {
-  getArchives,
-  getArchivesSchedules,
-  getArchivesWorkflows,
-  getExperiments,
-  getSchedules,
-  getWorkflows,
+  useGetArchives,
+  useGetArchivesSchedules,
+  useGetArchivesWorkflows,
+  useGetExperiments,
+  useGetSchedules,
+  useGetWorkflows,
 } from '@/openapi'
 import type { CoreWorkflowMeta, TypesArchive, TypesExperiment, TypesSchedule } from '@/openapi/index.schemas'
 import FingerprintIcon from '@mui/icons-material/Fingerprint'
@@ -41,7 +42,7 @@ import {
 } from '@mui/material'
 import { styled } from '@mui/material/styles'
 import _ from 'lodash'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useNavigate } from 'react-router'
 
@@ -81,47 +82,49 @@ const Chip = (props: ChipProps) => <MUIChip {...props} variant="outlined" size="
 type OptionCategory = CoreWorkflowMeta | TypesSchedule | TypesExperiment | TypesArchive
 type Option = OptionCategory & { is?: string }
 
+// Disabled queries can still have cached data. Only use current, successful responses.
+function rows<T>(enabled: boolean, source: { isSuccess: boolean; isFetching: boolean; data?: T[] }) {
+  return enabled && source.isSuccess && !source.isFetching ? (source.data ?? []) : []
+}
+
 const Search: ReactFCWithChildren = () => {
   const navigate = useNavigate()
   const intl = useIntl()
 
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<Option[]>([])
-  const [noResult, setNoResult] = useState(true)
-  const loading = open && options.length === 0
-
-  const debounceExecSearch = useMemo(
-    () =>
-      _.debounce(async (s: string) => {
-        setNoResult(false)
-        setOpen(true)
-
-        const [workflows, schedules, experiments, archives, archivedWorkflows, archivedSchedules] = [
-          (await getWorkflows()).map((d) => ({
-            ...d,
-            is: 'workflow' as const,
-            kind: 'Workflow',
-          })),
-          (await getSchedules()).map((d) => ({ ...d, is: 'schedule' })),
-          (await getExperiments()).map((d) => ({ ...d, is: 'experiment' })),
-          (await getArchives()).map((d) => ({ ...d, is: 'archive' })),
-          (await getArchivesWorkflows()).map((d) => ({ ...d, is: 'archive' })),
-          (await getArchivesSchedules()).map((d) => ({ ...d, is: 'archive' })),
-        ]
-
-        const result = search(
-          { workflows, schedules, experiments, archives: [...archives, ...archivedWorkflows, ...archivedSchedules] },
-          s,
-        )
-        const newOptions = [...result.workflows, ...result.schedules, ...result.experiments, ...result.archives]
-
-        setOptions(newOptions)
-        if (newOptions.length === 0) {
-          setNoResult(true)
-        }
-      }, 500),
-    [],
-  )
+  const [term, setTerm] = useState('')
+  const access = useReadAccess()
+  const query = (enabled: boolean) => ({ query: { enabled: open && enabled, retry: false } })
+  const workflows = useGetWorkflows(undefined, query(access.workflow))
+  const schedules = useGetSchedules(undefined, query(access.schedule))
+  const experiments = useGetExperiments(undefined, query(access.experiment))
+  const archives = useGetArchives(undefined, query(access.experiment))
+  const archivedSchedules = useGetArchivesSchedules(undefined, query(access.schedule))
+  const archivedWorkflows = useGetArchivesWorkflows(undefined, query(access.workflow))
+  const sources = [
+    ...(access.workflow ? [workflows, archivedWorkflows] : []),
+    ...(access.schedule ? [schedules, archivedSchedules] : []),
+    ...(access.experiment ? [experiments, archives] : []),
+  ]
+  const loading = open && ((!access.ready && !access.error) || sources.some((source) => source.isFetching))
+  const failed = !!access.error || sources.some((source) => source.isError)
+  const options: Option[] = []
+  if (open) {
+    const result = search(
+      {
+        workflows: rows(access.workflow, workflows).map((d) => ({ ...d, is: 'workflow', kind: 'Workflow' })),
+        schedules: rows(access.schedule, schedules).map((d) => ({ ...d, is: 'schedule' })),
+        experiments: rows(access.experiment, experiments).map((d) => ({ ...d, is: 'experiment' })),
+        archives: [
+          ...rows(access.experiment, archives),
+          ...rows(access.schedule, archivedSchedules).map((d) => ({ ...d, kind: 'Schedule' })),
+          ...rows(access.workflow, archivedWorkflows),
+        ].map((d) => ({ ...d, is: 'archive' })),
+      },
+      term,
+    )
+    options.push(...result.workflows, ...result.schedules, ...result.experiments, ...result.archives)
+  }
 
   const groupBy = (option: Option) => i18n(`${option.is}s.title`, intl)
   const getOptionLabel = (option: Option) => option.name!
@@ -185,8 +188,9 @@ const Search: ReactFCWithChildren = () => {
   }
 
   const onInputChange = (_: any, newVal: string, reason: string) => {
-    if (newVal && reason !== 'reset') {
-      debounceExecSearch(newVal)
+    if (reason !== 'reset') {
+      setTerm(newVal)
+      setOpen(!!newVal)
     }
   }
 
@@ -198,7 +202,8 @@ const Search: ReactFCWithChildren = () => {
       open={open}
       onClose={() => setOpen(false)}
       loading={loading}
-      loadingText={noResult ? i18n('search.result.noResult') : i18n('search.result.acquiring')}
+      loadingText={i18n('search.result.acquiring')}
+      noOptionsText={i18n(failed ? 'common.searchFailed' : 'search.result.noResult')}
       options={options}
       groupBy={groupBy}
       getOptionLabel={getOptionLabel}
@@ -211,6 +216,7 @@ const Search: ReactFCWithChildren = () => {
         <TextField
           {...params}
           label={i18n('search.placeholder')}
+          helperText={open && failed && options.length > 0 ? i18n('common.searchFailed') : undefined}
           InputProps={{
             ...params.InputProps,
             startAdornment: (
@@ -220,7 +226,7 @@ const Search: ReactFCWithChildren = () => {
             ),
             endAdornment: (
               <>
-                {loading && !noResult ? <CircularProgress color="inherit" size={15} /> : null}
+                {loading ? <CircularProgress color="inherit" size={15} /> : null}
                 <InputAdornment position="end">
                   <Tooltip
                     title={
