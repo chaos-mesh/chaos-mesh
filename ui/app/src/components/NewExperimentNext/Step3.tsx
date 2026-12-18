@@ -43,12 +43,14 @@ const Step3: ReactFCWithChildren<Step3Props> = ({ onSubmit, inSchedule }) => {
   const { setAlert } = useComponentActions()
 
   const { step1, step2, kindAction, env, basic, spec } = useExperimentStore()
-  const { debugMode, useNewPhysicalMachine } = useSettingStore()
+  const debugMode = useSettingStore((state) => state.debugMode)
   const reset = useExperimentActions().reset
 
   const { mutateAsync } = usePostExperiments()
 
   const submitExperiment = () => {
+    // Physical machine actions can have their own value, independent of the selector's value.
+    const { action, ...params }: Record<string, any> = spec
     const parsedValues = parseSubmit(
       env,
       kindAction[0] as ExperimentKind,
@@ -56,10 +58,10 @@ const Step3: ReactFCWithChildren<Step3Props> = ({ onSubmit, inSchedule }) => {
         ...basic,
         spec: {
           ...basic.spec,
-          ...spec,
+          ...(env === 'physic' ? { action, [action]: params } : spec),
         },
       },
-      { inSchedule, useNewPhysicalMachine },
+      { inSchedule },
     )
 
     if (import.meta.env.DEV || debugMode) {

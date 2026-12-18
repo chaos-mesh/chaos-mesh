@@ -65,6 +65,11 @@ export interface AtomFormData {
   when?: string
 }
 
+// Both the workflow template and the Byteman rule use "name" in YAML.
+function formFieldName(kind: string, label: string) {
+  return kind === 'JVMChaos' && label === 'name' ? 'ruleName' : label
+}
+
 const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   belong = Belong.Experiment,
   id,
@@ -75,6 +80,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   const kindAction = concatKindAction(kind, action)
 
   const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const hasSelector =
+    kind !== 'PhysicalMachineChaos' ||
+    (formikProps.initialValues ? !!formikProps.initialValues.selector : useNewPhysicalMachine)
   const noScope =
     kind === SpecialTemplateType.Suspend || kind === SpecialTemplateType.Serial || kind === SpecialTemplateType.Parallel
 
@@ -83,11 +91,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     kind,
     action,
     ...(kind === 'NetworkChaos' && { target: scopeInitialValues({ hasSelector: true }) }),
-    ...(!noScope &&
-      scopeInitialValues({ hasSelector: kind === 'PhysicalMachineChaos' && !useNewPhysicalMachine ? false : true })),
+    ...(!noScope && scopeInitialValues({ hasSelector })),
     ...(belong === Belong.Workflow && { ...workflowNodeInfoInitialValues, templateType: kind }),
   })
-  const hasSelector = !!initialValues.selector
   const [form, setForm] = useState<AtomFormData[]>([])
   const [scheduled, setScheduled] = useState(false)
 
@@ -104,7 +110,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
         if (d.field === 'ref') {
           acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
         } else {
-          acc[d.label] = d.value
+          acc[formFieldName(kind, d.label)] = d.value
         }
 
         return acc
@@ -130,7 +136,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               return false
             }
 
-            if (kind === 'PhysicalMachineChaos' && useNewPhysicalMachine && d.label === 'address') {
+            if (kind === 'PhysicalMachineChaos' && hasSelector && d.label === 'address') {
               return false
             }
 
@@ -151,7 +157,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     if (kind) {
       loadData()
     }
-  }, [kind, action, useNewPhysicalMachine, formikProps.initialValues])
+  }, [kind, action, hasSelector, formikProps.initialValues])
 
   const renderForm = (
     form: AtomFormData[],
@@ -162,11 +168,11 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     const { values, errors, touched, setFieldValue } = props
 
     return form.map(({ field, label, value, items, helperText, children, multiple }) => {
-      const error = getIn(errors, label)
-      const touch = getIn(touched, label)
+      let _label = formFieldName(kind, label)
+      const error = getIn(errors, _label)
+      const touch = getIn(touched, _label)
       const errorAndTouch = error && touch
 
-      let _label = label
       if (parent) {
         if (index !== undefined) {
           _label = `${parent}[${index}].${label}`
@@ -362,7 +368,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                       namespaces={namespaces!}
                     />
                   ) : (
-                    <Mode scope="selector" modeScope="" />
+                    <Mode modeScope="" />
                   )}
                   <Divider />
                   <Box>

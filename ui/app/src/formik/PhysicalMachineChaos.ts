@@ -259,7 +259,7 @@ export const actions = [
           helperText: 'SourceFile is the name need to be renamed.',
         },
       ],
-      when: "action=='file-create'",
+      when: "action=='file-rename'",
     },
     {
       field: 'ref',
