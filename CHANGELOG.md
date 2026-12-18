@@ -10,6 +10,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Add live blast-radius previews to Dashboard experiment target selection [#5065](https://github.com/chaos-mesh/chaos-mesh/pull/5065)
 - Reuse daemon mTLS Secrets on Helm upgrades, support externally managed Secrets and reload renewed certificates without restarting chaos-daemon. The daemon warns when a reload fails and it keeps using the previous certificate. The first upgrade from an older chart can still roll the daemon. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
 - Block Helm upgrades while experiments or workflows are active, recovery is pending, or schedules are enabled. Allow an emergency override for a specific release revision. [#5334](https://github.com/chaos-mesh/chaos-mesh/pull/5334)
 - Make the IOChaos startup timeout configurable with `chaosDaemon.todaStartupTimeout` and increase the default from 2s to 10s [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
