@@ -22,7 +22,7 @@ import { useDeleteWorkflowsUid, useGetEventsWorkflowUid, useGetWorkflowsUid } fr
 import type { CoreWorkflowDetail } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import { Box, Button, Grid, Grow, Modal, useTheme } from '@mui/material'
+import { Alert, Box, Button, Grid, Grow, Modal, useTheme } from '@mui/material'
 import { styled } from '@mui/material/styles'
 import { EventHandler } from 'cytoscape'
 import yaml from 'js-yaml'
@@ -33,7 +33,7 @@ import { useNavigate, useParams } from 'react-router'
 import EventsTimeline from '@/components/EventsTimeline'
 import NodeConfiguration from '@/components/ObjectConfiguration/Node'
 import ReadError from '@/components/ReadError'
-import i18n from '@/components/T'
+import i18n, { T } from '@/components/T'
 
 import { constructWorkflowTopology } from '@/lib/cytoscape'
 
@@ -189,7 +189,13 @@ const Single = () => {
             </Space>
             <Paper sx={{ display: 'flex', flexDirection: 'column', height: 450 }}>
               <PaperTop title={i18n('workflow.topology')} />
-              {workflow?.topology?.forbidden ? <ReadError denied /> : <div ref={topologyRef} style={{ flex: 1 }} />}
+              {workflow?.topology?.forbidden ? (
+                <Alert severity="warning">
+                  <T id="common.topologyDenied" />
+                </Alert>
+              ) : (
+                <div ref={topologyRef} style={{ flex: 1 }} />
+              )}
             </Paper>
 
             <Grid container>

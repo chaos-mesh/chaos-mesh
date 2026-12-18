@@ -33,7 +33,7 @@ import { useNavigate, useParams } from 'react-router'
 import EventsTimeline from '@/components/EventsTimeline'
 import ObjectConfiguration from '@/components/ObjectConfiguration'
 import ReadError from '@/components/ReadError'
-import i18n from '@/components/T'
+import i18n, { T } from '@/components/T'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
@@ -159,7 +159,14 @@ const Single = () => {
 
             <Paper>{schedule && <ObjectConfiguration config={schedule} inSchedule />}</Paper>
 
-            {schedule?.children_forbidden && <Alert severity="warning">{i18n('common.childrenDenied')}</Alert>}
+            {schedule?.children_forbidden && (
+              <Alert severity="warning">
+                <T
+                  id="common.childrenDenied"
+                  values={{ resource: schedule.kind === 'Workflow' ? 'workflows' : schedule.kind?.toLowerCase() }}
+                />
+              </Alert>
+            )}
             <Grid container>
               <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
                 {eventError ? (
