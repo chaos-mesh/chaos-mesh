@@ -68,11 +68,12 @@ const Schedules = () => {
 
   const access = useReadAccess()
   const {
-    data: schedules,
+    data: items,
     error,
     isLoading: loading,
     refetch,
   } = useGetSchedules(undefined, { query: { enabled: access.schedule, retry: retryRead } })
+  const schedules = access.schedule ? items : undefined
   const { mutateAsync: deleteSchedulesByUUID } = useDeleteSchedulesUid()
   const { mutateAsync: deleteSchedules } = useDeleteSchedules()
   const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()

@@ -101,7 +101,11 @@ const Search: ReactFCWithChildren = () => {
   const archives = useGetArchives(undefined, query(access.experiment))
   const archivedSchedules = useGetArchivesSchedules(undefined, query(access.schedule))
   const archivedWorkflows = useGetArchivesWorkflows(undefined, query(access.workflow))
-  const sources = [workflows, schedules, experiments, archives, archivedSchedules, archivedWorkflows]
+  const sources = [
+    ...(access.workflow ? [workflows, archivedWorkflows] : []),
+    ...(access.schedule ? [schedules, archivedSchedules] : []),
+    ...(access.experiment ? [experiments, archives] : []),
+  ]
   const loading = open && ((!access.ready && !access.error) || sources.some((source) => source.isFetching))
   const failed = !!access.error || sources.some((source) => source.isError)
   const options: Option[] = []

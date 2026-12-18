@@ -100,7 +100,7 @@ const Single = () => {
   const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid()
 
   useEffect(() => {
-    if (workflow?.topology?.nodes && !workflow.topology.forbidden) {
+    if (!error && workflow?.topology?.nodes && !workflow.topology.forbidden) {
       const topology = topologyRef.current!
 
       if (typeof topology === 'function') {
@@ -120,7 +120,7 @@ const Single = () => {
     }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflow])
+  }, [workflow, error])
 
   const onModalOpen = () => setConfigOpen(true)
   const onModalClose = () => setConfigOpen(false)

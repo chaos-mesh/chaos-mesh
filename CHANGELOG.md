@@ -92,7 +92,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Respect resource-specific read permissions in Dashboard experiment counts, search, schedules, workflows, events and archives. Individual event and archive details require `get` on the owning resource. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347)
+- Respect resource-specific read permissions in Dashboard experiment counts, search, schedules, workflows, events and archives. Refresh permissions for the selected namespace when returning to the Dashboard tab and keep timeline legends in sync with visible events. Individual event and archive details require `get` on the owning resource. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347)
 - Limit the Dashboard namespace picker to namespaces the user can query. Keep direct experiment links available to users with only `get` permission and load archived events in the experiment's own namespace. [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
 - Stop the Controller Manager and its control plane cache on a single termination signal [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
 - Wait for Dashboard HTTP requests and background workers to finish before closing the database on shutdown [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)

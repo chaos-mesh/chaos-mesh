@@ -111,11 +111,12 @@ export default function Archives() {
 
   const access = useReadAccess()
   const {
-    data: archives,
+    data: items,
     error,
     isLoading: loading,
     refetch,
   } = useGetArchivesWrap(kind)(undefined, { query: { enabled: access[panel], retry: retryRead } })
+  const archives = access[panel] ? items : undefined
   const { mutateAsync: deleteArchives } = useDeleteArchivesWrap(kind)()
   const { mutateAsync: deleteArchive } = useDeleteArchiveWrap(kind)()
 

@@ -67,11 +67,12 @@ export default function Experiments() {
 
   const access = useReadAccess()
   const {
-    data: experiments,
+    data: items,
     error,
     isLoading: loading,
     refetch,
   } = useGetExperiments(undefined, { query: { enabled: access.experiment, retry: retryRead } })
+  const experiments = access.experiment ? items : undefined
   const { mutateAsync: deleteExperimentsByUUID } = useDeleteExperimentsUid()
   const { mutateAsync: deleteExperiments } = useDeleteExperiments()
   const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()

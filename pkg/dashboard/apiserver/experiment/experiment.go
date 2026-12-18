@@ -23,10 +23,12 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -122,25 +124,44 @@ func (s *Service) listExperiments(c *gin.Context) []*apiservertypes.Experiment {
 		s.log.V(1).Info("Replace query namespace", "ns", ns)
 	}
 
+	g, ctx := errgroup.WithContext(c.Request.Context())
+	g.SetLimit(8)
+	var mu sync.Mutex
+	var lists []v1alpha1.GenericChaosList
 	var forbidden error
-	listed := false
-	exps := make([]*apiservertypes.Experiment, 0)
 	for k, chaosKind := range v1alpha1.AllKinds() {
 		if kind != "" && k != kind {
 			continue
 		}
-
-		list := chaosKind.SpawnList()
-		if err := kubeCli.List(c.Request.Context(), list, &client.ListOptions{Namespace: ns}); err != nil {
-			if kind == "" && apierrors.IsForbidden(err) {
-				forbidden = err
-				continue
+		g.Go(func() error {
+			list := chaosKind.SpawnList()
+			err := kubeCli.List(ctx, list, client.InNamespace(ns))
+			if err != nil && (kind != "" || !apierrors.IsForbidden(err)) {
+				return err
 			}
-			u.SetAPImachineryError(c, err)
-			return nil
-		}
-		listed = true
 
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				forbidden = err
+			} else {
+				lists = append(lists, list)
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		u.SetAPImachineryError(c, err)
+		return nil
+	}
+	// An authorized list can be empty. Preserve the error when every kind was denied.
+	if len(lists) == 0 && forbidden != nil {
+		u.SetAPImachineryError(c, forbidden)
+		return nil
+	}
+
+	exps := make([]*apiservertypes.Experiment, 0)
+	for _, list := range lists {
 		for _, item := range list.GetItems() {
 			chaosName := item.GetName()
 
@@ -157,12 +178,6 @@ func (s *Service) listExperiments(c *gin.Context) []*apiservertypes.Experiment {
 				Status:    status.GetChaosStatus(item.(v1alpha1.InnerObject)),
 			})
 		}
-	}
-
-	// An authorized list can be empty. Preserve the error when every kind was denied.
-	if !listed && forbidden != nil {
-		u.SetAPImachineryError(c, forbidden)
-		return nil
 	}
 
 	return exps

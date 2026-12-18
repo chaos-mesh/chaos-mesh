@@ -125,8 +125,8 @@ export default function Dashboard() {
   const { data: events, error: eventError } = useEventList()
 
   const count = (allowed: boolean, items: unknown[] | undefined, error: unknown) => {
-    if (error) return <ReadError error={error} />
     if (access.ready && !allowed) return '—'
+    if (error) return <ReadError error={error} />
     return items?.length
   }
 

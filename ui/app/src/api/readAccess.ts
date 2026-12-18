@@ -23,7 +23,9 @@ export function useReadAccess() {
   const namespace = useAuthStore((state) => state.namespace)
   const { data, error } = useGetCommonQueryKinds(
     { namespace: namespace === 'All' ? undefined : namespace },
-    { query: { enabled: !!namespace, gcTime: 0, staleTime: Infinity, retry: retryRead } },
+    {
+      query: { enabled: !!namespace, gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: 'always', retry: retryRead },
+    },
   )
   return {
     error,
