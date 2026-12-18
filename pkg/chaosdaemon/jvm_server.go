@@ -21,6 +21,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/go-logr/logr"
 	"github.com/golang/protobuf/ptypes/empty"
 	"github.com/pkg/errors"
 
@@ -68,28 +69,13 @@ func (s *DaemonServer) InstallJVMRules(ctx context.Context,
 	}
 
 	// Copy byteman.jar, byteman-helper.jar and chaos-agent.jar into container's namespace.
+	// Distroless target containers (e.g. Google distroless, scratch-based Java
+	// images) do not ship /bin/sh or /bin/mkdir, so nsexec'ing a shell into the
+	// target mount namespace fails with exit 101. Operate on the container
+	// rootfs from chaos-daemon directly through containerfs instead.
 	if req.EnterNS {
-		processBuilder := bpm.DefaultProcessBuilder("sh", "-c", fmt.Sprintf("mkdir -p %s/lib/", bytemanHome)).SetContext(ctx).SetNS(pid, bpm.MountNS)
-		output, err := processBuilder.Build(ctx).CombinedOutput()
-		if err != nil {
+		if err := s.copyBytemanJarsIntoContainer(log, bytemanHome, pid, req.EnterNS); err != nil {
 			return nil, err
-		}
-		if len(output) > 0 {
-			log.Info("mkdir", "output", string(output))
-		}
-
-		jars := []string{"byteman.jar", "byteman-helper.jar", "chaos-agent.jar"}
-
-		for _, jar := range jars {
-			source := fmt.Sprintf("%s/lib/%s", bytemanHome, jar)
-			dest := fmt.Sprintf("/usr/local/byteman/lib/%s", jar)
-
-			output, err = copyFileAcrossNS(ctx, source, dest, pid)
-			if err != nil {
-				return nil, err
-			}
-
-			log.Info("copy", "jar name", jar, "from source", source, "to destination", dest, "output", string(output))
 		}
 	}
 
@@ -142,6 +128,7 @@ func (s *DaemonServer) InstallJVMRules(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	defer os.Remove(filename)
 
 	bmSubmitCmd = fmt.Sprintf(bmSubmitCommand, req.Port, "l", filename)
 	processBuilder = bpm.DefaultProcessBuilder("sh", "-c", bmSubmitCmd).SetContext(ctx)
@@ -174,6 +161,7 @@ func (s *DaemonServer) UninstallJVMRules(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	defer os.Remove(filename)
 	log.Info("create btm file", "file", filename)
 
 	bmSubmitCmd := fmt.Sprintf(bmSubmitCommand, req.Port, "u", filename)
@@ -204,29 +192,40 @@ func writeDataIntoFile(data string, filename string) (string, error) {
 	}
 
 	if _, err := tmpfile.WriteString(data); err != nil {
+		_ = tmpfile.Close()
+		_ = os.Remove(tmpfile.Name())
 		return "", err
 	}
 
 	if err := tmpfile.Close(); err != nil {
+		_ = os.Remove(tmpfile.Name())
 		return "", err
 	}
 
-	return tmpfile.Name(), err
+	return tmpfile.Name(), nil
 }
 
-func copyFileAcrossNS(ctx context.Context, source string, dest string, pid uint32) ([]byte, error) {
-	sourceFile, err := os.Open(source)
+func (s *DaemonServer) copyBytemanJarsIntoContainer(log logr.Logger, bytemanHome string, pid uint32, enterNS bool) error {
+	root, err := s.openContainerRoot(pid, enterNS)
 	if err != nil {
-		return nil, err
+		return errors.Wrap(err, "open container root")
 	}
-	defer sourceFile.Close()
+	defer root.Close()
 
-	processBuilder := bpm.DefaultProcessBuilder("sh", "-c", fmt.Sprintf("cat > %s", dest)).SetContext(ctx)
-	processBuilder = processBuilder.SetNS(pid, bpm.MountNS).SetStdin(sourceFile)
-	output, err := processBuilder.Build(ctx).CombinedOutput()
-	if err != nil {
-		return nil, err
+	if err := root.MkdirAll(fmt.Sprintf("%s/lib", bytemanHome), 0o755); err != nil {
+		return errors.Wrapf(err, "create Byteman directory %s/lib", bytemanHome)
 	}
 
-	return output, nil
+	jars := []string{"byteman.jar", "byteman-helper.jar", "chaos-agent.jar"}
+	for _, jar := range jars {
+		source := fmt.Sprintf("%s/lib/%s", bytemanHome, jar)
+		dest := fmt.Sprintf("/usr/local/byteman/lib/%s", jar)
+
+		if err := root.CopyIn(source, dest, 0o644); err != nil {
+			return errors.Wrapf(err, "copy file to %s", dest)
+		}
+
+		log.Info("copy", "jar name", jar, "from source", source, "to destination", dest)
+	}
+	return nil
 }

@@ -16,7 +16,7 @@
  */
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
-import type { V1alpha1ChaosStatus } from '@/openapi/index.schemas'
+import type { TypesExperimentTargetRecord } from '@/openapi/index.schemas'
 import {
   Box,
   Chip,
@@ -33,12 +33,10 @@ import {
 import { T } from '@/components/T'
 
 interface ExperimentRecordsProps {
-  status?: V1alpha1ChaosStatus
+  records?: TypesExperimentTargetRecord[]
 }
 
-const ExperimentRecords: ReactFCWithChildren<ExperimentRecordsProps> = ({ status }) => {
-  const records = status?.experiment?.containerRecords
-
+const ExperimentRecords: ReactFCWithChildren<ExperimentRecordsProps> = ({ records }) => {
   if (!records?.length) {
     return null
   }
@@ -110,11 +108,6 @@ const ExperimentRecords: ReactFCWithChildren<ExperimentRecordsProps> = ({ status
                                 </Typography>
                               )}
                             </Stack>
-                            {event.message && (
-                              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                                {event.message}
-                              </Typography>
-                            )}
                           </Box>
                         ))}
                       </Stack>

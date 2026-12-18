@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.18.0
+    controller-gen.kubebuilder.io/version: v0.22.0
   name: httpchaos.chaos-mesh.org
 spec:
   group: chaos-mesh.org
@@ -314,6 +314,13 @@ spec:
             - selector
             - target
             type: object
+            x-kubernetes-validations:
+            - message: port must be greater than 0
+              rule: has(self.port) && self.port > 0
+            - message: method is not a supported HTTP method
+              rule: self.target != 'Request' || !has(self.method) || self.method in
+                ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'TRACE',
+                'CONNECT']
           status:
             properties:
               conditions:
@@ -350,7 +357,7 @@ spec:
                                 type: string
                               operation:
                                 description: Operation represents the operation we
-                                  are doing when we create this event
+                                  are doing, when we crate this event
                                 type: string
                               timestamp:
                                 description: Timestamp is time when we create this
@@ -404,6 +411,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true

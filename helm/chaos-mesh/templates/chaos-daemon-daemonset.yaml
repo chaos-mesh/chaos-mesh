@@ -35,12 +35,8 @@ spec:
       labels:
         {{- include "chaos-mesh.labels" . | nindent 8 }}
         app.kubernetes.io/component: chaos-daemon
-      annotations:
-        {{- /* it requires to reload the latest re-generated certs for mtls after helm upgrade*/}}
-        {{- if .Values.chaosDaemon.mtls.enabled }}
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- end }}
     {{- with .Values.chaosDaemon.podAnnotations }}
+      annotations:
 {{ toYaml . | indent 8 }}
     {{- end }}
     spec:
@@ -72,6 +68,14 @@ spec:
             - /usr/local/bin/chaos-daemon
             - --runtime
             - {{ .Values.chaosDaemon.runtime }}
+          {{- if .Values.chaosDaemon.iptablesMode }}
+            - --iptables-mode
+            - {{ .Values.chaosDaemon.iptablesMode }}
+          {{- end }}
+          {{- with .Values.chaosDaemon.todaStartupTimeout }}
+            - --toda-startup-timeout
+            - {{ . | quote }}
+          {{- end }}
             - --http-port
             - !!str {{ .Values.chaosDaemon.httpPort }}
             - --grpc-port
@@ -110,9 +114,6 @@ spec:
           securityContext:
             {{- if .Values.chaosDaemon.privileged }}
             privileged: true
-            capabilities:
-              add:
-                - SYS_PTRACE
             {{- else }}
             capabilities:
 {{ toYaml .Values.chaosDaemon.capabilities | indent 14 }}
@@ -190,7 +191,7 @@ spec:
         {{- if .Values.chaosDaemon.mtls.enabled}}
         - name: chaos-daemon-cert
           secret:
-            secretName:  {{ template "chaos-mesh.daemon.certs" . }}
+            secretName: {{ include "chaos-mesh.daemon.certs" . | quote }}
         {{- end }}
 {{- if .Values.bpfki.create }}
         - name: localtime-path

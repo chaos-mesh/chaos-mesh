@@ -182,12 +182,11 @@ echo "***** get event by id *****"
 echo "all token can get event under namespace busybox"
 REQUEST BUSYBOX_VIEW_TOKEN_LIST[@] "GET" "/api/events/$EVENT_ID?namespace=busybox" "get_event.out" "ci-test"
 
-echo "cluster manager and viewer can get event in the cluster"
-REQUEST CLUSTER_VIEW_TOKEN_LIST[@] "GET" "/api/events/$EVENT_ID" "get_event.out" "ci-test"
+echo "all viewers can read the busybox event by ID without a namespace"
+REQUEST BUSYBOX_VIEW_TOKEN_LIST[@] "GET" "/api/events/$EVENT_ID" "get_event.out" "ci-test"
 
-echo "busybox manager and viewer is forbidden to get event in the cluster or other namespace"
-REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/events/$EVENT_ID" "get_event.out" "can't list"
-REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/events/$EVENT_ID?namespace=default" "get_event.out" "can't list"
+echo "the event is not found in a different namespace"
+REQUEST BUSYBOX_VIEW_TOKEN_LIST[@] "GET" "/api/events/$EVENT_ID?namespace=default" "get_event.out" '"type":"error.api.resource_not_found"'
 
 
 echo "***** list archive chaos experiments *****"
@@ -208,12 +207,11 @@ echo "***** get detail of archive chaos experiment *****"
 echo "all token can get the details of archive experiments under namespace busybox"
 REQUEST BUSYBOX_VIEW_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}?namespace=busybox" "detail_archives.out" '"name":"ci-test"'
 
-echo "cluster manager and viewer can get the details of archive experiments in the cluster"
-REQUEST CLUSTER_VIEW_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}" "detail_archives.out" '"name":"ci-test"'
+echo "all viewers can read the busybox archive by UID without a namespace"
+REQUEST BUSYBOX_VIEW_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}" "detail_archives.out" '"name":"ci-test"'
 
-echo "busybox manager and viewer is forbidden to get the details of archive experiments in the cluster or other namespace"
-REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}" "detail_archives.out" "can't list"
-REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}?namespace=default" "detail_archives.out" "can't list"
+echo "the archive is not found in a different namespace"
+REQUEST BUSYBOX_VIEW_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}?namespace=default" "detail_archives.out" '"type":"error.api.resource_not_found"'
 
 
 #echo "***** get report of archive chaos experiment *****"
@@ -227,16 +225,19 @@ REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}?nam
 #echo "busybox manager and viewer is forbidden to get the report of archive experiments in the cluster or other namespace"
 #REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/archives/report?uid=${EXP_UID}" "report_archives.out" "can't list"
 #REQUEST CLUSTER_VIEW_FORBIDDEN_TOKEN_LIST[@] "GET" "/api/archives/report?uid=${EXP_UID}&namespace=default" "report_archives.out" "can't list"
-#
-#
-#echo "***** delete archive chaos experiment *****"
-#
-#echo "viewer is forbidden to delete archive experiments"
-#REQUEST BUSYBOX_MANAGER_FORBIDDEN_TOKEN_LIST[@] "DELETE" "/api/archives/${EXP_UID}?namespace=busybox" "delete_archives.out" "can't"
-#
-#echo "only manager can delete archive experiments success"
-## here use one manager token to delete it
-#REQUEST BUSYBOX_MANAGER_TOKEN_LIST[@] "DELETE" "/api/archives/${EXP_UID}?namespace=busybox" "delete_archives.out" "success"
+
+
+echo "***** delete archived experiment *****"
+
+echo "viewers cannot delete the archive by UID"
+REQUEST BUSYBOX_MANAGER_FORBIDDEN_TOKEN_LIST[@] "DELETE" "/api/archives/${EXP_UID}" "delete_archives.out" '"type":"error.api.no_namespace_privilege"'
+
+echo "the busybox manager cannot delete the archive in a different namespace"
+REQUEST BUSYBOX_MANAGER_TOKEN_LIST[@] "DELETE" "/api/archives/${EXP_UID}?namespace=default" "delete_archives.out" '"type":"error.api.resource_not_found"'
+
+echo "the busybox manager can delete the archive by UID without a namespace"
+REQUEST BUSYBOX_MANAGER_TOKEN_LIST[@] "DELETE" "/api/archives/${EXP_UID}" "delete_archives.out" '"status":"success"'
+REQUEST BUSYBOX_MANAGER_TOKEN_LIST[@] "GET" "/api/archives/${EXP_UID}" "detail_archives.out" '"type":"error.api.resource_not_found"'
 
 
 echo "***** test webhook authority ******"

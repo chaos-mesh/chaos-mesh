@@ -16,7 +16,7 @@
  */
 import { applyAPIAuthentication, resetAPIAuthentication } from '@/api/interceptors'
 import Space from '@/mui-extends/Space'
-import { getExperimentsState } from '@/openapi'
+import { postCommonValidateToken } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
 import { Form, Formik, FormikHelpers } from 'formik'
@@ -65,33 +65,14 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
 
     applyAPIAuthentication(values.token)
 
-    function restSteps() {
-      saveToken(values)
-
-      if (typeof onSubmitCallback === 'function') {
-        onSubmitCallback(values)
-      }
-
-      resetForm()
-    }
-
-    // Test the validity of the token in advance
-    getExperimentsState()
-      .then(restSteps)
+    return postCommonValidateToken()
+      .then(() => {
+        saveToken(values)
+        onSubmitCallback?.(values)
+        resetForm()
+      })
       .catch((error) => {
-        const data = error.response?.data
-
-        if (
-          data &&
-          (data.type === 'error.api.no_cluster_privilege' || data.type === 'error.api.no_namespace_privilege')
-        ) {
-          restSteps()
-
-          return
-        }
-
-        setFieldError('token', 'Please check the validity of the token')
-
+        setFieldError('token', error.response?.data?.message || i18n('common.namespaceError', intl))
         resetAPIAuthentication()
       })
   }

@@ -16,73 +16,300 @@
 package utils
 
 import (
+	"context"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/gin-gonic/gin"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	authclient "k8s.io/client-go/kubernetes/typed/authorization/v1"
 
+	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
-	"github.com/chaos-mesh/chaos-mesh/pkg/log"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
-func AuthMiddleware(c *gin.Context, config *config.ChaosDashboardConfig) {
-	if mockResult := mock.On("AuthMiddleware"); mockResult != nil {
+func AuthMiddleware(c *gin.Context, conf *config.ChaosDashboardConfig) {
+	if AuthorizeNamespaces(c, EffectiveNamespaces([]string{c.Query("namespace")}, conf)) {
 		c.Next()
-
-		return
 	}
+}
 
+func NormalizeQueryValues(values []string) []string {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, exists := seen[value]; !exists {
+			seen[value] = struct{}{}
+			result = append(result, value)
+		}
+	}
+	return result
+}
+
+func EffectiveNamespaces(values []string, conf *config.ChaosDashboardConfig) []string {
+	namespaces := NormalizeQueryValues(values)
+	if len(namespaces) == 0 && !conf.ClusterScoped && conf.TargetNamespace != "" {
+		return []string{conf.TargetNamespace}
+	}
+	return namespaces
+}
+
+// AuthorizeNamespaces checks the complete effective scope without advancing Gin's handler chain.
+func AuthorizeNamespaces(c *gin.Context, namespaces []string) bool {
+	if mock.On("AuthMiddleware") != nil {
+		return true
+	}
 	kubeCli, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
 	if err != nil {
 		SetAPIError(c, ErrBadRequest.WrapWithNoMessage(err))
-
-		return
+		return false
 	}
-
-	ns := c.Query("namespace")
-
-	if ns == "" && !config.ClusterScoped && config.TargetNamespace != "" {
-		ns = config.TargetNamespace
-
-		log.L().WithName("auth middleware").V(1).Info("Replace query namespace", "ns", ns)
+	if len(namespaces) == 0 {
+		namespaces = []string{""}
 	}
-
 	verb := "list"
 	if c.Request.Method != http.MethodGet {
 		// patch is used to indicate create, patch, finalizers and other write operations
 		verb = "patch"
 	}
+	for _, ns := range namespaces {
+		allowed, err := ReviewNamespaceAccess(c.Request.Context(), kubeCli, ns, verb)
+		if err != nil {
+			SetAPImachineryError(c, err)
+			return false
+		}
+		if !allowed {
+			if ns == "" {
+				SetAPIError(c, ErrNoClusterPrivilege.New("can't %s resource in the cluster", verb))
+			} else {
+				SetAPIError(c, ErrNoNamespacePrivilege.New("can't %s resource in namespace %s", verb, ns))
+			}
+			return false
+		}
+	}
+	return true
+}
 
+// ReviewNamespaceAccess checks a Dashboard permission without writing an HTTP response.
+func ReviewNamespaceAccess(ctx context.Context, kubeCli authclient.AuthorizationV1Interface, ns, verb string) (bool, error) {
+	return reviewResourceAccess(ctx, kubeCli, ns, verb, "*", "")
+}
+
+func reviewResourceAccess(ctx context.Context, kubeCli authclient.AuthorizationV1Interface, ns, verb, resource, name string) (bool, error) {
 	sar := &authorizationv1.SelfSubjectAccessReview{
 		Spec: authorizationv1.SelfSubjectAccessReviewSpec{
 			ResourceAttributes: &authorizationv1.ResourceAttributes{
 				Namespace: ns,
 				Verb:      verb,
 				Group:     "chaos-mesh.org",
-				Resource:  "*",
+				Resource:  resource,
+				Name:      name,
 			},
 		},
 	}
-
-	result, err := kubeCli.SelfSubjectAccessReviews().Create(c.Request.Context(), sar, metav1.CreateOptions{})
+	result, err := kubeCli.SelfSubjectAccessReviews().Create(ctx, sar, metav1.CreateOptions{})
 	if err != nil {
-		SetAPImachineryError(c, ErrInternalServer.WrapWithNoMessage(err))
-
-		return
+		return false, err
 	}
+	return result.Status.Allowed, nil
+}
 
-	if !result.Status.Allowed {
-		if len(ns) == 0 {
-			SetAPIError(c, ErrNoClusterPrivilege.New("can't %s resource in the cluster", verb))
-		} else {
-			SetAPIError(c, ErrNoNamespacePrivilege.New("can't %s resource in namespace %s", verb, ns))
+// ExperimentKinds contains only the resource kinds backed by the experiment store.
+var ExperimentKinds = slices.Sorted(maps.Keys(v1alpha1.AllKinds()))
+
+// EventKinds also includes the other objects tracked by the event collector.
+var EventKinds = append(slices.Clone(ExperimentKinds), v1alpha1.KindSchedule, v1alpha1.KindWorkflow, v1alpha1.KindWorkflowNode)
+
+func resourceForKind(kind string) string {
+	switch kind {
+	case v1alpha1.KindSchedule, v1alpha1.KindWorkflow, v1alpha1.KindWorkflowNode:
+		return strings.ToLower(kind) + "s"
+	default:
+		return strings.ToLower(kind)
+	}
+}
+
+var dashboardResources = func() []string {
+	resources := []string{"schedules", "workflows"}
+	for _, kind := range ExperimentKinds {
+		resources = append(resources, resourceForKind(kind))
+	}
+	return resources
+}()
+
+// CanListDashboardResource is only for the namespace picker. Each endpoint
+// still authorizes its own requests, independently of the picker.
+func CanListDashboardResource(ctx context.Context, auth authclient.AuthorizationV1Interface, ns string) (bool, error) {
+	rules, complete, err := listRules(ctx, auth, ns)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(dashboardResources, func(res string) bool { return listsResource(rules, res) }) {
+		return true, nil
+	}
+	if complete {
+		return false, nil
+	}
+	// Rules reviews require a namespace and may be unavailable or incomplete.
+	for _, resource := range dashboardResources {
+		allowed, err := reviewResourceAccess(ctx, auth, ns, "list", resource, "")
+		if err != nil || allowed {
+			return allowed, err
 		}
-
-		return
 	}
+	return false, nil
+}
 
-	c.Next()
+func listRules(ctx context.Context, auth authclient.AuthorizationV1Interface, ns string) ([]authorizationv1.ResourceRule, bool, error) {
+	if ns == "" {
+		return nil, false, nil
+	}
+	review, err := auth.SelfSubjectRulesReviews().Create(ctx, &authorizationv1.SelfSubjectRulesReview{Spec: authorizationv1.SelfSubjectRulesReviewSpec{Namespace: ns}}, metav1.CreateOptions{})
+	if apierrors.IsForbidden(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return review.Status.ResourceRules, !review.Status.Incomplete && review.Status.EvaluationError == "", nil
+}
+
+func listsResource(rules []authorizationv1.ResourceRule, resource string) bool {
+	matches := func(values []string, value string) bool {
+		return slices.Contains(values, "*") || slices.Contains(values, value)
+	}
+	return slices.ContainsFunc(rules, func(rule authorizationv1.ResourceRule) bool {
+		return len(rule.ResourceNames) == 0 && matches(rule.Verbs, "list") &&
+			matches(rule.APIGroups, v1alpha1.SchemeGroupVersion.Group) && matches(rule.Resources, resource)
+	})
+}
+
+// ListKinds returns nil for unrestricted access and a non-nil subset otherwise.
+// A rules review can narrow the candidates. Only access reviews authorize database reads.
+func ListKinds(ctx context.Context, auth authclient.AuthorizationV1Interface, ns string, kinds []string, hint bool) ([]string, error) {
+	if len(kinds) == 1 && slices.Contains(EventKinds, kinds[0]) {
+		ok, err := reviewResourceAccess(ctx, auth, ns, "list", resourceForKind(kinds[0]), "")
+		if err != nil || ok {
+			return kinds, err
+		}
+		return []string{}, nil
+	}
+	if !hint || ns == "" {
+		all, err := ReviewNamespaceAccess(ctx, auth, ns, "list")
+		if err != nil || all {
+			return nil, err
+		}
+	}
+	rules, complete, err := listRules(ctx, auth, ns)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make([]string, len(kinds))
+	reviews, reviewCtx := errgroup.WithContext(ctx)
+	reviews.SetLimit(8)
+	for i, kind := range kinds {
+		if !slices.Contains(EventKinds, kind) {
+			continue
+		}
+		resource := resourceForKind(kind)
+		if complete {
+			if !listsResource(rules, resource) {
+				continue
+			}
+			if hint {
+				allowed[i] = kind
+				continue
+			}
+		}
+		reviews.Go(func() error {
+			ok, err := reviewResourceAccess(reviewCtx, auth, ns, "list", resource, "")
+			if ok {
+				allowed[i] = kind
+			}
+			return err
+		})
+	}
+	if err := reviews.Wait(); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(allowed, func(k string) bool { return k == "" }), nil
+}
+
+// AuthenticateRecordRead validates credentials before a UID/ID lookup. Only
+// the subsequent review of the stored identity can authorize the response.
+func AuthenticateRecordRead(conf *config.ChaosDashboardConfig) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !conf.SecurityMode {
+			return
+		}
+		auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+		if err != nil {
+			SetAPIError(c, ErrBadRequest.WrapWithNoMessage(err))
+			return
+		}
+		if _, err = ReviewNamespaceAccess(c.Request.Context(), auth, "", "get"); apierrors.IsUnauthorized(err) {
+			SetAPIError(c, ErrBadRequest.New("invalid token"))
+		} else if err != nil {
+			SetAPImachineryError(c, err)
+		}
+	}
+}
+
+// CanGetRecord checks the stored identity, including resourceNames, even after deletion.
+func CanGetRecord(c *gin.Context, conf *config.ChaosDashboardConfig, ns, kind, name string) bool {
+	if ns == "" || (!conf.ClusterScoped && conf.TargetNamespace != "" && ns != conf.TargetNamespace) {
+		return false
+	}
+	if requested := c.Query("namespace"); requested != "" && requested != ns {
+		return false
+	}
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		SetAPIError(c, ErrBadRequest.WrapWithNoMessage(err))
+		return false
+	}
+	resource := resourceForKind(kind)
+	if !slices.Contains(EventKinds, kind) {
+		resource = "*"
+	}
+	ok, err := reviewResourceAccess(c.Request.Context(), auth, ns, "get", resource, name)
+	if err != nil {
+		SetAPImachineryError(c, err)
+		return false
+	}
+	return ok
+}
+
+// AuthorizeList rejects an entirely inaccessible collection before querying storage.
+func AuthorizeList(c *gin.Context, ns string, kinds []string) ([]string, bool) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		SetAPIError(c, ErrBadRequest.WrapWithNoMessage(err))
+		return nil, false
+	}
+	allowed, err := ListKinds(c.Request.Context(), auth, ns, kinds, false)
+	if err != nil {
+		SetAPImachineryError(c, err)
+		return nil, false
+	}
+	if allowed != nil && len(allowed) == 0 {
+		if ns == "" {
+			SetAPIError(c, ErrNoClusterPrivilege.New("can't list requested resources in the cluster"))
+		} else {
+			SetAPIError(c, ErrNoNamespacePrivilege.New("can't list requested resources in namespace %s", ns))
+		}
+		return nil, false
+	}
+	return allowed, true
 }

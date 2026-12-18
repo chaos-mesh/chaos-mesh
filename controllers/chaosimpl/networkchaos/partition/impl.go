@@ -120,7 +120,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 
 		if record.SelectorKey == ".Target" {
 			for _, r := range records {
-				if r.Id == record.Id {
+				if r.Id == record.Id && r.SelectorKey == "." {
 					// Only init in the "." selector key so it won't be cleared
 					// by another one with the same key in the ".Target"
 					shouldInit = false
@@ -152,7 +152,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 				}
 			}
 
-			err := impl.SetDrop(ctx, m, targets, networkchaos, targetIPSetPostFix, v1alpha1.Output, networkchaos.Spec.Device)
+			err := impl.SetPartition(ctx, m, targets, networkchaos, targetIPSetPostFix, v1alpha1.Output, networkchaos.Spec.Device)
 			if err != nil {
 				return v1alpha1.NotInjected, err
 			}
@@ -168,7 +168,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 				}
 			}
 
-			err := impl.SetDrop(ctx, m, targets, networkchaos, targetIPSetPostFix, v1alpha1.Input, networkchaos.Spec.Device)
+			err := impl.SetPartition(ctx, m, targets, networkchaos, targetIPSetPostFix, v1alpha1.Input, networkchaos.Spec.Device)
 			if err != nil {
 				return v1alpha1.NotInjected, err
 			}
@@ -199,7 +199,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 				}
 			}
 
-			err := impl.SetDrop(ctx, m, targets, networkchaos, sourceIPSetPostFix, v1alpha1.Output, networkchaos.Spec.TargetDevice)
+			err := impl.SetPartition(ctx, m, targets, networkchaos, sourceIPSetPostFix, v1alpha1.Output, networkchaos.Spec.TargetDevice)
 			if err != nil {
 				return v1alpha1.NotInjected, err
 			}
@@ -215,7 +215,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 				}
 			}
 
-			err := impl.SetDrop(ctx, m, targets, networkchaos, sourceIPSetPostFix, v1alpha1.Input, networkchaos.Spec.TargetDevice)
+			err := impl.SetPartition(ctx, m, targets, networkchaos, sourceIPSetPostFix, v1alpha1.Input, networkchaos.Spec.TargetDevice)
 			if err != nil {
 				return v1alpha1.NotInjected, err
 			}
@@ -235,10 +235,9 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 
 		return v1alpha1.Injected, nil
-	} else {
-		impl.Log.Info("unknown selector key", "record", record)
-		return v1alpha1.NotInjected, nil
 	}
+	impl.Log.Info("unknown selector key", "record", record)
+	return v1alpha1.NotInjected, nil
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
@@ -259,8 +258,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		podnetworkchaos := &v1alpha1.PodNetworkChaos{}
 		namespacedName, err := controller.ParseNamespacedName(record.Id)
 		if err != nil {
-			// This error is not expected to exist
-			return waitForApplySync, err
+			return waitForRecoverSync, err
 		}
 		err = impl.Client.Get(ctx, namespacedName, podnetworkchaos)
 		if err != nil {
@@ -285,8 +283,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	var pod v1.Pod
 	namespacedName, err := controller.ParseNamespacedName(record.Id)
 	if err != nil {
-		// This error is not expected to exist
-		return v1alpha1.NotInjected, err
+		return v1alpha1.Injected, err
 	}
 	err = impl.Client.Get(ctx, namespacedName, &pod)
 	if err != nil {
@@ -321,7 +318,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	return waitForRecoverSync, nil
 }
 
-func (impl *Impl) SetDrop(ctx context.Context, m *podnetworkchaosmanager.PodNetworkManager, targets []*v1alpha1.Record, networkchaos *v1alpha1.NetworkChaos, ipSetPostFix string, chainDirection v1alpha1.ChainDirection, device string) error {
+func (impl *Impl) SetPartition(ctx context.Context, m *podnetworkchaosmanager.PodNetworkManager, targets []*v1alpha1.Record, networkchaos *v1alpha1.NetworkChaos, ipSetPostFix string, chainDirection v1alpha1.ChainDirection, device string) error {
 	externalCidrs, err := netutils.ResolveCidrs(networkchaos.Spec.ExternalTargets)
 	if err != nil {
 		return err
@@ -332,15 +329,24 @@ func (impl *Impl) SetDrop(ctx context.Context, m *podnetworkchaosmanager.PodNetw
 		pbChainDirection = pb.Chain_INPUT
 	}
 	if len(targets)+len(externalCidrs) == 0 {
-		impl.Log.Info("apply traffic control", "sources", m.Source)
+		impl.Log.Info("apply traffic control catch-all", "sources", m.Source)
 		m.T.Append(v1alpha1.RawIptables{
-			Name:      iptable.GenerateName(pbChainDirection, networkchaos),
-			Direction: chainDirection,
-			IPSets:    nil,
-			RawRuleSource: v1alpha1.RawRuleSource{
-				Source: m.Source,
-			},
-			Device: device,
+			Name:              iptable.GenerateName(pbChainDirection, networkchaos),
+			Direction:         chainDirection,
+			Optional:          true,
+			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
+			Device:            device,
+			IPVersion:         v1alpha1.IPv4,
+		})
+		m.T.Append(v1alpha1.RawIptables{
+			Name:              iptable.GenerateNameV6(pbChainDirection, networkchaos),
+			Direction:         chainDirection,
+			Optional:          true,
+			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
+			Device:            device,
+			IPVersion:         v1alpha1.IPv6,
 		})
 		return nil
 	}
@@ -360,24 +366,45 @@ func (impl *Impl) SetDrop(ctx context.Context, m *podnetworkchaosmanager.PodNetw
 		}
 		targetPods = append(targetPods, pod)
 	}
-	dstIPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetPostFix, m.Source)
-	dstSetIPSet := ipset.BuildSetIPSet(dstIPSets, networkchaos, ipSetPostFix, m.Source)
 
-	for _, ipSet := range dstIPSets {
-		m.T.Append(ipSet)
+	v4IPSets, v6IPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetPostFix, m.Source)
+	v4DNSOnly, v6DNSOnly := ipset.FamilyFromDNSOnly(targetPods, externalCidrs)
+
+	if len(v4IPSets) > 0 {
+		v4SetIPSet := ipset.BuildSetIPSet(v4IPSets, networkchaos, ipSetPostFix, m.Source)
+		for _, s := range v4IPSets {
+			m.T.Append(s)
+		}
+		m.T.Append(v4SetIPSet)
+		m.T.Append(v1alpha1.RawIptables{
+			Name:              iptable.GenerateName(pbChainDirection, networkchaos),
+			Direction:         chainDirection,
+			IPSets:            []string{v4SetIPSet.Name},
+			Optional:          v4DNSOnly,
+			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
+			Device:            device,
+			IPVersion:         v1alpha1.IPv4,
+		})
 	}
 
-	m.T.Append(dstSetIPSet)
-
-	m.T.Append(v1alpha1.RawIptables{
-		Name:      iptable.GenerateName(pbChainDirection, networkchaos),
-		Direction: chainDirection,
-		IPSets:    []string{dstSetIPSet.Name},
-		RawRuleSource: v1alpha1.RawRuleSource{
-			Source: m.Source,
-		},
-		Device: device,
-	})
+	if len(v6IPSets) > 0 {
+		v6SetIPSet := ipset.BuildSetIPSet(v6IPSets, networkchaos, "6_"+ipSetPostFix, m.Source)
+		for _, s := range v6IPSets {
+			m.T.Append(s)
+		}
+		m.T.Append(v6SetIPSet)
+		m.T.Append(v1alpha1.RawIptables{
+			Name:              iptable.GenerateNameV6(pbChainDirection, networkchaos),
+			Direction:         chainDirection,
+			IPSets:            []string{v6SetIPSet.Name},
+			Optional:          v6DNSOnly,
+			PartitionBehavior: networkchaos.Spec.PartitionBehavior,
+			RawRuleSource:     v1alpha1.RawRuleSource{Source: m.Source},
+			Device:            device,
+			IPVersion:         v1alpha1.IPv6,
+		})
+	}
 
 	return nil
 }

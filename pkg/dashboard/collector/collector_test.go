@@ -27,14 +27,14 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/core"
 )
 
-func TestCreateOrUpdateExperimentPersistsFinalObject(t *testing.T) {
+func TestCreateOrUpdateExperimentPersistsFinalStatusWithoutReplacingDefinition(t *testing.T) {
 	finishTime := metav1.NewTime(time.Now())
 	stored := &core.Experiment{
 		ExperimentMeta: core.ExperimentMeta{
 			UID:        "experiment-uid",
 			FinishTime: &finishTime.Time,
 		},
-		Experiment: `{"status":{"experiment":{"desiredPhase":"run"}}}`,
+		Experiment: `{"metadata":{"name":"original-definition"},"spec":{"mode":"one","action":"pod-kill"},"status":{"experiment":{"desiredPhase":"run"}}}`,
 	}
 	staleExperiment := stored.Experiment
 	store := &experimentStoreStub{found: stored}
@@ -56,11 +56,19 @@ func TestCreateOrUpdateExperimentPersistsFinalObject(t *testing.T) {
 	}
 	chaos.SetGroupVersionKind(schema.GroupVersionKind{Group: v1alpha1.SchemeGroupVersion.Group, Version: v1alpha1.SchemeGroupVersion.Version, Kind: "PodChaos"})
 
-	require.NoError(t, collector.createOrUpdateExperiment(chaos))
+	require.NoError(t, collector.createOrUpdateExperiment(t.Context(), chaos))
 	require.NotNil(t, store.saved)
 	require.Equal(t, stored, store.saved)
 	require.NotEqual(t, staleExperiment, store.saved.Experiment)
-	require.Contains(t, store.saved.Experiment, `"desiredPhase":"Stop"`)
+	require.JSONEq(t, `{
+		"metadata":{"name":"original-definition"},
+		"spec":{"mode":"one","action":"pod-kill"},
+		"status":{"experiment":{"desiredPhase":"Stop"}}
+	}`, store.saved.Experiment)
+
+	store.saved = nil
+	require.NoError(t, collector.createOrUpdateExperiment(t.Context(), chaos))
+	require.Nil(t, store.saved, "unchanged status and finish time should not be saved again")
 }
 
 type experimentStoreStub struct {
@@ -72,16 +80,16 @@ func (s *experimentStoreStub) FindByUID(context.Context, string) (*core.Experime
 	return s.found, nil
 }
 
-func (s *experimentStoreStub) Set(_ context.Context, experiment *core.Experiment) error {
+func (s *experimentStoreStub) Save(_ context.Context, experiment *core.Experiment) error {
 	s.saved = experiment
 	return nil
 }
 
-func (*experimentStoreStub) ListMeta(context.Context, string, string, string, bool) ([]*core.ExperimentMeta, error) {
+func (*experimentStoreStub) ListMeta(context.Context, string, string, string, bool, ...string) ([]*core.ExperimentMeta, error) {
 	return nil, nil
 }
 
-func (*experimentStoreStub) FindManagedByNamespaceName(context.Context, string, string) ([]*core.Experiment, error) {
+func (*experimentStoreStub) ListArchivedManagedByNamespaceName(context.Context, string, string) ([]*core.Experiment, error) {
 	return nil, nil
 }
 
