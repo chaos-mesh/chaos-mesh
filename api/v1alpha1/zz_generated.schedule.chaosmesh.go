@@ -17,29 +17,27 @@
 
 package v1alpha1
 
-
 import (
 	"github.com/pkg/errors"
 )
 
-
 const (
-	ScheduleTypeAWSChaos ScheduleTemplateType = "AWSChaos"
-	ScheduleTypeAzureChaos ScheduleTemplateType = "AzureChaos"
-	ScheduleTypeBlockChaos ScheduleTemplateType = "BlockChaos"
-	ScheduleTypeDNSChaos ScheduleTemplateType = "DNSChaos"
-	ScheduleTypeGCPChaos ScheduleTemplateType = "GCPChaos"
-	ScheduleTypeHTTPChaos ScheduleTemplateType = "HTTPChaos"
-	ScheduleTypeIOChaos ScheduleTemplateType = "IOChaos"
-	ScheduleTypeJVMChaos ScheduleTemplateType = "JVMChaos"
-	ScheduleTypeKernelChaos ScheduleTemplateType = "KernelChaos"
-	ScheduleTypeNetworkChaos ScheduleTemplateType = "NetworkChaos"
+	ScheduleTypeAWSChaos             ScheduleTemplateType = "AWSChaos"
+	ScheduleTypeAzureChaos           ScheduleTemplateType = "AzureChaos"
+	ScheduleTypeBlockChaos           ScheduleTemplateType = "BlockChaos"
+	ScheduleTypeDNSChaos             ScheduleTemplateType = "DNSChaos"
+	ScheduleTypeEnvoyGatewayChaos    ScheduleTemplateType = "EnvoyGatewayChaos"
+	ScheduleTypeGCPChaos             ScheduleTemplateType = "GCPChaos"
+	ScheduleTypeHTTPChaos            ScheduleTemplateType = "HTTPChaos"
+	ScheduleTypeIOChaos              ScheduleTemplateType = "IOChaos"
+	ScheduleTypeJVMChaos             ScheduleTemplateType = "JVMChaos"
+	ScheduleTypeKernelChaos          ScheduleTemplateType = "KernelChaos"
+	ScheduleTypeNetworkChaos         ScheduleTemplateType = "NetworkChaos"
 	ScheduleTypePhysicalMachineChaos ScheduleTemplateType = "PhysicalMachineChaos"
-	ScheduleTypePodChaos ScheduleTemplateType = "PodChaos"
-	ScheduleTypeStressChaos ScheduleTemplateType = "StressChaos"
-	ScheduleTypeTimeChaos ScheduleTemplateType = "TimeChaos"
-	ScheduleTypeWorkflow ScheduleTemplateType = "Workflow"
-
+	ScheduleTypePodChaos             ScheduleTemplateType = "PodChaos"
+	ScheduleTypeStressChaos          ScheduleTemplateType = "StressChaos"
+	ScheduleTypeTimeChaos            ScheduleTemplateType = "TimeChaos"
+	ScheduleTypeWorkflow             ScheduleTemplateType = "Workflow"
 )
 
 var allScheduleTemplateType = []ScheduleTemplateType{
@@ -47,6 +45,7 @@ var allScheduleTemplateType = []ScheduleTemplateType{
 	ScheduleTypeAzureChaos,
 	ScheduleTypeBlockChaos,
 	ScheduleTypeDNSChaos,
+	ScheduleTypeEnvoyGatewayChaos,
 	ScheduleTypeGCPChaos,
 	ScheduleTypeHTTPChaos,
 	ScheduleTypeIOChaos,
@@ -58,7 +57,6 @@ var allScheduleTemplateType = []ScheduleTemplateType{
 	ScheduleTypeStressChaos,
 	ScheduleTypeTimeChaos,
 	ScheduleTypeWorkflow,
-
 }
 
 func (it *ScheduleItem) SpawnNewObject(templateType ScheduleTemplateType) (GenericChaos, error) {
@@ -90,6 +88,13 @@ func (it *ScheduleItem) SpawnNewObject(templateType ScheduleTemplateType) (Gener
 		}
 		result := DNSChaos{}
 		result.Spec = *it.DNSChaos
+		return &result, nil
+	case ScheduleTypeEnvoyGatewayChaos:
+		if it.EnvoyGatewayChaos == nil {
+			return nil, errors.Wrap(errInvalidValue, "missing EnvoyGatewayChaos spec")
+		}
+		result := EnvoyGatewayChaos{}
+		result.Spec = *it.EnvoyGatewayChaos
 		return &result, nil
 	case ScheduleTypeGCPChaos:
 		if it.GCPChaos == nil {
@@ -187,6 +192,9 @@ func (it *ScheduleItem) RestoreChaosSpec(root any) error {
 		return nil
 	case *DNSChaos:
 		*it.DNSChaos = chaos.Spec
+		return nil
+	case *EnvoyGatewayChaos:
+		*it.EnvoyGatewayChaos = chaos.Spec
 		return nil
 	case *GCPChaos:
 		*it.GCPChaos = chaos.Spec

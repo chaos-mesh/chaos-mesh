@@ -135,4 +135,45 @@ func TestAffectedNamespaces(t *testing.T) {
 		"ns1": {},
 		"ns2": {},
 	}))
+
+	scope = authorizationScopeFor(&v1alpha1.Schedule{
+		Spec: v1alpha1.ScheduleSpec{
+			ScheduleItem: v1alpha1.ScheduleItem{
+				EmbedChaos: v1alpha1.EmbedChaos{
+					EnvoyGatewayChaos: &v1alpha1.EnvoyGatewayChaosSpec{
+						Target: v1alpha1.EnvoyGatewayTarget{Namespace: "schedule-gateway-ns"},
+					},
+				},
+			},
+		},
+	})
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
+		"schedule-gateway-ns": {},
+	}))
+
+	scope = authorizationScopeFor(&v1alpha1.EnvoyGatewayChaos{
+		Spec: v1alpha1.EnvoyGatewayChaosSpec{
+			Target: v1alpha1.EnvoyGatewayTarget{Namespace: "gateway-ns"},
+		},
+	})
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
+		"gateway-ns": {},
+	}))
+
+	scope = authorizationScopeFor(&v1alpha1.Workflow{
+		Spec: v1alpha1.WorkflowSpec{
+			Templates: []v1alpha1.Template{
+				{
+					EmbedChaos: &v1alpha1.EmbedChaos{
+						EnvoyGatewayChaos: &v1alpha1.EnvoyGatewayChaosSpec{
+							Target: v1alpha1.EnvoyGatewayTarget{Namespace: "workflow-gateway-ns"},
+						},
+					},
+				},
+			},
+		},
+	})
+	g.Expect(scope.namespaces).To(gomega.Equal(map[string]struct{}{
+		"workflow-gateway-ns": {},
+	}))
 }

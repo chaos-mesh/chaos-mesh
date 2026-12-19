@@ -20,7 +20,7 @@ import type { ExperimentKind } from '@/components/NewExperiment/types'
 
 import { dnsStaticSchema } from './dns'
 
-export type Kind = Exclude<ExperimentKind, 'PhysicalMachineChaos' | 'AzureChaos'>
+export type Kind = Exclude<ExperimentKind, 'PhysicalMachineChaos' | 'AzureChaos' | 'EnvoyGatewayChaos'>
 export type KindPhysic =
   | Extract<Kind, 'NetworkChaos' | 'StressChaos' | 'TimeChaos'>
   | 'DiskChaos'

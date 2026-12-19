@@ -17,34 +17,32 @@
 
 package v1alpha1
 
-
 import (
 	"github.com/pkg/errors"
 )
 
-
 const (
-	TypeTask TemplateType = "Task"
-	TypeSerial TemplateType = "Serial"
-	TypeParallel TemplateType = "Parallel"
-	TypeSuspend TemplateType = "Suspend"
-	TypeStatusCheck TemplateType = "StatusCheck"
-	TypeSchedule TemplateType = "Schedule"
-	TypeAWSChaos TemplateType = "AWSChaos"
-	TypeAzureChaos TemplateType = "AzureChaos"
-	TypeBlockChaos TemplateType = "BlockChaos"
-	TypeDNSChaos TemplateType = "DNSChaos"
-	TypeGCPChaos TemplateType = "GCPChaos"
-	TypeHTTPChaos TemplateType = "HTTPChaos"
-	TypeIOChaos TemplateType = "IOChaos"
-	TypeJVMChaos TemplateType = "JVMChaos"
-	TypeKernelChaos TemplateType = "KernelChaos"
-	TypeNetworkChaos TemplateType = "NetworkChaos"
+	TypeTask                 TemplateType = "Task"
+	TypeSerial               TemplateType = "Serial"
+	TypeParallel             TemplateType = "Parallel"
+	TypeSuspend              TemplateType = "Suspend"
+	TypeStatusCheck          TemplateType = "StatusCheck"
+	TypeSchedule             TemplateType = "Schedule"
+	TypeAWSChaos             TemplateType = "AWSChaos"
+	TypeAzureChaos           TemplateType = "AzureChaos"
+	TypeBlockChaos           TemplateType = "BlockChaos"
+	TypeDNSChaos             TemplateType = "DNSChaos"
+	TypeEnvoyGatewayChaos    TemplateType = "EnvoyGatewayChaos"
+	TypeGCPChaos             TemplateType = "GCPChaos"
+	TypeHTTPChaos            TemplateType = "HTTPChaos"
+	TypeIOChaos              TemplateType = "IOChaos"
+	TypeJVMChaos             TemplateType = "JVMChaos"
+	TypeKernelChaos          TemplateType = "KernelChaos"
+	TypeNetworkChaos         TemplateType = "NetworkChaos"
 	TypePhysicalMachineChaos TemplateType = "PhysicalMachineChaos"
-	TypePodChaos TemplateType = "PodChaos"
-	TypeStressChaos TemplateType = "StressChaos"
-	TypeTimeChaos TemplateType = "TimeChaos"
-
+	TypePodChaos             TemplateType = "PodChaos"
+	TypeStressChaos          TemplateType = "StressChaos"
+	TypeTimeChaos            TemplateType = "TimeChaos"
 )
 
 var allChaosTemplateType = []TemplateType{
@@ -53,6 +51,7 @@ var allChaosTemplateType = []TemplateType{
 	TypeAzureChaos,
 	TypeBlockChaos,
 	TypeDNSChaos,
+	TypeEnvoyGatewayChaos,
 	TypeGCPChaos,
 	TypeHTTPChaos,
 	TypeIOChaos,
@@ -63,7 +62,6 @@ var allChaosTemplateType = []TemplateType{
 	TypePodChaos,
 	TypeStressChaos,
 	TypeTimeChaos,
-
 }
 
 type EmbedChaos struct {
@@ -75,6 +73,8 @@ type EmbedChaos struct {
 	BlockChaos *BlockChaosSpec `json:"blockChaos,omitempty"`
 	// +optional
 	DNSChaos *DNSChaosSpec `json:"dnsChaos,omitempty"`
+	// +optional
+	EnvoyGatewayChaos *EnvoyGatewayChaosSpec `json:"envoygatewayChaos,omitempty"`
 	// +optional
 	GCPChaos *GCPChaosSpec `json:"gcpChaos,omitempty"`
 	// +optional
@@ -95,7 +95,6 @@ type EmbedChaos struct {
 	StressChaos *StressChaosSpec `json:"stressChaos,omitempty"`
 	// +optional
 	TimeChaos *TimeChaosSpec `json:"timeChaos,omitempty"`
-
 }
 
 func (it *EmbedChaos) SpawnNewObject(templateType TemplateType) (GenericChaos, error) {
@@ -115,6 +114,10 @@ func (it *EmbedChaos) SpawnNewObject(templateType TemplateType) (GenericChaos, e
 	case TypeDNSChaos:
 		result := DNSChaos{}
 		result.Spec = *it.DNSChaos
+		return &result, nil
+	case TypeEnvoyGatewayChaos:
+		result := EnvoyGatewayChaos{}
+		result.Spec = *it.EnvoyGatewayChaos
 		return &result, nil
 	case TypeGCPChaos:
 		result := GCPChaos{}
@@ -176,6 +179,9 @@ func (it *EmbedChaos) RestoreChaosSpec(root any) error {
 	case *DNSChaos:
 		*it.DNSChaos = chaos.Spec
 		return nil
+	case *EnvoyGatewayChaos:
+		*it.EnvoyGatewayChaos = chaos.Spec
+		return nil
 	case *GCPChaos:
 		*it.GCPChaos = chaos.Spec
 		return nil
@@ -225,6 +231,9 @@ func (it *EmbedChaos) SpawnNewList(templateType TemplateType) (GenericChaosList,
 		return &result, nil
 	case TypeDNSChaos:
 		result := DNSChaosList{}
+		return &result, nil
+	case TypeEnvoyGatewayChaos:
+		result := EnvoyGatewayChaosList{}
 		return &result, nil
 	case TypeGCPChaos:
 		result := GCPChaosList{}
@@ -287,6 +296,14 @@ func (in *BlockChaosList) GetItems() []GenericChaos {
 	return result
 }
 func (in *DNSChaosList) GetItems() []GenericChaos {
+	var result []GenericChaos
+	for _, item := range in.Items {
+		item := item
+		result = append(result, &item)
+	}
+	return result
+}
+func (in *EnvoyGatewayChaosList) GetItems() []GenericChaos {
 	var result []GenericChaos
 	for _, item := range in.Items {
 		item := item
@@ -374,4 +391,3 @@ func (in *TimeChaosList) GetItems() []GenericChaos {
 	}
 	return result
 }
-
