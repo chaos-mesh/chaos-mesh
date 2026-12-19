@@ -656,6 +656,24 @@ var _ = Describe("CRD validation rules", func() {
 			expectAccepted(workflow)
 		})
 
+		It("defaults an omitted concurrency policy in a scheduled workflow without overriding Allow", func() {
+			s := schedule("nested-schedule-policy", EmbedChaos{}, ScheduleTypeWorkflow)
+			s.Spec.ConcurrencyPolicy = ""
+			s.Spec.Workflow = &WorkflowSpec{Entry: "run", Templates: []Template{
+				{Name: "run", Type: TypeSchedule, Schedule: &ChaosOnlyScheduleSpec{
+					Schedule: "@every 1m", Type: ScheduleTypePodChaos, EmbedChaos: EmbedChaos{PodChaos: containerKill("app")},
+				}},
+			}}
+			ctx := context.Background()
+			Expect(k8sClient.Create(ctx, s)).To(Succeed())
+			DeferCleanup(k8sClient.Delete, ctx, s)
+			Expect(s.Spec.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
+			Expect(s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
+			s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy = AllowConcurrent
+			Expect(k8sClient.Update(ctx, s)).To(Succeed())
+			Expect(s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy).To(Equal(AllowConcurrent))
+		})
+
 		It("rejects an embedded container-kill without container names", func() {
 			expectRejected(schedule("cel-schedule-container-kill", EmbedChaos{PodChaos: containerKill()}, ScheduleTypePodChaos), containerKillMessage)
 		})

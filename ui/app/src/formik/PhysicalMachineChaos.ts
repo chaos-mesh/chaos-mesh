@@ -433,7 +433,7 @@ export const actions = [
           field: 'text',
           label: 'class',
           value: '',
-          helperText: 'Optional. Java class',
+          helperText: 'Target class. Required for exception, latency and return.',
         },
         {
           field: 'text',
@@ -445,7 +445,7 @@ export const actions = [
           field: 'text',
           label: 'method',
           value: '',
-          helperText: 'Optional. the method in Java class',
+          helperText: 'Target method. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -489,7 +489,7 @@ export const actions = [
           field: 'text',
           label: 'class',
           value: '',
-          helperText: 'Optional. Java class',
+          helperText: 'Target class. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -501,7 +501,7 @@ export const actions = [
           field: 'text',
           label: 'method',
           value: '',
-          helperText: 'Optional. the method in Java class',
+          helperText: 'Target method. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -583,13 +583,13 @@ export const actions = [
           field: 'text',
           label: 'class',
           value: '',
-          helperText: 'Optional. Java class',
+          helperText: 'Target class. Required for exception, latency and return.',
         },
         {
           field: 'text',
           label: 'method',
           value: '',
-          helperText: 'Optional. the method in Java class',
+          helperText: 'Target method. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -862,7 +862,7 @@ export const actions = [
           field: 'number',
           label: 'buffer',
           value: 0,
-          helperText: '',
+          helperText: 'Burst size in bytes.',
         },
         {
           field: 'text',
@@ -886,25 +886,25 @@ export const actions = [
           field: 'number',
           label: 'limit',
           value: 0,
-          helperText: '',
+          helperText: 'Queue limit in bytes.',
         },
         {
           field: 'number',
           label: 'minburst',
           value: 0,
-          helperText: '',
+          helperText: 'Peak burst size in bytes. Requires peakrate.',
         },
         {
           field: 'number',
           label: 'peakrate',
           value: 0,
-          helperText: '',
+          helperText: 'Peak rate in bits/s. Requires minburst.',
         },
         {
           field: 'text',
           label: 'rate',
           value: '',
-          helperText: '',
+          helperText: 'Byte rate limit, e.g. 10mbps.',
         },
       ],
       when: "action=='network-bandwidth'",
@@ -929,8 +929,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -960,8 +959,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-corrupt'",
@@ -992,8 +990,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -1029,8 +1026,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-delay'",
@@ -1099,8 +1095,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -1130,8 +1125,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-duplicate'",
@@ -1144,7 +1138,7 @@ export const actions = [
           field: 'text',
           label: 'duration',
           value: '',
-          helperText: 'The number of seconds to run the iperf test',
+          helperText: 'Test duration, e.g. 30s or 30. Use 0 for unlimited.',
         },
         {
           field: 'text',
@@ -1156,7 +1150,7 @@ export const actions = [
           field: 'number',
           label: 'parallel',
           value: 0,
-          helperText: 'The number of iperf parallel client threads to run',
+          helperText: 'Parallel iperf streams. Defaults to 1.',
         },
         {
           field: 'text',
@@ -1168,8 +1162,7 @@ export const actions = [
           field: 'text',
           label: 'rate',
           value: '',
-          helperText:
-            'The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second',
+          helperText: 'iperf rate, e.g. 10M for 10 Mbit/s.',
         },
       ],
       when: "action=='network-flood'",
@@ -1194,8 +1187,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -1225,8 +1217,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-loss'",
@@ -1252,20 +1243,19 @@ export const actions = [
           field: 'text',
           label: 'direction',
           value: '',
-          helperText:
-            "specifies the partition direction, values can be 'from', 'to'. 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server, 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.",
+          helperText: 'Block incoming (from), outgoing (to), or both directions.',
         },
         {
           field: 'text',
           label: 'hostname',
           value: '',
-          helperText: 'only impact traffic to these hostnames',
+          helperText: 'Hostnames to isolate.',
         },
         {
           field: 'text',
           label: 'ip-address',
           value: '',
-          helperText: 'only impact egress traffic to these IP addresses',
+          helperText: 'IP addresses or CIDRs to isolate.',
         },
         {
           field: 'text',

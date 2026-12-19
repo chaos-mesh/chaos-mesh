@@ -33,6 +33,10 @@ var _ = Describe("schedule_webhook", func() {
 				expect   string
 			}
 
+			validWorkflow := &WorkflowSpec{
+				Entry:     "wait",
+				Templates: []Template{{Name: "wait", Type: TypeSuspend, Deadline: new("1s")}},
+			}
 			tcs := []TestCase{
 				{
 					name: "validation for normal chaos",
@@ -63,7 +67,7 @@ var _ = Describe("schedule_webhook", func() {
 							Name:      "foo3",
 						},
 						Spec: ScheduleSpec{
-							ScheduleItem: ScheduleItem{Workflow: &WorkflowSpec{}},
+							ScheduleItem: ScheduleItem{Workflow: validWorkflow},
 							Type:         ScheduleTypeWorkflow,
 							Schedule:     "@every 5s",
 						},
@@ -82,7 +86,7 @@ var _ = Describe("schedule_webhook", func() {
 							Name:      "foo3",
 						},
 						Spec: ScheduleSpec{
-							ScheduleItem: ScheduleItem{Workflow: &WorkflowSpec{}},
+							ScheduleItem: ScheduleItem{Workflow: validWorkflow},
 							Type:         ScheduleTypeWorkflow,
 							Schedule:     "*/1 * * * * *",
 						},
@@ -154,6 +158,30 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		Expect(err).NotTo(HaveOccurred())
 	})
 
+	It("validates a workflow and its nested schedule before the outer schedule runs", func() {
+		schedule.Spec.Type = ScheduleTypeWorkflow
+		schedule.Spec.ScheduleItem = ScheduleItem{Workflow: &workflow.Spec}
+		Expect(schedule.ValidateCreate(ctx, schedule)).Error().NotTo(HaveOccurred())
+
+		Expect(spec.Address).To(Equal([]string{"localhost:31767"}))
+		workflow.Spec.Templates[0].Deadline = new("invalid")
+		Expect(schedule.ValidateCreate(ctx, schedule)).Error().To(MatchError(ContainSubstring("spec.workflow.templates[0].deadline")))
+		workflow.Spec.Templates[0].Deadline = nil
+		workflow.Spec.Templates[0].Schedule.Schedule = "invalid"
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("spec.templates[0].schedule.schedule")))
+		Expect(schedule.ValidateCreate(ctx, schedule)).Error().To(MatchError(ContainSubstring("spec.workflow.templates[0].schedule.schedule")))
+	})
+
+	It("rejects missing child specifications at admission", func() {
+		schedule.Spec.Type = ScheduleTypeWorkflow
+		schedule.Spec.ScheduleItem = ScheduleItem{}
+		Expect(schedule.ValidateCreate(ctx, schedule)).Error().To(MatchError(ContainSubstring("spec.workflow")))
+		workflow.Spec.Templates[0].Schedule = nil
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("spec.templates[0].schedule")))
+		workflow.Spec.Templates[0].Schedule = &ChaosOnlyScheduleSpec{Schedule: "@every 1m", Type: ScheduleTypePodChaos}
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("missing PodChaos spec")))
+	})
+
 	It("assigns distinct IDs to scheduled children and keeps the same ID on retry", func() {
 		Expect(workflow.Default(ctx, workflow)).To(Succeed())
 		_, err := workflow.ValidateCreate(ctx, workflow)
@@ -209,5 +237,30 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		workflow.Spec.Templates[0].EmbedChaos = nil
 		_, err = schedule.ValidateCreate(ctx, schedule)
 		Expect(err).To(MatchError(ContainSubstring("spec.workflow.templates[0].physicalmachineChaos")))
+	})
+
+	It("assigns IDs to experiments created from a repeated workflow template", func() {
+		workflow.Spec.Entry = "parallel"
+		workflow.Spec.Templates = []Template{
+			{Name: "parallel", Type: TypeParallel, Children: []string{"run", "run"}},
+			{Name: "run", Type: TypePhysicalMachineChaos, EmbedChaos: &EmbedChaos{PhysicalMachineChaos: spec}},
+		}
+		spec.UID = new("2e5c4aa0-7690-4128-85a7-4267733283f2")
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("spec.templates[1].physicalmachineChaos.uid")))
+		spec.UID = nil
+		Expect(workflow.Default(ctx, workflow)).To(Succeed())
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().NotTo(HaveOccurred())
+		var ids []string
+		for range workflow.Spec.Templates[0].Children {
+			template := workflow.Spec.Templates[1]
+			child, err := template.EmbedChaos.SpawnNewObject(template.Type)
+			Expect(err).NotTo(HaveOccurred())
+			pm := child.(*PhysicalMachineChaos)
+			Expect(pm.Default(ctx, pm)).To(Succeed())
+			Expect(pm.Spec.UID).NotTo(BeNil())
+			ids = append(ids, *pm.Spec.UID)
+		}
+		Expect(ids[0]).NotTo(Equal(ids[1]))
+		Expect(spec.UID).To(BeNil())
 	})
 })

@@ -337,6 +337,7 @@ definitions:
       concurrencyPolicy:
         description: |-
           +optional
+          +kubebuilder:default=Forbid
           +kubebuilder:validation:Enum=Forbid;Allow
         type: string
       dnsChaos:
@@ -1265,8 +1266,8 @@ definitions:
           +kubebuilder:validation:Enum=latency;return;exception;stress;gc;ruleData;mysql
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       containerNames:
         description: |-
@@ -1310,8 +1311,8 @@ definitions:
         type: string
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       mode:
         allOf:
@@ -1381,16 +1382,16 @@ definitions:
     properties:
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       exception:
         description: the exception which needs to throw for action `exception`
         type: string
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -1418,16 +1419,16 @@ definitions:
     properties:
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       latency:
         description: the latency duration for action 'latency', unit ms
         type: integer
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -1443,13 +1444,13 @@ definitions:
     properties:
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -1709,7 +1710,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkBandwidthSpec:
     properties:
       buffer:
-        description: +kubebuilder:validation:Minimum=1
+        description: |-
+          Burst size in bytes.
+          +kubebuilder:validation:Minimum=1
         type: integer
       device:
         type: string
@@ -1718,15 +1721,22 @@ definitions:
       ip-address:
         type: string
       limit:
-        description: +kubebuilder:validation:Minimum=1
+        description: |-
+          Queue limit in bytes.
+          +kubebuilder:validation:Minimum=1
         type: integer
       minburst:
-        description: +kubebuilder:validation:Minimum=1
+        description: |-
+          Peak burst size in bytes. Requires peakrate.
+          +kubebuilder:validation:Minimum=1
         type: integer
       peakrate:
-        description: +kubebuilder:validation:Minimum=1
+        description: |-
+          Peak rate in bits/s. Requires minburst.
+          +kubebuilder:validation:Minimum=1
         type: integer
       rate:
+        description: Byte rate limit, e.g. 10mbps.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkChaosAction:
@@ -1889,9 +1899,7 @@ definitions:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -1907,9 +1915,7 @@ definitions:
         description: percentage of packets to corrupt (10 is 10%)
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDNSSpec:
@@ -1945,9 +1951,7 @@ definitions:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -1968,9 +1972,7 @@ definitions:
         description: 'delay egress time, time units: ns, us (or µs), ms, s, m, h.'
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDownSpec:
@@ -1994,9 +1996,7 @@ definitions:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -2012,30 +2012,27 @@ definitions:
         description: percentage of packets to duplicate (10 is 10%)
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkFloodSpec:
     properties:
       duration:
-        description: The number of seconds to run the iperf test
+        description: Test duration, e.g. 30s or 30. Use 0 for unlimited.
         type: string
       ip-address:
         description: Generate traffic to this IP address
         type: string
       parallel:
         description: |-
-          The number of iperf parallel client threads to run
+          Parallel iperf streams. Defaults to 1.
           +kubebuilder:validation:Minimum=1
         type: integer
       port:
         description: Generate traffic to this port on the IP address
         type: string
       rate:
-        description: The speed of network traffic, allows bps, kbps, mbps, gbps, tbps
-          unit. bps means bytes per second
+        description: iperf rate, e.g. 10M for 10 Mbit/s.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkLossSpec:
@@ -2049,9 +2046,7 @@ definitions:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -2067,9 +2062,7 @@ definitions:
         description: percentage of packets to loss (10 is 10%)
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkPartitionSpec:
@@ -2083,16 +2076,13 @@ definitions:
         description: the network interface to impact
         type: string
       direction:
-        description: |-
-          specifies the partition direction, values can be 'from', 'to'.
-          'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-          'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+        description: Block incoming (from), outgoing (to), or both directions.
         type: string
       hostname:
-        description: only impact traffic to these hostnames
+        description: Hostnames to isolate.
         type: string
       ip-address:
-        description: only impact egress traffic to these IP addresses
+        description: IP addresses or CIDRs to isolate.
         type: string
       ip-protocol:
         description: Protocol affected by the partition. Supported values are tcp,

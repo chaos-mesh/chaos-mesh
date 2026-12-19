@@ -34,8 +34,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
-- PhysicalMachineChaos validates action parameters at creation. For memory stress, use a fixed total `size` (bare numbers mean bytes) and optional `workers` and `time` with chaosd 1.7.0. Replace legacy `options` with these fields. Update the CRDs before upgrading the controller. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
-- Omit `uid` in scheduled physical machine experiments, including those in Workflows. Each run gets a new UUID. A manually supplied experiment ID must be a valid UUID. Set `startingDeadlineSeconds` to a positive integer or omit it. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- PhysicalMachineChaos validates action parameters at admission. With chaosd 1.7.0, replace `stress-mem.options` with total `size` (bare numbers mean bytes) and optional `workers` and `time`. Before upgrading, recover and remove incompatible experiments. Upgrade the CRDs first. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Omit physical machine `uid` in Workflow and Schedule templates so each child gets a new UUID. Standalone experiments still accept an explicit UUID. Nested templates are validated at submission. Schedules default to `Forbid` and require a positive `startingDeadlineSeconds` if set. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Package [Toda v0.5.1](https://github.com/chaos-mesh/toda/releases/tag/v0.5.1) in the chaos-daemon image to honor rename flags and speed up file descriptor and memory mapping replacement during IOChaos [#5328](https://github.com/chaos-mesh/chaos-mesh/pull/5328)
 - Package [Toda v0.5.0](https://github.com/chaos-mesh/toda/releases/tag/v0.5.0) in the chaos-daemon image to support read-only ioctl passthrough and fault injection, fix inode identity, and preserve operations on open files after unlink or rename-overwrite [#5311](https://github.com/chaos-mesh/chaos-mesh/pull/5311)
 - Package [Toda v0.4.1](https://github.com/chaos-mesh/toda/releases/tag/v0.4.1) in the chaos-daemon image to support IOChaos on ARM64 nodes and preserve rules that use symlinked mount paths [#5304](https://github.com/chaos-mesh/chaos-mesh/pull/5304)
@@ -94,7 +94,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Preserve `flushConfig: false` when stopping or restarting Redis Sentinel. Allow timed `network-down` requests to wait for the specified duration plus five seconds. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Preserve `flushConfig: false` when stopping or restarting Redis Sentinel. Allow timed `network-down` requests to wait for the specified duration plus five seconds. Physical machine network partitions accept `direction: both`. Specify `network-bandwidth.rate` without spaces, e.g. `10mbps`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - The Dashboard drops the original physical machine UID when copying an experiment and requests a node deadline for scheduled PodChaos kills. Workflow creation rejects malformed deadlines. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Preserve explicit PhysicalMachineChaos inputs in the Dashboard and reject invalid JVM and HTTP ports, nonpositive parallelism and append counts, and empty strings for fields that require a value. Omit the JVM port to use the chaosd default of 9288. Update the CRDs when upgrading. The affected optional Go fields now use pointers. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355)
 - Forward `mysqlConnectorVersion` and `sqlType` to chaosd for PhysicalMachineChaos `jvm-mysql` experiments. Preserve large integer parameters such as `kafka-fill.maxBytes`. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)

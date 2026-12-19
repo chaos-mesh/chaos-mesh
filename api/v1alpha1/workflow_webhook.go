@@ -45,14 +45,15 @@ func (in *Workflow) ValidateCreate(_ context.Context, obj runtime.Object) (admis
 	}
 	workflowlog.Info("validate create", "name", typedObj.GetName())
 
-	var allErrs field.ErrorList
-	specPath := field.NewPath("spec")
-	allErrs = append(allErrs, entryMustExists(specPath.Child("entry"), typedObj.Spec.Entry, typedObj.Spec.Templates)...)
-	allErrs = append(allErrs, validateTemplates(specPath.Child("templates"), typedObj.Spec.Templates)...)
-	if len(allErrs) > 0 {
-		return nil, errors.New(allErrs.ToAggregate().Error())
+	return nil, gw.Aggregate(typedObj.Spec.validate(field.NewPath("spec")))
+}
+
+func (spec *WorkflowSpec) validate(path *field.Path) field.ErrorList {
+	if spec == nil {
+		return field.ErrorList{field.Required(path, "workflow is required")}
 	}
-	return nil, nil
+	errs := entryMustExists(path.Child("entry"), spec.Entry, spec.Templates)
+	return append(errs, validateTemplates(path.Child("templates"), spec.Templates)...)
 }
 
 func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, newObj runtime.Object) (admission.Warnings, error) {
@@ -156,7 +157,12 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
 	case templateType == TypeSchedule:
-		result = append(result, template.validatePhysicalMachineSchedule(path)...)
+		if template.Schedule == nil {
+			result = append(result, field.Required(path.Child("schedule"), "schedule is required"))
+		} else {
+			s := template.Schedule
+			result = append(result, validateSchedule(path.Child("schedule"), s.Schedule, s.Type, ScheduleItem{EmbedChaos: s.EmbedChaos})...)
+		}
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
@@ -182,13 +188,6 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 	}
 
 	return result
-}
-
-func (template Template) validatePhysicalMachineSchedule(path *field.Path) field.ErrorList {
-	if template.Type != TypeSchedule || template.Schedule == nil || template.Schedule.Type != ScheduleTypePhysicalMachineChaos {
-		return nil
-	}
-	return template.Schedule.EmbedChaos.validateScheduledPhysicalMachine(path.Child("schedule"))
 }
 
 func namesCouldNotBeDuplicated(templatesPath *field.Path, names []string) field.ErrorList {
@@ -235,12 +234,12 @@ func templateMustExists(templateName string, path *field.Path, template []Templa
 
 func validateEmbeddedChaos(path *field.Path, template Template) field.ErrorList {
 	if template.EmbedChaos == nil {
-		return field.ErrorList{field.Invalid(path.Child(string(template.Type)), nil, fmt.Sprintf("the value of chaos %s is required", template.Type))}
+		return field.ErrorList{field.Invalid(embeddedChaosPath(path, string(template.Type)), nil, fmt.Sprintf("the value of chaos %s is required", template.Type))}
 	}
 
 	spec := reflect.ValueOf(template.EmbedChaos).Elem().FieldByName(string(template.Type))
 	if !spec.IsValid() || spec.IsNil() {
-		return field.ErrorList{field.Invalid(path.Child(string(template.Type)), nil, fmt.Sprintf("parse workflow field error: missing chaos spec %s", template.Type))}
+		return field.ErrorList{field.Invalid(embeddedChaosPath(path, string(template.Type)), nil, fmt.Sprintf("parse workflow field error: missing chaos spec %s", template.Type))}
 	}
 
 	var result field.ErrorList

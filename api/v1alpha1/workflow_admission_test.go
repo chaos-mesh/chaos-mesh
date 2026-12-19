@@ -33,7 +33,14 @@ var _ = Describe("Workflow admission", func() {
 			Templates: []Template{
 				{Name: "entry", Type: TypeSerial, Children: []string{"task", "schedule", "check", "wait"}},
 				{Name: "task", Type: TypeTask, Task: &Task{Container: &corev1.Container{Name: "job", Image: "test-image"}}},
-				{Name: "schedule", Type: TypeSchedule, Schedule: &ChaosOnlyScheduleSpec{Schedule: "*/5 * * * *"}},
+				{Name: "schedule", Type: TypeSchedule, Schedule: &ChaosOnlyScheduleSpec{
+					Schedule: "*/5 * * * *",
+					Type:     ScheduleTypePodChaos,
+					EmbedChaos: EmbedChaos{PodChaos: &PodChaosSpec{
+						Action:            PodKillAction,
+						ContainerSelector: ContainerSelector{PodSelector: PodSelector{Mode: OneMode}},
+					}},
+				}},
 				{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{}},
 				{Name: "wait", Type: TypeSuspend, Deadline: &deadline},
 			},

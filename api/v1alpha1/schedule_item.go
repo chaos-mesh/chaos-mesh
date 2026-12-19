@@ -16,6 +16,9 @@
 package v1alpha1
 
 import (
+	"reflect"
+	"strings"
+
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	gw "github.com/chaos-mesh/chaos-mesh/api/genericwebhook"
@@ -27,36 +30,39 @@ type ScheduleItem struct {
 	Workflow *WorkflowSpec `json:"workflow,omitempty"`
 }
 
-func (in EmbedChaos) Validate(path *field.Path, chaosType string) field.ErrorList {
-	var allErrors field.ErrorList
-	root, err := in.SpawnNewObject(TemplateType(chaosType))
-	if err != nil {
-		allErrors = append(allErrors, field.Invalid(path, in, err.Error()))
-		return allErrors
+// Use the serialized field name in errors for both Workflow and Schedule templates.
+func embeddedChaosPath(path *field.Path, kind string) *field.Path {
+	member, ok := reflect.TypeFor[EmbedChaos]().FieldByName(kind)
+	if !ok {
+		return path.Child("type")
 	}
-
-	// Validate a physical machine template without assigning an experiment UID.
-	if pm, ok := root.(*PhysicalMachineChaos); ok {
-		gw.Default(&pm.Spec)
-		return gw.Validate(pm)
-	}
-	gw.Default(root)
-	err = in.RestoreChaosSpec(root)
-	if err != nil {
-		allErrors = append(allErrors, field.Invalid(path, in, err.Error()))
-		return allErrors
-	}
-	return gw.Validate(root)
+	name, _, _ := strings.Cut(member.Tag.Get("json"), ",")
+	return path.Child(name)
 }
 
-// Each scheduled run must receive its own UID when the child experiment is created.
-func (in *EmbedChaos) validateScheduledPhysicalMachine(path *field.Path) field.ErrorList {
-	specPath := path.Child("physicalmachineChaos")
-	if in == nil || in.PhysicalMachineChaos == nil {
-		return field.ErrorList{field.Required(specPath, "physicalmachineChaos is required")}
+func (in EmbedChaos) Validate(path *field.Path, chaosType string) field.ErrorList {
+	specPath := embeddedChaosPath(path, chaosType)
+	// ScheduleItem checks that the selected spec exists before dereferencing it.
+	item := ScheduleItem{EmbedChaos: in}
+	child, err := item.SpawnNewObject(ScheduleTemplateType(chaosType))
+	if err != nil {
+		return field.ErrorList{field.Invalid(specPath, field.OmitValueType{}, err.Error())}
 	}
-	if in.PhysicalMachineChaos.UID != nil {
-		return field.ErrorList{field.Forbidden(specPath.Child("uid"), "omit uid so each scheduled run gets a new UUID")}
+
+	// Default a copy so validation never writes child defaults into a reusable template.
+	root := child.DeepCopyObject()
+	if pm, ok := root.(*PhysicalMachineChaos); ok {
+		if pm.Spec.UID != nil {
+			return field.ErrorList{field.Forbidden(specPath.Child("uid"), "omit uid so each experiment gets a new UUID")}
+		}
+		gw.Default(&pm.Spec)
+	} else {
+		gw.Default(root)
 	}
-	return in.Validate(path, string(TypePhysicalMachineChaos))
+
+	errs := gw.Validate(root)
+	for _, err := range errs {
+		err.Field = specPath.String() + strings.TrimPrefix(err.Field, "Spec")
+	}
+	return errs
 }

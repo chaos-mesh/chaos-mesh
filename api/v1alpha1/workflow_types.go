@@ -131,8 +131,9 @@ type ChaosOnlyScheduleSpec struct {
 	StartingDeadlineSeconds *int64 `json:"startingDeadlineSeconds,omitempty"`
 
 	// +optional
+	// +kubebuilder:default=Forbid
 	// +kubebuilder:validation:Enum=Forbid;Allow
-	ConcurrencyPolicy ConcurrencyPolicy `json:"concurrencyPolicy"`
+	ConcurrencyPolicy ConcurrencyPolicy `json:"concurrencyPolicy,omitempty"`
 
 	// +optional
 	// +kubebuilder:validation:Minimum=1

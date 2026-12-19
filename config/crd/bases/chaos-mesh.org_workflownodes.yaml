@@ -1153,7 +1153,8 @@ spec:
                     - mysql
                     type: string
                   class:
-                    description: Java class
+                    description: Target class. Required for exception, latency and
+                      return.
                     type: string
                   containerNames:
                     description: |-
@@ -1189,7 +1190,8 @@ spec:
                       action is stress, the value can be 'stack' or 'heap'
                     type: string
                   method:
-                    description: the method in Java class
+                    description: Target method. Required for exception, latency and
+                      return.
                     type: string
                   mode:
                     description: |-
@@ -2313,14 +2315,16 @@ spec:
                   jvm-exception:
                     properties:
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       exception:
                         description: the exception which needs to throw for action
                           `exception`
                         type: string
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       pid:
                         description: the pid of Java process which needs to attach
@@ -2349,14 +2353,16 @@ spec:
                   jvm-latency:
                     properties:
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       latency:
                         description: the latency duration for action 'latency', unit
                           ms
                         type: integer
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       pid:
                         description: the pid of Java process which needs to attach
@@ -2415,10 +2421,12 @@ spec:
                   jvm-return:
                     properties:
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       pid:
                         description: the pid of Java process which needs to attach
@@ -2577,6 +2585,7 @@ spec:
                   network-bandwidth:
                     properties:
                       buffer:
+                        description: Burst size in bytes.
                         format: int32
                         minimum: 1
                         type: integer
@@ -2587,18 +2596,22 @@ spec:
                       ip-address:
                         type: string
                       limit:
+                        description: Queue limit in bytes.
                         format: int32
                         minimum: 1
                         type: integer
                       minburst:
+                        description: Peak burst size in bytes. Requires peakrate.
                         format: int32
                         minimum: 1
                         type: integer
                       peakrate:
+                        description: Peak rate in bits/s. Requires minburst.
                         format: int64
                         minimum: 1
                         type: integer
                       rate:
+                        description: Byte rate limit, e.g. 10mbps.
                         type: string
                     required:
                     - buffer
@@ -2615,9 +2628,8 @@ spec:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2633,9 +2645,8 @@ spec:
                         description: percentage of packets to corrupt (10 is 10%)
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-delay:
@@ -2652,9 +2663,8 @@ spec:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2676,9 +2686,8 @@ spec:
                           ms, s, m, h.'
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-dns:
@@ -2717,9 +2726,8 @@ spec:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2735,22 +2743,20 @@ spec:
                         description: percentage of packets to duplicate (10 is 10%)
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-flood:
                     properties:
                       duration:
-                        description: The number of seconds to run the iperf test
+                        description: Test duration, e.g. 30s or 30. Use 0 for unlimited.
                         type: string
                       ip-address:
                         description: Generate traffic to this IP address
                         type: string
                       parallel:
-                        description: The number of iperf parallel client threads to
-                          run
+                        description: Parallel iperf streams. Defaults to 1.
                         format: int32
                         minimum: 1
                         type: integer
@@ -2758,8 +2764,7 @@ spec:
                         description: Generate traffic to this port on the IP address
                         type: string
                       rate:
-                        description: The speed of network traffic, allows bps, kbps,
-                          mbps, gbps, tbps unit. bps means bytes per second
+                        description: iperf rate, e.g. 10M for 10 Mbit/s.
                         type: string
                     required:
                     - duration
@@ -2775,9 +2780,8 @@ spec:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2793,9 +2797,8 @@ spec:
                         description: percentage of packets to loss (10 is 10%)
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-partition:
@@ -2809,16 +2812,14 @@ spec:
                         description: the network interface to impact
                         type: string
                       direction:
-                        description: |-
-                          specifies the partition direction, values can be 'from', 'to'.
-                          'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                          'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                        description: Block incoming (from), outgoing (to), or both
+                          directions.
                         type: string
                       hostname:
-                        description: only impact traffic to these hostnames
+                        description: Hostnames to isolate.
                         type: string
                       ip-address:
-                        description: only impact egress traffic to these IP addresses
+                        description: IP addresses or CIDRs to isolate.
                         type: string
                       ip-protocol:
                         description: Protocol affected by the partition. Supported
@@ -3044,8 +3045,7 @@ spec:
                         type: integer
                     type: object
                   uid:
-                    description: The experiment UUID. Omit it to generate a new ID
-                      for each experiment. Scheduled templates must omit it.
+                    description: Experiment UUID. Omit in Workflow and Schedule templates.
                     minLength: 1
                     type: string
                   user_defined:
@@ -4393,7 +4393,8 @@ spec:
                         - mysql
                         type: string
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       containerNames:
                         description: |-
@@ -4430,7 +4431,8 @@ spec:
                           when action is stress, the value can be 'stack' or 'heap'
                         type: string
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       mode:
                         description: |-
@@ -5570,14 +5572,16 @@ spec:
                       jvm-exception:
                         properties:
                           class:
-                            description: Java class
+                            description: Target class. Required for exception, latency
+                              and return.
                             type: string
                           exception:
                             description: the exception which needs to throw for action
                               `exception`
                             type: string
                           method:
-                            description: the method in Java class
+                            description: Target method. Required for exception, latency
+                              and return.
                             type: string
                           pid:
                             description: the pid of Java process which needs to attach
@@ -5606,14 +5610,16 @@ spec:
                       jvm-latency:
                         properties:
                           class:
-                            description: Java class
+                            description: Target class. Required for exception, latency
+                              and return.
                             type: string
                           latency:
                             description: the latency duration for action 'latency',
                               unit ms
                             type: integer
                           method:
-                            description: the method in Java class
+                            description: Target method. Required for exception, latency
+                              and return.
                             type: string
                           pid:
                             description: the pid of Java process which needs to attach
@@ -5672,10 +5678,12 @@ spec:
                       jvm-return:
                         properties:
                           class:
-                            description: Java class
+                            description: Target class. Required for exception, latency
+                              and return.
                             type: string
                           method:
-                            description: the method in Java class
+                            description: Target method. Required for exception, latency
+                              and return.
                             type: string
                           pid:
                             description: the pid of Java process which needs to attach
@@ -5835,6 +5843,7 @@ spec:
                       network-bandwidth:
                         properties:
                           buffer:
+                            description: Burst size in bytes.
                             format: int32
                             minimum: 1
                             type: integer
@@ -5845,18 +5854,22 @@ spec:
                           ip-address:
                             type: string
                           limit:
+                            description: Queue limit in bytes.
                             format: int32
                             minimum: 1
                             type: integer
                           minburst:
+                            description: Peak burst size in bytes. Requires peakrate.
                             format: int32
                             minimum: 1
                             type: integer
                           peakrate:
+                            description: Peak rate in bits/s. Requires minburst.
                             format: int64
                             minimum: 1
                             type: integer
                           rate:
+                            description: Byte rate limit, e.g. 10mbps.
                             type: string
                         required:
                         - buffer
@@ -5873,9 +5886,8 @@ spec:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5891,9 +5903,8 @@ spec:
                             description: percentage of packets to corrupt (10 is 10%)
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-delay:
@@ -5910,9 +5921,8 @@ spec:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5934,9 +5944,8 @@ spec:
                               µs), ms, s, m, h.'
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-dns:
@@ -5975,9 +5984,8 @@ spec:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5994,22 +6002,21 @@ spec:
                               10%)
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-flood:
                         properties:
                           duration:
-                            description: The number of seconds to run the iperf test
+                            description: Test duration, e.g. 30s or 30. Use 0 for
+                              unlimited.
                             type: string
                           ip-address:
                             description: Generate traffic to this IP address
                             type: string
                           parallel:
-                            description: The number of iperf parallel client threads
-                              to run
+                            description: Parallel iperf streams. Defaults to 1.
                             format: int32
                             minimum: 1
                             type: integer
@@ -6017,8 +6024,7 @@ spec:
                             description: Generate traffic to this port on the IP address
                             type: string
                           rate:
-                            description: The speed of network traffic, allows bps,
-                              kbps, mbps, gbps, tbps unit. bps means bytes per second
+                            description: iperf rate, e.g. 10M for 10 Mbit/s.
                             type: string
                         required:
                         - duration
@@ -6034,9 +6040,8 @@ spec:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -6052,9 +6057,8 @@ spec:
                             description: percentage of packets to loss (10 is 10%)
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-partition:
@@ -6068,16 +6072,14 @@ spec:
                             description: the network interface to impact
                             type: string
                           direction:
-                            description: |-
-                              specifies the partition direction, values can be 'from', 'to'.
-                              'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                              'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                            description: Block incoming (from), outgoing (to), or
+                              both directions.
                             type: string
                           hostname:
-                            description: only impact traffic to these hostnames
+                            description: Hostnames to isolate.
                             type: string
                           ip-address:
-                            description: only impact egress traffic to these IP addresses
+                            description: IP addresses or CIDRs to isolate.
                             type: string
                           ip-protocol:
                             description: Protocol affected by the partition. Supported
@@ -6303,8 +6305,8 @@ spec:
                             type: integer
                         type: object
                       uid:
-                        description: The experiment UUID. Omit it to generate a new
-                          ID for each experiment. Scheduled templates must omit it.
+                        description: Experiment UUID. Omit in Workflow and Schedule
+                          templates.
                         minLength: 1
                         type: string
                       user_defined:
@@ -8088,7 +8090,8 @@ spec:
                                   - mysql
                                   type: string
                                 class:
-                                  description: Java class
+                                  description: Target class. Required for exception,
+                                    latency and return.
                                   type: string
                                 containerNames:
                                   description: |-
@@ -8126,7 +8129,8 @@ spec:
                                     'stack' or 'heap'
                                   type: string
                                 method:
-                                  description: the method in Java class
+                                  description: Target method. Required for exception,
+                                    latency and return.
                                   type: string
                                 mode:
                                   description: |-
@@ -9297,14 +9301,16 @@ spec:
                                 jvm-exception:
                                   properties:
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     exception:
                                       description: the exception which needs to throw
                                         for action `exception`
                                       type: string
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     pid:
                                       description: the pid of Java process which needs
@@ -9335,14 +9341,16 @@ spec:
                                 jvm-latency:
                                   properties:
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     latency:
                                       description: the latency duration for action
                                         'latency', unit ms
                                       type: integer
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     pid:
                                       description: the pid of Java process which needs
@@ -9404,10 +9412,12 @@ spec:
                                 jvm-return:
                                   properties:
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     pid:
                                       description: the pid of Java process which needs
@@ -9573,6 +9583,7 @@ spec:
                                 network-bandwidth:
                                   properties:
                                     buffer:
+                                      description: Burst size in bytes.
                                       format: int32
                                       minimum: 1
                                       type: integer
@@ -9583,18 +9594,23 @@ spec:
                                     ip-address:
                                       type: string
                                     limit:
+                                      description: Queue limit in bytes.
                                       format: int32
                                       minimum: 1
                                       type: integer
                                     minburst:
+                                      description: Peak burst size in bytes. Requires
+                                        peakrate.
                                       format: int32
                                       minimum: 1
                                       type: integer
                                     peakrate:
+                                      description: Peak rate in bits/s. Requires minburst.
                                       format: int64
                                       minimum: 1
                                       type: integer
                                     rate:
+                                      description: Byte rate limit, e.g. 10mbps.
                                       type: string
                                   required:
                                   - buffer
@@ -9612,9 +9628,8 @@ spec:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9632,9 +9647,8 @@ spec:
                                         (10 is 10%)
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-delay:
@@ -9653,9 +9667,8 @@ spec:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9678,9 +9691,8 @@ spec:
                                         ns, us (or µs), ms, s, m, h.'
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-dns:
@@ -9721,9 +9733,8 @@ spec:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9741,23 +9752,22 @@ spec:
                                         (10 is 10%)
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-flood:
                                   properties:
                                     duration:
-                                      description: The number of seconds to run the
-                                        iperf test
+                                      description: Test duration, e.g. 30s or 30.
+                                        Use 0 for unlimited.
                                       type: string
                                     ip-address:
                                       description: Generate traffic to this IP address
                                       type: string
                                     parallel:
-                                      description: The number of iperf parallel client
-                                        threads to run
+                                      description: Parallel iperf streams. Defaults
+                                        to 1.
                                       format: int32
                                       minimum: 1
                                       type: integer
@@ -9766,9 +9776,7 @@ spec:
                                         the IP address
                                       type: string
                                     rate:
-                                      description: The speed of network traffic, allows
-                                        bps, kbps, mbps, gbps, tbps unit. bps means
-                                        bytes per second
+                                      description: iperf rate, e.g. 10M for 10 Mbit/s.
                                       type: string
                                   required:
                                   - duration
@@ -9785,9 +9793,8 @@ spec:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9805,9 +9812,8 @@ spec:
                                         is 10%)
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-partition:
@@ -9821,17 +9827,14 @@ spec:
                                       description: the network interface to impact
                                       type: string
                                     direction:
-                                      description: |-
-                                        specifies the partition direction, values can be 'from', 'to'.
-                                        'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                                        'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                                      description: Block incoming (from), outgoing
+                                        (to), or both directions.
                                       type: string
                                     hostname:
-                                      description: only impact traffic to these hostnames
+                                      description: Hostnames to isolate.
                                       type: string
                                     ip-address:
-                                      description: only impact egress traffic to these
-                                        IP addresses
+                                      description: IP addresses or CIDRs to isolate.
                                       type: string
                                     ip-protocol:
                                       description: Protocol affected by the partition.
@@ -10061,9 +10064,8 @@ spec:
                                       type: integer
                                   type: object
                                 uid:
-                                  description: The experiment UUID. Omit it to generate
-                                    a new ID for each experiment. Scheduled templates
-                                    must omit it.
+                                  description: Experiment UUID. Omit in Workflow and
+                                    Schedule templates.
                                   minLength: 1
                                   type: string
                                 user_defined:
@@ -10602,6 +10604,7 @@ spec:
                                   - message: delay should be set on delay action
                                     rule: self.action != 'delay' || has(self.delay)
                                 concurrencyPolicy:
+                                  default: Forbid
                                   enum:
                                   - Forbid
                                   - Allow
@@ -11446,7 +11449,8 @@ spec:
                                       - mysql
                                       type: string
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     containerNames:
                                       description: |-
@@ -11484,7 +11488,8 @@ spec:
                                         can be 'stack' or 'heap'
                                       type: string
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     mode:
                                       description: |-
@@ -12669,14 +12674,16 @@ spec:
                                     jvm-exception:
                                       properties:
                                         class:
-                                          description: Java class
+                                          description: Target class. Required for
+                                            exception, latency and return.
                                           type: string
                                         exception:
                                           description: the exception which needs to
                                             throw for action `exception`
                                           type: string
                                         method:
-                                          description: the method in Java class
+                                          description: Target method. Required for
+                                            exception, latency and return.
                                           type: string
                                         pid:
                                           description: the pid of Java process which
@@ -12707,14 +12714,16 @@ spec:
                                     jvm-latency:
                                       properties:
                                         class:
-                                          description: Java class
+                                          description: Target class. Required for
+                                            exception, latency and return.
                                           type: string
                                         latency:
                                           description: the latency duration for action
                                             'latency', unit ms
                                           type: integer
                                         method:
-                                          description: the method in Java class
+                                          description: Target method. Required for
+                                            exception, latency and return.
                                           type: string
                                         pid:
                                           description: the pid of Java process which
@@ -12776,10 +12785,12 @@ spec:
                                     jvm-return:
                                       properties:
                                         class:
-                                          description: Java class
+                                          description: Target class. Required for
+                                            exception, latency and return.
                                           type: string
                                         method:
-                                          description: the method in Java class
+                                          description: Target method. Required for
+                                            exception, latency and return.
                                           type: string
                                         pid:
                                           description: the pid of Java process which
@@ -12947,6 +12958,7 @@ spec:
                                     network-bandwidth:
                                       properties:
                                         buffer:
+                                          description: Burst size in bytes.
                                           format: int32
                                           minimum: 1
                                           type: integer
@@ -12957,18 +12969,24 @@ spec:
                                         ip-address:
                                           type: string
                                         limit:
+                                          description: Queue limit in bytes.
                                           format: int32
                                           minimum: 1
                                           type: integer
                                         minburst:
+                                          description: Peak burst size in bytes. Requires
+                                            peakrate.
                                           format: int32
                                           minimum: 1
                                           type: integer
                                         peakrate:
+                                          description: Peak rate in bits/s. Requires
+                                            minburst.
                                           format: int64
                                           minimum: 1
                                           type: integer
                                         rate:
+                                          description: Byte rate limit, e.g. 10mbps.
                                           type: string
                                       required:
                                       - buffer
@@ -12986,9 +13004,8 @@ spec:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -13008,9 +13025,8 @@ spec:
                                             (10 is 10%)
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-delay:
@@ -13029,9 +13045,8 @@ spec:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -13056,9 +13071,8 @@ spec:
                                             ns, us (or µs), ms, s, m, h.'
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-dns:
@@ -13101,9 +13115,8 @@ spec:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -13123,24 +13136,23 @@ spec:
                                             (10 is 10%)
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-flood:
                                       properties:
                                         duration:
-                                          description: The number of seconds to run
-                                            the iperf test
+                                          description: Test duration, e.g. 30s or
+                                            30. Use 0 for unlimited.
                                           type: string
                                         ip-address:
                                           description: Generate traffic to this IP
                                             address
                                           type: string
                                         parallel:
-                                          description: The number of iperf parallel
-                                            client threads to run
+                                          description: Parallel iperf streams. Defaults
+                                            to 1.
                                           format: int32
                                           minimum: 1
                                           type: integer
@@ -13149,9 +13161,8 @@ spec:
                                             on the IP address
                                           type: string
                                         rate:
-                                          description: The speed of network traffic,
-                                            allows bps, kbps, mbps, gbps, tbps unit.
-                                            bps means bytes per second
+                                          description: iperf rate, e.g. 10M for 10
+                                            Mbit/s.
                                           type: string
                                       required:
                                       - duration
@@ -13168,9 +13179,8 @@ spec:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -13190,9 +13200,8 @@ spec:
                                             (10 is 10%)
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-partition:
@@ -13206,18 +13215,14 @@ spec:
                                           description: the network interface to impact
                                           type: string
                                         direction:
-                                          description: |-
-                                            specifies the partition direction, values can be 'from', 'to'.
-                                            'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                                            'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                                          description: Block incoming (from), outgoing
+                                            (to), or both directions.
                                           type: string
                                         hostname:
-                                          description: only impact traffic to these
-                                            hostnames
+                                          description: Hostnames to isolate.
                                           type: string
                                         ip-address:
-                                          description: only impact egress traffic
-                                            to these IP addresses
+                                          description: IP addresses or CIDRs to isolate.
                                           type: string
                                         ip-protocol:
                                           description: Protocol affected by the partition.
@@ -13451,9 +13456,8 @@ spec:
                                           type: integer
                                       type: object
                                     uid:
-                                      description: The experiment UUID. Omit it to
-                                        generate a new ID for each experiment. Scheduled
-                                        templates must omit it.
+                                      description: Experiment UUID. Omit in Workflow
+                                        and Schedule templates.
                                       minLength: 1
                                       type: string
                                     user_defined:

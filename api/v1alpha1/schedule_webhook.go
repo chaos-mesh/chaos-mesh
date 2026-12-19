@@ -95,54 +95,17 @@ func (in *Schedule) Validate(obj *Schedule) ([]string, error) {
 }
 
 func (in *ScheduleSpec) Validate(spec *ScheduleSpec) field.ErrorList {
-	specField := field.NewPath("spec")
-	allErrs := field.ErrorList{}
-
-	allErrs = append(allErrs, spec.validateSchedule(specField.Child("schedule"))...)
-	allErrs = append(allErrs, spec.validateChaos(specField)...)
-
-	return allErrs
+	return validateSchedule(field.NewPath("spec"), spec.Schedule, spec.Type, spec.ScheduleItem)
 }
 
-// validateSchedule validates the cron
-func (in *ScheduleSpec) validateSchedule(schedule *field.Path) field.ErrorList {
-	allErrs := field.ErrorList{}
-
-	_, err := StandardCronParser.Parse(in.Schedule)
-	if err != nil {
-		allErrs = append(
-			allErrs,
-			field.Invalid(
-				schedule,
-				in.Schedule,
-				fmt.Sprintf("parse schedule field error:%s", err),
-			),
-		)
+func validateSchedule(path *field.Path, cron string, kind ScheduleTemplateType, item ScheduleItem) field.ErrorList {
+	var errs field.ErrorList
+	if _, err := StandardCronParser.Parse(cron); err != nil {
+		errs = append(errs, field.Invalid(path.Child("schedule"), cron, fmt.Sprintf("parse schedule field error: %s", err)))
 	}
 
-	return allErrs
-}
-
-// validateChaos validates the chaos
-func (in *ScheduleSpec) validateChaos(chaos *field.Path) field.ErrorList {
-	allErrs := field.ErrorList{}
-
-	switch in.Type {
-	case ScheduleTypePhysicalMachineChaos:
-		return in.EmbedChaos.validateScheduledPhysicalMachine(chaos)
-	case ScheduleTypeWorkflow:
-		if in.Workflow != nil {
-			for i, template := range in.Workflow.Templates {
-				path := chaos.Child("workflow", "templates").Index(i)
-				if template.Type == TypePhysicalMachineChaos {
-					allErrs = append(allErrs, template.EmbedChaos.validateScheduledPhysicalMachine(path)...)
-				}
-				allErrs = append(allErrs, template.validatePhysicalMachineSchedule(path)...)
-			}
-		}
-	default:
-		allErrs = append(allErrs, in.EmbedChaos.Validate(chaos, string(in.Type))...)
+	if kind == ScheduleTypeWorkflow {
+		return append(errs, item.Workflow.validate(path.Child("workflow"))...)
 	}
-
-	return allErrs
+	return append(errs, item.EmbedChaos.Validate(path, string(kind))...)
 }

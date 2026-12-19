@@ -937,8 +937,8 @@ export interface V1alpha1JVMChaosSpec {
    */
   action?: V1alpha1JVMChaosAction
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   class?: string
   /**
@@ -980,8 +980,8 @@ export interface V1alpha1JVMChaosSpec {
    */
   memType?: string
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   method?: string
   /**
@@ -1515,15 +1515,15 @@ export interface V1alpha1HTTPRequestSpec {
 
 export interface V1alpha1JVMExceptionSpec {
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   class?: string
   /** the exception which needs to throw for action `exception` */
   exception?: string
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   method?: string
   /** the pid of Java process which needs to attach */
@@ -1549,15 +1549,15 @@ export interface V1alpha1JVMGCSpec {
 
 export interface V1alpha1JVMLatencySpec {
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   class?: string
   /** the latency duration for action 'latency', unit ms */
   latency?: number
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   method?: string
   /** the pid of Java process which needs to attach */
@@ -1611,13 +1611,13 @@ export interface V1alpha1PMJVMMySQLSpec {
 
 export interface V1alpha1JVMReturnSpec {
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   class?: string
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
    */
   method?: string
   /** the pid of Java process which needs to attach */
@@ -1724,17 +1724,30 @@ export interface V1alpha1KafkaIOSpec {
 }
 
 export interface V1alpha1NetworkBandwidthSpec {
-  /** +kubebuilder:validation:Minimum=1 */
+  /**
+   * Burst size in bytes.
+   * +kubebuilder:validation:Minimum=1
+   */
   buffer?: number
   device?: string
   hostname?: string
   'ip-address'?: string
-  /** +kubebuilder:validation:Minimum=1 */
+  /**
+   * Queue limit in bytes.
+   * +kubebuilder:validation:Minimum=1
+   */
   limit?: number
-  /** +kubebuilder:validation:Minimum=1 */
+  /**
+   * Peak burst size in bytes. Requires peakrate.
+   * +kubebuilder:validation:Minimum=1
+   */
   minburst?: number
-  /** +kubebuilder:validation:Minimum=1 */
+  /**
+   * Peak rate in bits/s. Requires minburst.
+   * +kubebuilder:validation:Minimum=1
+   */
   peakrate?: number
+  /** Byte rate limit, e.g. 10mbps. */
   rate?: string
 }
 
@@ -1746,10 +1759,7 @@ export interface V1alpha1NetworkCorruptSpec {
   correlation?: string
   /** the network interface to impact */
   device?: string
-  /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
@@ -1759,10 +1769,7 @@ export interface V1alpha1NetworkCorruptSpec {
   'ip-protocol'?: string
   /** percentage of packets to corrupt (10 is 10%) */
   percent?: string
-  /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
@@ -1776,10 +1783,7 @@ export interface V1alpha1NetworkDelaySpec {
   correlation?: string
   /** the network interface to impact */
   device?: string
-  /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
@@ -1794,10 +1798,7 @@ export interface V1alpha1NetworkDelaySpec {
   jitter?: string
   /** delay egress time, time units: ns, us (or µs), ms, s, m, h. */
   latency?: string
-  /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
@@ -1834,10 +1835,7 @@ export interface V1alpha1NetworkDuplicateSpec {
   correlation?: string
   /** the network interface to impact */
   device?: string
-  /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
@@ -1847,26 +1845,23 @@ export interface V1alpha1NetworkDuplicateSpec {
   'ip-protocol'?: string
   /** percentage of packets to duplicate (10 is 10%) */
   percent?: string
-  /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
 export interface V1alpha1NetworkFloodSpec {
-  /** The number of seconds to run the iperf test */
+  /** Test duration, e.g. 30s or 30. Use 0 for unlimited. */
   duration?: string
   /** Generate traffic to this IP address */
   'ip-address'?: string
   /**
-   * The number of iperf parallel client threads to run
+   * Parallel iperf streams. Defaults to 1.
    * +kubebuilder:validation:Minimum=1
    */
   parallel?: number
   /** Generate traffic to this port on the IP address */
   port?: string
-  /** The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second */
+  /** iperf rate, e.g. 10M for 10 Mbit/s. */
   rate?: string
 }
 
@@ -1878,10 +1873,7 @@ export interface V1alpha1NetworkLossSpec {
   correlation?: string
   /** the network interface to impact */
   device?: string
-  /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
@@ -1891,10 +1883,7 @@ export interface V1alpha1NetworkLossSpec {
   'ip-protocol'?: string
   /** percentage of packets to loss (10 is 10%) */
   percent?: string
-  /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
-   */
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
@@ -1906,15 +1895,11 @@ export interface V1alpha1NetworkPartitionSpec {
   'accept-tcp-flags'?: string
   /** the network interface to impact */
   device?: string
-  /**
-   * specifies the partition direction, values can be 'from', 'to'.
-   * 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-   * 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
-   */
+  /** Block incoming (from), outgoing (to), or both directions. */
   direction?: string
-  /** only impact traffic to these hostnames */
+  /** Hostnames to isolate. */
   hostname?: string
-  /** only impact egress traffic to these IP addresses */
+  /** IP addresses or CIDRs to isolate. */
   'ip-address'?: string
   /** Protocol affected by the partition. Supported values are tcp, udp, icmp, and all. */
   'ip-protocol'?: string
@@ -2597,6 +2582,7 @@ export interface V1alpha1ChaosOnlyScheduleSpec {
   blockChaos?: V1alpha1BlockChaosSpec
   /**
    * +optional
+   * +kubebuilder:default=Forbid
    * +kubebuilder:validation:Enum=Forbid;Allow
    */
   concurrencyPolicy?: string

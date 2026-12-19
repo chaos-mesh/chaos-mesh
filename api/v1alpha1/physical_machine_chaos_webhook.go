@@ -369,8 +369,8 @@ func validateNetworkPartitionAction(spec *NetworkPartitionSpec) error {
 		return errors.New("one of ip-address and hostname is required")
 	}
 
-	if spec.Direction != "to" && spec.Direction != "from" {
-		return errors.New("direction should be one of 'to' and 'from'")
+	if spec.Direction != "to" && spec.Direction != "from" && spec.Direction != "both" {
+		return errors.New("direction must be 'to', 'from' or 'both'")
 	}
 
 	if len(spec.AcceptTCPFlags) > 0 && spec.IPProtocol != "tcp" {
@@ -382,13 +382,13 @@ func validateNetworkPartitionAction(spec *NetworkPartitionSpec) error {
 
 // chaosd converts these byte rates to uint64 using powers of 1024.
 func validBandwidthRate(rate string) bool {
-	rate = strings.ToLower(strings.TrimSpace(rate))
+	rate = strings.ToLower(rate)
 	for _, unit := range []struct {
 		suffix string
 		shift  uint
 	}{{"tbps", 40}, {"gbps", 30}, {"mbps", 20}, {"kbps", 10}, {"bps", 0}} {
 		if value, ok := strings.CutSuffix(rate, unit.suffix); ok {
-			n, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64)
+			n, err := strconv.ParseUint(value, 10, 64)
 			return err == nil && n > 0 && n <= math.MaxUint64>>unit.shift
 		}
 	}
@@ -404,7 +404,7 @@ func validateNetworkBandwidthAction(spec *NetworkBandwidthSpec) error {
 		return errors.New("rate, limit and buffer are required")
 	}
 	if !validBandwidthRate(spec.Rate) {
-		return errors.New("rate must be positive with a bps, kbps, mbps, gbps or tbps suffix")
+		return errors.New("rate must be positive with a bps, kbps, mbps, gbps or tbps suffix and no spaces, e.g. 10mbps")
 	}
 	if (spec.Peakrate == nil) != (spec.Minburst == nil) {
 		return errors.New("peakrate and minburst must be set together")

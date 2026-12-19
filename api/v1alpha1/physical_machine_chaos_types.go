@@ -188,7 +188,7 @@ func (spec *PhysicalMachineSelectorSpec) Empty() bool {
 }
 
 type ExpInfo struct {
-	// The experiment UUID. Omit it to generate a new ID for each experiment. Scheduled templates must omit it.
+	// Experiment UUID. Omit in Workflow and Schedule templates.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	UID *string `json:"uid,omitempty" swaggerignore:"true"`
@@ -421,11 +421,9 @@ type NetworkCommonSpec struct {
 	Correlation *string `json:"correlation,omitempty"`
 	// the network interface to impact
 	Device string `json:"device,omitempty"`
-	// only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-	// it can only be used in conjunction with -p tcp or -p udp
+	// Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	SourcePort string `json:"source-port,omitempty"`
-	// only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-	// it can only be used in conjunction with -p tcp or -p udp
+	// Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	EgressPort string `json:"egress-port,omitempty"`
 	// only impact egress traffic to these IP addresses
 	IPAddress string `json:"ip-address,omitempty"`
@@ -471,13 +469,11 @@ type NetworkDelaySpec struct {
 type NetworkPartitionSpec struct {
 	// the network interface to impact
 	Device string `json:"device,omitempty"`
-	// only impact traffic to these hostnames
+	// Hostnames to isolate.
 	Hostname string `json:"hostname,omitempty"`
-	// only impact egress traffic to these IP addresses
+	// IP addresses or CIDRs to isolate.
 	IPAddress string `json:"ip-address,omitempty"`
-	// specifies the partition direction, values can be 'from', 'to'.
-	// 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-	// 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+	// Block incoming (from), outgoing (to), or both directions.
 	Direction string `json:"direction,omitempty"`
 	// Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
 	IPProtocol string `json:"ip-protocol,omitempty"`
@@ -499,14 +495,19 @@ type NetworkDNSSpec struct {
 }
 
 type NetworkBandwidthSpec struct {
+	// Byte rate limit, e.g. 10mbps.
 	Rate string `json:"rate"`
+	// Queue limit in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Limit uint32 `json:"limit"`
+	// Burst size in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Buffer uint32 `json:"buffer"`
 
+	// Peak rate in bits/s. Requires minburst.
 	// +kubebuilder:validation:Minimum=1
 	Peakrate *uint64 `json:"peakrate,omitempty"`
+	// Peak burst size in bytes. Requires peakrate.
 	// +kubebuilder:validation:Minimum=1
 	Minburst *uint32 `json:"minburst,omitempty"`
 
@@ -516,16 +517,16 @@ type NetworkBandwidthSpec struct {
 }
 
 type NetworkFloodSpec struct {
-	// The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second
+	// iperf rate, e.g. 10M for 10 Mbit/s.
 	Rate string `json:"rate"`
 	// Generate traffic to this IP address
 	IPAddress string `json:"ip-address,omitempty"`
 	// Generate traffic to this port on the IP address
 	Port string `json:"port,omitempty"`
-	// The number of iperf parallel client threads to run
+	// Parallel iperf streams. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
 	Parallel *int32 `json:"parallel,omitempty"`
-	// The number of seconds to run the iperf test
+	// Test duration, e.g. 30s or 30. Use 0 for unlimited.
 	Duration string `json:"duration"`
 }
 
