@@ -17,7 +17,6 @@ package collector
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -131,17 +130,11 @@ func TestChaosCollectorLifecycle(t *testing.T) {
 			if eventErr != nil {
 				t.Fatal(eventErr)
 			}
-			if managed {
-				if !errors.Is(err, gorm.ErrRecordNotFound) || len(related) != 0 {
-					t.Fatalf("managed row = %#v, error = %v, events = %#v", archived, err, related)
-				}
-			} else {
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !archived.Archived || archived.ID != first.ID || archived.FinishTime == nil || !archived.FinishTime.Equal(*deleting.FinishTime) || len(related) != 1 {
-					t.Fatalf("archived = %#v, events = %#v", archived, related)
-				}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !archived.Archived || archived.ID != first.ID || archived.FinishTime == nil || !archived.FinishTime.Equal(*deleting.FinishTime) || len(related) != 1 {
+				t.Fatalf("archived = %#v, events = %#v", archived, related)
 			}
 			other, err := events.ListByUID(ctx, "other-uid")
 			if err != nil || len(other) != 1 {
