@@ -27,6 +27,7 @@ import { lazy } from 'react'
 import { useParams } from 'react-router'
 
 import EventsTimeline from '@/components/EventsTimeline'
+import ExperimentRecords from '@/components/ExperimentRecords'
 import ObjectConfiguration from '@/components/ObjectConfiguration'
 import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
@@ -86,6 +87,10 @@ const Single = () => {
               <Paper>
                 <ObjectConfiguration config={archive} inSchedule={kind === 'schedule'} inArchive={true} />
               </Paper>
+            )}
+
+            {kind === 'experiment' && archive && 'target_records' in archive && (
+              <ExperimentRecords records={archive.target_records} />
             )}
 
             <Grid container>

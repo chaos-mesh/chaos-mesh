@@ -2131,6 +2131,14 @@ definitions:
           default value is "", means match all table
         type: string
     type: object
+  github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Phase:
+    enum:
+    - Not Injected
+    - Injected
+    type: string
+    x-enum-varnames:
+    - NotInjected
+    - Injected
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PhysicalMachineChaosSpec:
     properties:
       action:
@@ -2789,6 +2797,22 @@ definitions:
           kbps, mbps, gbps, tbps unit. bps means bytes per second.
         type: string
     type: object
+  github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventOperation:
+    enum:
+    - Apply
+    - Recover
+    type: string
+    x-enum-varnames:
+    - Apply
+    - Recover
+  github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventType:
+    enum:
+    - Succeeded
+    - Failed
+    type: string
+    x-enum-varnames:
+    - TypeSucceeded
+    - TypeFailed
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisCacheLimitSpec:
     properties:
       addr:
@@ -3771,6 +3795,10 @@ definitions:
         type: string
       namespace:
         type: string
+      target_records:
+        items:
+          $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetRecord'
+        type: array
       uid:
         type: string
     type: object
@@ -3807,7 +3835,37 @@ definitions:
         type: string
       status:
         $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ChaosStatus'
+      target_records:
+        items:
+          $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetRecord'
+        type: array
       uid:
+        type: string
+    type: object
+  github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetEvent:
+    properties:
+      operation:
+        $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventOperation'
+      timestamp:
+        type: string
+      type:
+        $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventType'
+    type: object
+  github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetRecord:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetEvent'
+        type: array
+      id:
+        type: string
+      injectedCount:
+        type: integer
+      phase:
+        $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Phase'
+      recoveredCount:
+        type: integer
+      selectorKey:
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.PhysicalMachine:

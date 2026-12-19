@@ -53,8 +53,11 @@ import {
   V1alpha1JVMChaosAction,
   V1alpha1NetworkChaosAction,
   V1alpha1NetworkChaosPartitionBehavior,
+  V1alpha1Phase,
   V1alpha1PodChaosAction,
   V1alpha1PodHttpChaosTarget,
+  V1alpha1RecordEventOperation,
+  V1alpha1RecordEventType,
   V1alpha1ScheduleTemplateType,
   V1alpha1SelectorMode,
   V1alpha1StatusCheckMode,
@@ -128,6 +131,18 @@ export const getGetArchivesUidResponseMock = (
   },
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  target_records: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    events: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      operation: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventOperation)),
+      timestamp: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventType)),
+    })),
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    injectedCount: faker.number.int(),
+    phase: faker.helpers.arrayElement(Object.values(V1alpha1Phase)),
+    recoveredCount: faker.number.int(),
+    selectorKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
   uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 })
@@ -171,6 +186,18 @@ export const getGetArchivesSchedulesUidResponseMock = (
   },
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  target_records: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    events: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      operation: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventOperation)),
+      timestamp: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventType)),
+    })),
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    injectedCount: faker.number.int(),
+    phase: faker.helpers.arrayElement(Object.values(V1alpha1Phase)),
+    recoveredCount: faker.number.int(),
+    selectorKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
   uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 })
@@ -214,6 +241,18 @@ export const getGetArchivesWorkflowsUidResponseMock = (
   },
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  target_records: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    events: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      operation: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventOperation)),
+      timestamp: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventType)),
+    })),
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    injectedCount: faker.number.int(),
+    phase: faker.helpers.arrayElement(Object.values(V1alpha1Phase)),
+    recoveredCount: faker.number.int(),
+    selectorKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
   uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 })
@@ -406,6 +445,18 @@ export const getGetExperimentsUidResponseMock = (
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
   status: faker.helpers.arrayElement(Object.values(StatusChaosStatus)),
+  target_records: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    events: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+      operation: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventOperation)),
+      timestamp: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.helpers.arrayElement(Object.values(V1alpha1RecordEventType)),
+    })),
+    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    injectedCount: faker.number.int(),
+    phase: faker.helpers.arrayElement(Object.values(V1alpha1Phase)),
+    recoveredCount: faker.number.int(),
+    selectorKey: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
   uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 })

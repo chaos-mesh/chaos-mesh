@@ -53,6 +53,30 @@ func TestEvent(t *testing.T) {
 	RunSpecs(t, "types.Archive Suite")
 }
 
+func podChaosWithRecords() v1alpha1.PodChaos {
+	timestamp := metav1.NewTime(time.Date(2026, time.August, 18, 12, 0, 0, 0, time.UTC))
+	return v1alpha1.PodChaos{
+		Status: v1alpha1.PodChaosStatus{ChaosStatus: v1alpha1.ChaosStatus{
+			Experiment: v1alpha1.ExperimentStatus{
+				DesiredPhase: v1alpha1.RunningPhase,
+				Records: []*v1alpha1.Record{{
+					Id:             "testNamespace/testPod/testContainer",
+					SelectorKey:    ".",
+					Phase:          v1alpha1.Injected,
+					InjectedCount:  1,
+					RecoveredCount: 0,
+					Events: []v1alpha1.RecordEvent{{
+						Type:      v1alpha1.TypeSucceeded,
+						Operation: v1alpha1.Apply,
+						Message:   "raw backend diagnostic",
+						Timestamp: &timestamp,
+					}},
+				}},
+			},
+		}},
+	}
+}
+
 func (m *MockExperimentStore) ListMeta(_ context.Context, kind, _, _ string, _ bool, _ ...string) ([]*core.ExperimentMeta, error) {
 	var res []*core.ExperimentMeta
 	var err error
@@ -79,7 +103,7 @@ func (m *MockExperimentStore) FindByUID(_ context.Context, UID string) (*core.Ex
 	var err error
 	switch UID {
 	case "testPodChaos":
-		chaos := v1alpha1.PodChaos{}
+		chaos := podChaosWithRecords()
 		jsonStr, _ := json.Marshal(chaos)
 		res = &core.Experiment{
 			UID:        UID,
@@ -360,13 +384,14 @@ var _ = Describe("event", func() {
 
 	Context("Detail", func() {
 		It("testPodChaos", func() {
-			chaos := &v1alpha1.PodChaos{}
+			chaos := podChaosWithRecords()
 			response := types.ArchiveDetail{
-				UID:       "testPodChaos",
-				Kind:      v1alpha1.KindPodChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
+				TargetRecords: types.ProjectExperimentTargetRecords(chaos.GetStatus()),
+				UID:           "testPodChaos",
+				Kind:          v1alpha1.KindPodChaos,
+				Namespace:     "testNamespace",
+				Name:          "testName",
+				Created:       time.Time{}.Format(time.RFC3339),
 				KubeObject: core.KubeObjectDesc{
 					TypeMeta: metav1.TypeMeta{
 						APIVersion: "",
@@ -388,6 +413,25 @@ var _ = Describe("event", func() {
 			responseBody, err := json.Marshal(response)
 			Expect(err).ShouldNot(HaveOccurred())
 			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
+			Expect(rr.Body.String()).To(ContainSubstring("testNamespace/testPod/testContainer"))
+			Expect(rr.Body.String()).NotTo(ContainSubstring("raw backend diagnostic"))
+		})
+
+		It("does not expose target records without get permission for the stored resource", func() {
+			var review authv1.ResourceAttributes
+			mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+				review = attrs
+				return attrs.Verb == "get" && attrs.Namespace == "another-namespace"
+			})
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/archives/testPodChaos", nil))
+			Expect(review.Verb).To(Equal("get"))
+			Expect(review.Namespace).To(Equal("testNamespace"))
+			Expect(review.Resource).To(Equal("podchaos"))
+			Expect(review.Name).To(Equal("testName"))
+			Expect(rr.Code).To(Equal(http.StatusNotFound))
+			Expect(rr.Body.String()).NotTo(ContainSubstring("target_records"))
+			Expect(rr.Body.String()).NotTo(ContainSubstring("testNamespace/testPod/testContainer"))
 		})
 
 		It("testIOChaos", func() {

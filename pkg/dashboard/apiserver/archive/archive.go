@@ -217,11 +217,12 @@ func (s *Service) get(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, &types.ArchiveDetail{
-		UID:       exp.UID,
-		Kind:      exp.Kind,
-		Name:      exp.Name,
-		Namespace: exp.Namespace,
-		Created:   exp.StartTime.Format(time.RFC3339),
+		TargetRecords: types.ProjectExperimentTargetRecords(chaos.(v1alpha1.InnerObject).GetStatus()),
+		UID:           exp.UID,
+		Kind:          exp.Kind,
+		Name:          exp.Name,
+		Namespace:     exp.Namespace,
+		Created:       exp.StartTime.Format(time.RFC3339),
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{
 				APIVersion: reflect.ValueOf(chaos).Elem().FieldByName("APIVersion").String(),
