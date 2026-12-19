@@ -183,9 +183,10 @@ func (spec *PhysicalMachineSelectorSpec) Empty() bool {
 }
 
 type ExpInfo struct {
-	// the experiment ID
+	// The experiment ID. The webhook generates a UUID if omitted.
 	// +optional
-	UID string `json:"uid,omitempty" swaggerignore:"true"`
+	// +kubebuilder:validation:MinLength=1
+	UID *string `json:"uid,omitempty" swaggerignore:"true"`
 
 	// the subAction, generate automatically
 	// +optional
@@ -386,7 +387,8 @@ type DiskFileSpec struct {
 	Size string `json:"size,omitempty"`
 	// By default, disk-read-payload reads from the root filesystem device.
 	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
-	Path string `json:"path,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Path *string `json:"path,omitempty"`
 }
 
 type DiskPayloadSpec struct {
@@ -405,7 +407,8 @@ type DiskFillSpec struct {
 
 type NetworkCommonSpec struct {
 	// correlation is percentage (10 is 10%)
-	Correlation string `json:"correlation,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Correlation *string `json:"correlation,omitempty"`
 	// the network interface to impact
 	Device string `json:"device,omitempty"`
 	// only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
@@ -447,7 +450,8 @@ type NetworkDelaySpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// jitter time, time units: ns, us (or µs), ms, s, m, h.
-	Jitter string `json:"jitter,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Jitter *string `json:"jitter,omitempty"`
 	// delay egress time, time units: ns, us (or µs), ms, s, m, h.
 	Latency string `json:"latency,omitempty"`
 	// The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.
@@ -504,7 +508,8 @@ type NetworkFloodSpec struct {
 	// Generate traffic to this port on the IP address
 	Port string `json:"port,omitempty"`
 	// The number of iperf parallel client threads to run
-	Parallel int32 `json:"parallel,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	Parallel *int32 `json:"parallel,omitempty"`
 	// The number of seconds to run the iperf test
 	Duration string `json:"duration"`
 }
@@ -526,8 +531,18 @@ type ProcessSpec struct {
 	RecoverCmd string `json:"recoverCmd,omitempty"`
 }
 
+type PMJVMCommonSpec struct {
+	// The agent server port. If omitted, chaosd uses 9288.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	Port *int32 `json:"port,omitempty"`
+
+	// the pid of Java process which needs to attach
+	Pid int `json:"pid,omitempty"`
+}
+
 type JVMExceptionSpec struct {
-	JVMCommonSpec      `json:",inline"`
+	PMJVMCommonSpec    `json:",inline"`
 	JVMClassMethodSpec `json:",inline"`
 
 	// the exception which needs to throw for action `exception`
@@ -535,7 +550,7 @@ type JVMExceptionSpec struct {
 }
 
 type JVMStressSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 
 	// the CPU core number need to use, only set it when action is stress
 	CPUCount int `json:"cpu-count,omitempty"`
@@ -545,11 +560,11 @@ type JVMStressSpec struct {
 }
 
 type JVMGCSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 }
 
 type JVMLatencySpec struct {
-	JVMCommonSpec      `json:",inline"`
+	PMJVMCommonSpec    `json:",inline"`
 	JVMClassMethodSpec `json:",inline"`
 
 	// the latency duration for action 'latency', unit ms
@@ -557,7 +572,7 @@ type JVMLatencySpec struct {
 }
 
 type JVMReturnSpec struct {
-	JVMCommonSpec      `json:",inline"`
+	PMJVMCommonSpec    `json:",inline"`
 	JVMClassMethodSpec `json:",inline"`
 
 	// the return value for action 'return'
@@ -565,14 +580,14 @@ type JVMReturnSpec struct {
 }
 
 type JVMRuleDataSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 
 	// RuleData used to save the rule file's data, will use it when recover
 	RuleData string `json:"rule-data,omitempty"`
 }
 
 type PMJVMMySQLSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 
 	JVMMySQLSpec `json:",inline"`
 
@@ -593,7 +608,8 @@ type ClockSpec struct {
 	// the identifier of the particular clock on which to act.
 	// More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
 	// Muti clock ids should be split with ","
-	ClockIdsSlice string `json:"clock-ids-slice,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	ClockIdsSlice *string `json:"clock-ids-slice,omitempty"`
 }
 
 type RedisCommonSpec struct {
@@ -622,9 +638,11 @@ type RedisPenetrationSpec struct {
 type RedisCacheLimitSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The size of `maxmemory`
-	Size string `json:"cacheSize,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Size *string `json:"cacheSize,omitempty"`
 	// Specifies maxmemory as a percentage of the original value
-	Percent string `json:"percent,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Percent *string `json:"percent,omitempty"`
 }
 
 type RedisSentinelRestartSpec struct {
@@ -709,13 +727,18 @@ type HTTPCommonSpec struct {
 	// HTTP target: Request or Response
 	Target string `json:"target"`
 	// The TCP port that the target service listens on
-	Port int32 `json:"port,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	Port *int32 `json:"port,omitempty"`
 	// Match path of Uri with wildcard matches
-	Path string `json:"path,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Path *string `json:"path,omitempty"`
 	// HTTP method
-	Method string `json:"method,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Method *string `json:"method,omitempty"`
 	// Code is a rule to select target by http status code in response
-	Code string `json:"code,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Code *string `json:"code,omitempty"`
 }
 
 type HTTPAbortSpec struct {
@@ -745,9 +768,11 @@ type HTTPRequestSpec struct {
 
 type FileCreateSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
-	FileName string `json:"file-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	FileName *string `json:"file-name,omitempty"`
 	// DirName is the directory name to create or delete.
-	DirName string `json:"dir-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	DirName *string `json:"dir-name,omitempty"`
 }
 
 type FileModifyPrivilegeSpec struct {
@@ -759,9 +784,11 @@ type FileModifyPrivilegeSpec struct {
 
 type FileDeleteSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
-	FileName string `json:"file-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	FileName *string `json:"file-name,omitempty"`
 	// DirName is the directory name to create or delete.
-	DirName string `json:"dir-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	DirName *string `json:"dir-name,omitempty"`
 }
 
 type FileRenameSpec struct {
@@ -777,7 +804,8 @@ type FileAppendSpec struct {
 	// Data is the data for append.
 	Data string `json:"data,omitempty"`
 	// Count is the number of times to append the data.
-	Count int `json:"count,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	Count *int `json:"count,omitempty"`
 }
 
 type FileReplaceSpec struct {

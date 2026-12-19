@@ -3154,7 +3154,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "clock-ids-slice": {
-                    "description": "the identifier of the particular clock on which to act.\nMore clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.\nMuti clock ids should be split with \",\"",
+                    "description": "the identifier of the particular clock on which to act.\nMore clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.\nMuti clock ids should be split with \",\"\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "pid": {
@@ -3316,7 +3316,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "path": {
-                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.",
+                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "size": {
@@ -3329,7 +3329,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "path": {
-                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.",
+                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "payload-process-num": {
@@ -3390,7 +3390,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "count": {
-                    "description": "Count is the number of times to append the data.",
+                    "description": "Count is the number of times to append the data.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "data": {
@@ -3407,11 +3407,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dir-name": {
-                    "description": "DirName is the directory name to create or delete.",
+                    "description": "DirName is the directory name to create or delete.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -3420,11 +3420,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dir-name": {
-                    "description": "DirName is the directory name to create or delete.",
+                    "description": "DirName is the directory name to create or delete.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -3586,19 +3586,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is a rule to select target by http status code in response",
+                    "description": "Code is a rule to select target by http status code in response\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "method": {
-                    "description": "HTTP method",
+                    "description": "HTTP method\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "path": {
-                    "description": "Match path of Uri with wildcard matches",
+                    "description": "Match path of Uri with wildcard matches\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "port": {
-                    "description": "The TCP port that the target service listens on",
+                    "description": "The TCP port that the target service listens on\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "proxy_ports": {
@@ -3743,7 +3743,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is a rule to select target by http status code in response",
+                    "description": "Code is a rule to select target by http status code in response\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "delay": {
@@ -3751,15 +3751,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "HTTP method",
+                    "description": "HTTP method\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "path": {
-                    "description": "Match path of Uri with wildcard matches",
+                    "description": "Match path of Uri with wildcard matches\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "port": {
-                    "description": "The TCP port that the target service listens on",
+                    "description": "The TCP port that the target service listens on\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "proxy_ports": {
@@ -4150,7 +4150,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -4163,7 +4163,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -4188,7 +4188,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -4209,7 +4209,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "value": {
@@ -4226,7 +4226,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "rule-data": {
@@ -4251,7 +4251,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -4684,7 +4684,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4742,7 +4742,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4766,7 +4766,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "jitter": {
-                    "description": "jitter time, time units: ns, us (or µs), ms, s, m, h.",
+                    "description": "jitter time, time units: ns, us (or µs), ms, s, m, h.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "latency": {
@@ -4796,7 +4796,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4841,7 +4841,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "parallel": {
-                    "description": "The number of iperf parallel client threads to run",
+                    "description": "The number of iperf parallel client threads to run\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4858,7 +4858,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4944,7 +4944,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "sqlType": {
@@ -5710,7 +5710,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "cacheSize": {
-                    "description": "The size of ` + "`" + `maxmemory` + "`" + `",
+                    "description": "The size of ` + "`" + `maxmemory` + "`" + `\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "password": {
@@ -5718,7 +5718,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "percent": {
-                    "description": "Specifies maxmemory as a percentage of the original value",
+                    "description": "Specifies maxmemory as a percentage of the original value\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }

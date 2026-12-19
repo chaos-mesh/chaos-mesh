@@ -989,7 +989,11 @@ const jvmPhysicPidAndPort: Spec = {
     value: '',
     helperText: 'ID of the Java process being injected into the fault',
   },
-  ...jvmPort,
+  port: {
+    ...jvmPort.port,
+    value: '',
+    helperText: 'Optional. The agent port defaults to 9288.',
+  },
 }
 
 export const dataPhysic: Record<KindPhysic, Definition> = {
@@ -1127,6 +1131,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
         name: 'Rule',
         key: 'jvm-rule-data',
         spec: {
+          action: 'jvm-rule-data',
           'rule-data': {
             field: 'textarea',
             label: 'Rule',

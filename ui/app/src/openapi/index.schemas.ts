@@ -1343,6 +1343,7 @@ export interface V1alpha1ClockSpec {
    * the identifier of the particular clock on which to act.
    * More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
    * Muti clock ids should be split with ","
+   * +kubebuilder:validation:MinLength=1
    */
   'clock-ids-slice'?: string
   /** the pid of target program. */
@@ -1357,6 +1358,7 @@ export interface V1alpha1DiskFillSpec {
   /**
    * By default, disk-read-payload reads from the root filesystem device.
    * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+   * +kubebuilder:validation:MinLength=1
    */
   path?: string
   /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
@@ -1367,6 +1369,7 @@ export interface V1alpha1DiskPayloadSpec {
   /**
    * By default, disk-read-payload reads from the root filesystem device.
    * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+   * +kubebuilder:validation:MinLength=1
    */
   path?: string
   /** Number of concurrent read or write processes. Specify a value from 1 to 255. */
@@ -1376,7 +1379,10 @@ export interface V1alpha1DiskPayloadSpec {
 }
 
 export interface V1alpha1FileAppendSpec {
-  /** Count is the number of times to append the data. */
+  /**
+   * Count is the number of times to append the data.
+   * +kubebuilder:validation:Minimum=1
+   */
   count?: number
   /** Data is the data for append. */
   data?: string
@@ -1385,16 +1391,28 @@ export interface V1alpha1FileAppendSpec {
 }
 
 export interface V1alpha1FileCreateSpec {
-  /** DirName is the directory name to create or delete. */
+  /**
+   * DirName is the directory name to create or delete.
+   * +kubebuilder:validation:MinLength=1
+   */
   'dir-name'?: string
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +kubebuilder:validation:MinLength=1
+   */
   'file-name'?: string
 }
 
 export interface V1alpha1FileDeleteSpec {
-  /** DirName is the directory name to create or delete. */
+  /**
+   * DirName is the directory name to create or delete.
+   * +kubebuilder:validation:MinLength=1
+   */
   'dir-name'?: string
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +kubebuilder:validation:MinLength=1
+   */
   'file-name'?: string
 }
 
@@ -1424,13 +1442,26 @@ export interface V1alpha1FileReplaceSpec {
 }
 
 export interface V1alpha1HTTPAbortSpec {
-  /** Code is a rule to select target by http status code in response */
+  /**
+   * Code is a rule to select target by http status code in response
+   * +kubebuilder:validation:MinLength=1
+   */
   code?: string
-  /** HTTP method */
+  /**
+   * HTTP method
+   * +kubebuilder:validation:MinLength=1
+   */
   method?: string
-  /** Match path of Uri with wildcard matches */
+  /**
+   * Match path of Uri with wildcard matches
+   * +kubebuilder:validation:MinLength=1
+   */
   path?: string
-  /** The TCP port that the target service listens on */
+  /**
+   * The TCP port that the target service listens on
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
+   */
   port?: number
   /** Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports */
   proxy_ports?: number[]
@@ -1444,15 +1475,28 @@ export interface V1alpha1HTTPConfigSpec {
 }
 
 export interface V1alpha1HTTPDelaySpec {
-  /** Code is a rule to select target by http status code in response */
+  /**
+   * Code is a rule to select target by http status code in response
+   * +kubebuilder:validation:MinLength=1
+   */
   code?: string
   /** Delay represents the delay of the target request/response */
   delay?: string
-  /** HTTP method */
+  /**
+   * HTTP method
+   * +kubebuilder:validation:MinLength=1
+   */
   method?: string
-  /** Match path of Uri with wildcard matches */
+  /**
+   * Match path of Uri with wildcard matches
+   * +kubebuilder:validation:MinLength=1
+   */
   path?: string
-  /** The TCP port that the target service listens on */
+  /**
+   * The TCP port that the target service listens on
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
+   */
   port?: number
   /** Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports */
   proxy_ports?: number[]
@@ -1485,8 +1529,9 @@ export interface V1alpha1JVMExceptionSpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
@@ -1495,8 +1540,9 @@ export interface V1alpha1JVMGCSpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
@@ -1517,8 +1563,9 @@ export interface V1alpha1JVMLatencySpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
@@ -1544,8 +1591,9 @@ export interface V1alpha1PMJVMMySQLSpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
   /**
@@ -1575,8 +1623,9 @@ export interface V1alpha1JVMReturnSpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
   /** the return value for action 'return' */
@@ -1587,8 +1636,9 @@ export interface V1alpha1JVMRuleDataSpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
   /** RuleData used to save the rule file's data, will use it when recover */
@@ -1603,8 +1653,9 @@ export interface V1alpha1JVMStressSpec {
   /** the pid of Java process which needs to attach */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
@@ -1686,7 +1737,10 @@ export interface V1alpha1NetworkBandwidthSpec {
 }
 
 export interface V1alpha1NetworkCorruptSpec {
-  /** correlation is percentage (10 is 10%) */
+  /**
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
+   */
   correlation?: string
   /** the network interface to impact */
   device?: string
@@ -1713,7 +1767,10 @@ export interface V1alpha1NetworkCorruptSpec {
 export interface V1alpha1NetworkDelaySpec {
   /** The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp. */
   'accept-tcp-flags'?: string
-  /** correlation is percentage (10 is 10%) */
+  /**
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
+   */
   correlation?: string
   /** the network interface to impact */
   device?: string
@@ -1728,7 +1785,10 @@ export interface V1alpha1NetworkDelaySpec {
   'ip-address'?: string
   /** only impact traffic using this IP protocol, supported: tcp, udp, icmp, all */
   'ip-protocol'?: string
-  /** jitter time, time units: ns, us (or µs), ms, s, m, h. */
+  /**
+   * jitter time, time units: ns, us (or µs), ms, s, m, h.
+   * +kubebuilder:validation:MinLength=1
+   */
   jitter?: string
   /** delay egress time, time units: ns, us (or µs), ms, s, m, h. */
   latency?: string
@@ -1756,7 +1816,10 @@ export interface V1alpha1NetworkDownSpec {
 }
 
 export interface V1alpha1NetworkDuplicateSpec {
-  /** correlation is percentage (10 is 10%) */
+  /**
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
+   */
   correlation?: string
   /** the network interface to impact */
   device?: string
@@ -1785,7 +1848,10 @@ export interface V1alpha1NetworkFloodSpec {
   duration?: string
   /** Generate traffic to this IP address */
   'ip-address'?: string
-  /** The number of iperf parallel client threads to run */
+  /**
+   * The number of iperf parallel client threads to run
+   * +kubebuilder:validation:Minimum=1
+   */
   parallel?: number
   /** Generate traffic to this port on the IP address */
   port?: string
@@ -1794,7 +1860,10 @@ export interface V1alpha1NetworkFloodSpec {
 }
 
 export interface V1alpha1NetworkLossSpec {
-  /** correlation is percentage (10 is 10%) */
+  /**
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
+   */
   correlation?: string
   /** the network interface to impact */
   device?: string
@@ -1852,11 +1921,17 @@ export interface V1alpha1ProcessSpec {
 export interface V1alpha1RedisCacheLimitSpec {
   /** The adress of Redis server */
   addr?: string
-  /** The size of `maxmemory` */
+  /**
+   * The size of `maxmemory`
+   * +kubebuilder:validation:MinLength=1
+   */
   cacheSize?: string
   /** The password of Redis server */
   password?: string
-  /** Specifies maxmemory as a percentage of the original value */
+  /**
+   * Specifies maxmemory as a percentage of the original value
+   * +kubebuilder:validation:MinLength=1
+   */
   percent?: string
 }
 

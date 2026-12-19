@@ -33,7 +33,7 @@ import Scope from '@/components/Scope'
 import Mode from '@/components/Scope/Mode'
 import { T } from '@/components/T'
 
-import { concatKindAction } from '@/lib/utils'
+import { concatKindAction, physicalMachineParams } from '@/lib/utils'
 
 import Info from './Info'
 import Schedule from './Schedule'
@@ -95,7 +95,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     ...(belong === Belong.Workflow && { ...workflowNodeInfoInitialValues, templateType: kind }),
   })
   const [form, setForm] = useState<AtomFormData[]>([])
-  const [scheduled, setScheduled] = useState(false)
+  const [scheduled, setScheduled] = useState(kind === 'PhysicalMachineChaos' && !!formikProps.initialValues?.scheduled)
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
@@ -110,7 +110,8 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
         if (d.field === 'ref') {
           acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
         } else {
-          acc[formFieldName(kind, d.label)] = d.value
+          acc[formFieldName(kind, d.label)] =
+            kind === 'PhysicalMachineChaos' && d.field === 'number' && !d.value ? '' : d.value
         }
 
         return acc
@@ -297,17 +298,14 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     })
   }
 
-  const switchToSchedule = () => {
+  const switchToSchedule = (values: FormikValues) => {
+    const current = kind === 'PhysicalMachineChaos' ? values : initialValues
     if (!scheduled) {
-      setInitialValues((oldValues) => ({
-        ...oldValues,
-        scheduled: true,
-        ...scheduleInitialValues,
-      }))
+      setInitialValues({ ...current, scheduled: true, ...scheduleInitialValues })
       setTimeout(() => setScheduled(true))
     } else {
       setScheduled(false)
-      setInitialValues((oldValues) => removeScheduleValues(oldValues))
+      setInitialValues(removeScheduleValues(current))
     }
   }
 
@@ -316,7 +314,12 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
       enableReinitialize
       initialValues={initialValues}
       validationSchema={chooseSchemaByBelong(belong, kind, action)}
-      onSubmit={formikProps.onSubmit!}
+      onSubmit={(values, helpers) => {
+        if (kind === 'PhysicalMachineChaos' && action) {
+          values = { ...values, [action]: physicalMachineParams(values[action], formikProps.initialValues?.[action]) }
+        }
+        return formikProps.onSubmit!(values, helpers)
+      }}
     >
       {(props) => (
         <Form>
@@ -377,7 +380,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                       label="Scheduled"
                       helperText={`Check the box to convert ${kindAction} into a Schedule.`}
                       checked={scheduled}
-                      onChange={switchToSchedule}
+                      onChange={() => switchToSchedule(props.values)}
                     />
                   </Box>
                   {scheduled && <Schedule />}
