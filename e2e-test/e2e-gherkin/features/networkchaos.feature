@@ -63,3 +63,55 @@ Feature: NetworkChaos Simulation
     Then the network condition from "network-peer-0" to "network-peer-1" and "network-peer-2" should eventually be slow
     When the network chaos "external-delay" is deleted
     Then the network condition between peers should eventually recover
+
+  Scenario: ForbidHostNetwork
+    Given a namespace is prepared
+    And a network peer deployment named "network-peer-4" using hostNetwork is running
+    When a "NetworkPartition" chaos named "network-chaos-1" from "app=network-peer-4" (mode "one") to "app=network-peer-1" (mode "one") in direction "to" is applied
+    Then the network chaos "network-chaos-1" should not inject into "network-peer-4"
+
+  Scenario: NetworkPartition basic and direction tests
+    Given a namespace is prepared
+    And 4 network peers are running
+    When a "NetworkPartition" chaos named "partition-to" from "app=network-peer-0" (mode "one") to "app=network-peer-1" (mode "one") in direction "to" is applied
+    Then the network condition from "network-peer-0" to "network-peer-1" should eventually be blocked
+    When the network chaos "partition-to" is deleted
+    Then the network condition between peers should eventually recover
+    When a "NetworkPartition" chaos named "partition-both" from "app=network-peer-0" (mode "one") to "app=network-peer-1" (mode "one") in direction "both" is applied
+    Then the network condition in both directions between "network-peer-0" and "network-peer-1" should eventually be blocked
+    When the network chaos "partition-both" is deleted
+    Then the network condition between peers should eventually recover in both directions
+    When a "NetworkPartition" chaos named "partition-from" from "app=network-peer-0" (mode "one") to "app=network-peer-1" (mode "one") in direction "from" is applied
+    Then the network condition from "network-peer-1" to "network-peer-0" should eventually be blocked
+    When the network chaos "partition-from" is deleted
+    Then the network condition between peers should eventually recover
+
+  Scenario: NetworkPartition targeting partition, multiple chaos, and no target
+    Given a namespace is prepared
+    And 4 network peers are running
+    When a "NetworkPartition" chaos named "partition-target-1" from "app=network-peer-0" (mode "one") to "partition=1" (mode "all") in direction "both" is applied
+    Then the network condition in both directions between "network-peer-0" and partition "1" should eventually be blocked
+    When the network chaos "partition-target-1" is deleted
+    Then the network condition between peers should eventually recover in both directions
+    When a "NetworkPartition" chaos named "partition-multi-1" from "app=network-peer-0" (mode "one") to "partition=1" (mode "all") in direction "both" is applied
+    And a "NetworkPartition" chaos named "partition-multi-2" from "app=network-peer-0" (mode "one") to "partition=0" (mode "all") in direction "to" is applied
+    Then the network condition for "network-peer-0" with partition "1" in both directions and partition "0" outbound should eventually be blocked
+    When the network chaos "partition-multi-1" is deleted
+    And the network chaos "partition-multi-2" is deleted
+    Then the network condition between peers should eventually recover
+    When a "NetworkPartition" chaos named "partition-notarget-to" on "app=network-peer-0" (mode "one") in direction "to" is applied
+    Then the network condition from "network-peer-0" to all other peers should eventually be blocked
+    When the network chaos "partition-notarget-to" is deleted
+    Then the network condition between peers should eventually recover
+    When a "NetworkPartition" chaos named "partition-notarget-from" on "app=network-peer-0" (mode "one") in direction "from" is applied
+    Then the network condition from all other peers to "network-peer-0" should eventually be blocked
+    When the network chaos "partition-notarget-from" is deleted
+    Then the network condition between peers should eventually recover
+
+  Scenario: PeersCrossover with direction both
+    Given a namespace is prepared
+    And 4 network peers are running
+    When a "NetworkDelay" chaos named "network-chaos-1" from "partition=0" (mode "all") to "partition=1" (mode "all") in direction "both" is applied
+    Then the network condition in both directions between partition "0" and partition "1" should eventually be slow
+    When the network chaos "network-chaos-1" is deleted
+    Then the network condition between peers should eventually recover
