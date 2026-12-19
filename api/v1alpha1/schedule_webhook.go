@@ -127,7 +127,20 @@ func (in *ScheduleSpec) validateSchedule(schedule *field.Path) field.ErrorList {
 func (in *ScheduleSpec) validateChaos(chaos *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 
-	if in.Type != ScheduleTypeWorkflow {
+	switch in.Type {
+	case ScheduleTypePhysicalMachineChaos:
+		return in.EmbedChaos.validateScheduledPhysicalMachine(chaos)
+	case ScheduleTypeWorkflow:
+		if in.Workflow != nil {
+			for i, template := range in.Workflow.Templates {
+				path := chaos.Child("workflow", "templates").Index(i)
+				if template.Type == TypePhysicalMachineChaos {
+					allErrs = append(allErrs, template.EmbedChaos.validateScheduledPhysicalMachine(path)...)
+				}
+				allErrs = append(allErrs, template.validatePhysicalMachineSchedule(path)...)
+			}
+		}
+	default:
 		allErrs = append(allErrs, in.EmbedChaos.Validate(chaos, string(in.Type))...)
 	}
 

@@ -120,3 +120,94 @@ var _ = Describe("schedule_webhook", func() {
 		Expect(s.Spec.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
 	})
 })
+
+var _ = Describe("PhysicalMachineChaos scheduling", func() {
+	ctx := context.Background()
+	var spec *PhysicalMachineChaosSpec
+	var workflow *Workflow
+	var schedule *Schedule
+
+	BeforeEach(func() {
+		spec = &PhysicalMachineChaosSpec{
+			Action:                  PMStressMemAction,
+			PhysicalMachineSelector: PhysicalMachineSelector{Mode: OneMode, Address: []string{"localhost:31767"}},
+			ExpInfo:                 ExpInfo{StressMemory: &StressMemorySpec{Size: "1MiB"}},
+		}
+		embedded := EmbedChaos{PhysicalMachineChaos: spec}
+		schedule = &Schedule{Spec: ScheduleSpec{
+			Schedule: "@every 1m", Type: ScheduleTypePhysicalMachineChaos,
+			ScheduleItem: ScheduleItem{EmbedChaos: embedded},
+		}}
+		workflow = &Workflow{Spec: WorkflowSpec{Entry: "run", Templates: []Template{{
+			Name: "run", Type: TypeSchedule, Schedule: &ChaosOnlyScheduleSpec{
+				Schedule: "@every 1m", Type: ScheduleTypePhysicalMachineChaos, EmbedChaos: embedded,
+			},
+		}}}}
+	})
+
+	It("validates a supplied workflow deadline before a node is created", func() {
+		workflow.Spec.Templates[0].Deadline = new("")
+		_, err := workflow.ValidateCreate(ctx, workflow)
+		Expect(err).To(MatchError(ContainSubstring("spec.templates[0].deadline")))
+		workflow.Spec.Templates[0].Deadline = new("10m")
+		_, err = workflow.ValidateCreate(ctx, workflow)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("assigns distinct IDs to scheduled children and keeps the same ID on retry", func() {
+		Expect(workflow.Default(ctx, workflow)).To(Succeed())
+		_, err := workflow.ValidateCreate(ctx, workflow)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = schedule.ValidateCreate(ctx, schedule)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec.UID).To(BeNil())
+		var previous string
+		for range 2 {
+			child, err := schedule.Spec.ScheduleItem.SpawnNewObject(schedule.Spec.Type)
+			Expect(err).NotTo(HaveOccurred())
+			pm := child.(*PhysicalMachineChaos)
+			Expect(pm.Default(ctx, pm)).To(Succeed())
+			Expect(pm.Spec.UID).To(HaveValue(Not(Equal(previous))))
+			previous = *pm.Spec.UID
+			Expect(pm.Default(ctx, pm)).To(Succeed())
+			Expect(pm.Spec.UID).To(HaveValue(Equal(previous)))
+		}
+		Expect(spec.UID).To(BeNil())
+	})
+
+	It("accepts a valid explicit UUID only for a single experiment", func() {
+		pm := &PhysicalMachineChaos{Spec: *spec}
+		pm.Spec.UID = new("invalid")
+		_, err := pm.ValidateCreate(ctx, pm)
+		Expect(err).To(MatchError(ContainSubstring("valid UUID")))
+		spec.UID = new("2e5c4aa0-7690-4128-85a7-4267733283f2")
+		pm.Spec.UID = spec.UID
+		_, err = pm.ValidateCreate(ctx, pm)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = schedule.ValidateCreate(ctx, schedule)
+		Expect(err).To(MatchError(ContainSubstring("physicalmachineChaos.uid")))
+		_, err = workflow.ValidateCreate(ctx, workflow)
+		Expect(err).To(MatchError(ContainSubstring("physicalmachineChaos.uid")))
+	})
+
+	It("rejects fixed IDs in both direct and nested experiments of a scheduled workflow", func() {
+		schedule.Spec.Type = ScheduleTypeWorkflow
+		schedule.Spec.ScheduleItem = ScheduleItem{Workflow: &workflow.Spec}
+		spec.UID = new("2e5c4aa0-7690-4128-85a7-4267733283f2")
+		_, err := schedule.ValidateCreate(ctx, schedule)
+		Expect(err).To(MatchError(ContainSubstring("spec.workflow.templates[0].schedule.physicalmachineChaos.uid")))
+
+		workflow.Spec.Templates[0] = Template{
+			Name: "run", Type: TypePhysicalMachineChaos, EmbedChaos: &EmbedChaos{PhysicalMachineChaos: spec},
+		}
+		_, err = schedule.ValidateCreate(ctx, schedule)
+		Expect(err).To(MatchError(ContainSubstring("spec.workflow.templates[0].physicalmachineChaos.uid")))
+		spec.UID = nil
+		_, err = schedule.ValidateCreate(ctx, schedule)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec.UID).To(BeNil())
+		workflow.Spec.Templates[0].EmbedChaos = nil
+		_, err = schedule.ValidateCreate(ctx, schedule)
+		Expect(err).To(MatchError(ContainSubstring("spec.workflow.templates[0].physicalmachineChaos")))
+	})
+})

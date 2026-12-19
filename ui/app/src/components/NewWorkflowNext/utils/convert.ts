@@ -102,12 +102,12 @@ export function nodeExperimentToTemplate(node: NodeExperiment): Template {
     return {
       name,
       templateType: 'Schedule',
-      deadline,
+      ...(deadline && { deadline }),
       schedule: {
         schedule,
         historyLimit,
         concurrencyPolicy,
-        startingDeadlineSeconds,
+        ...(startingDeadlineSeconds != null && startingDeadlineSeconds !== '' && { startingDeadlineSeconds }),
         type: templateType,
         [templateTypeToFieldName(templateType)!]: restrest,
       },
@@ -119,7 +119,7 @@ export function nodeExperimentToTemplate(node: NodeExperiment): Template {
   return {
     name,
     templateType,
-    deadline,
+    ...(deadline && { deadline }),
     ...(fieldName && { [fieldName]: rest }),
   }
 }

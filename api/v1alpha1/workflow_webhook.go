@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"time"
 
 	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -130,11 +131,15 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, field.Invalid(path.Child("name"), template.Name, fmt.Sprintf("field name must be DNS-1123 subdomain, %s", errs)))
 	}
 
-	// template name could not be duplicated
+	if template.Deadline != nil {
+		if _, err := time.ParseDuration(*template.Deadline); err != nil {
+			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, err.Error()))
+		}
+	}
 
 	switch templateType := template.Type; {
 	case templateType == TypeSuspend:
-		if template.Deadline == nil || len(*template.Deadline) == 0 {
+		if template.Deadline == nil {
 			result = append(result, field.Invalid(path.Child("deadline"), template.Deadline, "deadline in template with type Suspend could not be empty"))
 		}
 		result = append(result, shouldBeNoTask(path, template)...)
@@ -151,6 +156,7 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
 	case templateType == TypeSchedule:
+		result = append(result, template.validatePhysicalMachineSchedule(path)...)
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
@@ -176,6 +182,13 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 	}
 
 	return result
+}
+
+func (template Template) validatePhysicalMachineSchedule(path *field.Path) field.ErrorList {
+	if template.Type != TypeSchedule || template.Schedule == nil || template.Schedule.Type != ScheduleTypePhysicalMachineChaos {
+		return nil
+	}
+	return template.Schedule.EmbedChaos.validateScheduledPhysicalMachine(path.Child("schedule"))
 }
 
 func namesCouldNotBeDuplicated(templatesPath *field.Path, names []string) field.ErrorList {

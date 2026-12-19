@@ -1074,7 +1074,7 @@ export const actions = [
           field: 'text',
           label: 'duration',
           value: '',
-          helperText: 'NIC down time, time units: ns, us (or \u00B5s), ms, s, m, h.',
+          helperText: 'Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery.',
         },
       ],
       when: "action=='network-down'",
@@ -1415,7 +1415,7 @@ export const actions = [
           label: 'flushConfig',
           value: false,
           items: [true, false],
-          helperText: 'The control flag determines whether to flush config',
+          helperText: 'Save the Sentinel configuration before shutdown. Defaults to true in chaosd.',
         },
         {
           field: 'text',
@@ -1453,7 +1453,7 @@ export const actions = [
           label: 'flushConfig',
           value: false,
           items: [true, false],
-          helperText: 'The control flag determines whether to flush config',
+          helperText: 'Save the Sentinel configuration before shutdown. Defaults to true in chaosd.',
         },
         {
           field: 'text',
@@ -1507,17 +1507,22 @@ export const actions = [
       label: 'stress-mem',
       children: [
         {
-          field: 'label',
-          label: 'options',
-          value: [],
-          helperText: 'Additional arguments for memStress.',
-        },
-        {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'Total memory to allocate across all workers. Use an absolute size such as 100MiB. Percentages are not supported.',
+          helperText: 'Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.',
+        },
+        {
+          field: 'text',
+          label: 'time',
+          value: '',
+          helperText: 'Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).',
+        },
+        {
+          field: 'number',
+          label: 'workers',
+          value: 0,
+          helperText: 'Number of workers sharing the total allocation. Defaults to 1.',
         },
       ],
       when: "action=='stress-mem'",

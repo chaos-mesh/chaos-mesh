@@ -636,6 +636,26 @@ var _ = Describe("CRD validation rules", func() {
 			}
 		}
 
+		It("rejects an explicit zero starting deadline in both standalone and workflow schedules", func() {
+			embed := EmbedChaos{PodChaos: containerKill("app")}
+			standalone := schedule("schedule-zero-deadline", embed, ScheduleTypePodChaos)
+			standalone.Spec.StartingDeadlineSeconds = new(int64(0))
+			expectRejected(standalone, "spec.startingDeadlineSeconds")
+			nested := &ChaosOnlyScheduleSpec{
+				Schedule: "* * * * *", Type: ScheduleTypePodChaos, EmbedChaos: embed,
+				ConcurrencyPolicy: ForbidConcurrent, StartingDeadlineSeconds: new(int64(0)),
+			}
+			workflow := &Workflow{
+				ObjectMeta: meta("workflow-zero-deadline"),
+				Spec: WorkflowSpec{Entry: "run", Templates: []Template{{
+					Name: "run", Type: TypeSchedule, Deadline: new("10m"), Schedule: nested,
+				}}},
+			}
+			expectRejected(workflow, "spec.templates[0].schedule.startingDeadlineSeconds")
+			nested.StartingDeadlineSeconds = new(int64(1))
+			expectAccepted(workflow)
+		})
+
 		It("rejects an embedded container-kill without container names", func() {
 			expectRejected(schedule("cel-schedule-container-kill", EmbedChaos{PodChaos: containerKill()}, ScheduleTypePodChaos), containerKillMessage)
 		})

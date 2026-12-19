@@ -35,6 +35,11 @@ func (in EmbedChaos) Validate(path *field.Path, chaosType string) field.ErrorLis
 		return allErrors
 	}
 
+	// Validate a physical machine template without assigning an experiment UID.
+	if pm, ok := root.(*PhysicalMachineChaos); ok {
+		gw.Default(&pm.Spec)
+		return gw.Validate(pm)
+	}
 	gw.Default(root)
 	err = in.RestoreChaosSpec(root)
 	if err != nil {
@@ -42,4 +47,16 @@ func (in EmbedChaos) Validate(path *field.Path, chaosType string) field.ErrorLis
 		return allErrors
 	}
 	return gw.Validate(root)
+}
+
+// Each scheduled run must receive its own UID when the child experiment is created.
+func (in *EmbedChaos) validateScheduledPhysicalMachine(path *field.Path) field.ErrorList {
+	specPath := path.Child("physicalmachineChaos")
+	if in == nil || in.PhysicalMachineChaos == nil {
+		return field.ErrorList{field.Required(specPath, "physicalmachineChaos is required")}
+	}
+	if in.PhysicalMachineChaos.UID != nil {
+		return field.ErrorList{field.Forbidden(specPath.Child("uid"), "omit uid so each scheduled run gets a new UUID")}
+	}
+	return in.Validate(path, string(TypePhysicalMachineChaos))
 }

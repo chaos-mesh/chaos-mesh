@@ -22,6 +22,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -39,6 +40,8 @@ import (
 )
 
 var _ impltypes.ChaosImpl = (*Impl)(nil)
+
+const defaultRequestTimeout = 5 * time.Second
 
 var errMissingUID = errors.New("spec.uid is empty; check the PhysicalMachineChaos mutating webhook")
 
@@ -87,7 +90,11 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	url := address + path
 	impl.Log.Info("HTTP request", "address", address, "action", physicalMachineChaos.Spec.Action)
 
-	statusCode, body, err := impl.doHTTPRequest(ctx, http.MethodPost, url, bytes.NewReader(requestBody))
+	timeout, err := attackRequestTimeout(&physicalMachineChaos.Spec)
+	if err != nil {
+		return v1alpha1.NotInjected, err
+	}
+	statusCode, body, err := impl.doHTTPRequest(ctx, http.MethodPost, url, bytes.NewReader(requestBody), timeout)
 	if err != nil {
 		return v1alpha1.NotInjected, errors.Wrap(err, body)
 	}
@@ -130,7 +137,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	}
 
 	url := fmt.Sprintf("%s/api/attack/%s", address, *uid)
-	statusCode, body, err := impl.doHTTPRequest(ctx, "DELETE", url, nil)
+	statusCode, body, err := impl.doHTTPRequest(ctx, http.MethodDelete, url, nil, defaultRequestTimeout)
 	if err != nil {
 		return v1alpha1.Injected, errors.Wrap(err, body)
 	}
@@ -146,7 +153,19 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	return v1alpha1.NotInjected, nil
 }
 
-func (impl *Impl) doHTTPRequest(ctx context.Context, method, url string, data io.Reader) (int, string, error) {
+// Timed network-down requests complete only after chaosd brings the interface back up.
+func attackRequestTimeout(spec *v1alpha1.PhysicalMachineChaosSpec) (time.Duration, error) {
+	if spec.Action != v1alpha1.PMNetworkDownAction || spec.NetworkDown == nil {
+		return defaultRequestTimeout, nil
+	}
+	duration, err := spec.NetworkDown.DownDuration()
+	if err != nil {
+		return 0, err
+	}
+	return min(duration, math.MaxInt64-defaultRequestTimeout) + defaultRequestTimeout, nil
+}
+
+func (impl *Impl) doHTTPRequest(ctx context.Context, method, url string, data io.Reader, timeout time.Duration) (int, string, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, data)
 	if err != nil {
 		impl.Log.Error(err, "fail to generate HTTP request")
@@ -162,8 +181,9 @@ func (impl *Impl) doHTTPRequest(ctx context.Context, method, url string, data io
 			return 0, "", err
 		}
 	} else {
-		httpClient = &http.Client{Timeout: 5 * time.Second}
+		httpClient = &http.Client{}
 	}
+	httpClient.Timeout = timeout
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -206,7 +226,6 @@ func securityHTTPClient(url string) (*http.Client, error) {
 				ServerName:   "chaosd.chaos-mesh.org",
 			},
 		},
-		Timeout: 5 * time.Second,
 	}, nil
 }
 

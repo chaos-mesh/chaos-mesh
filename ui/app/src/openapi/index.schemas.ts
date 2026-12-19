@@ -1731,7 +1731,9 @@ export interface V1alpha1NetworkBandwidthSpec {
   'ip-address'?: string
   /** +kubebuilder:validation:Minimum=1 */
   limit?: number
+  /** +kubebuilder:validation:Minimum=1 */
   minburst?: number
+  /** +kubebuilder:validation:Minimum=1 */
   peakrate?: number
   rate?: string
 }
@@ -1800,18 +1802,27 @@ export interface V1alpha1NetworkDelaySpec {
 }
 
 export interface V1alpha1NetworkDNSSpec {
-  /** map this host to specified IP */
+  /**
+   * map this host to specified IP
+   * +kubebuilder:validation:MinLength=1
+   */
   'dns-domain-name'?: string
-  /** map specified host to this IP address */
+  /**
+   * map specified host to this IP address
+   * +kubebuilder:validation:MinLength=1
+   */
   'dns-ip'?: string
-  /** update the DNS server in /etc/resolv.conf with this value */
+  /**
+   * update the DNS server in /etc/resolv.conf with this value
+   * +kubebuilder:validation:MinLength=1
+   */
   'dns-server'?: string
 }
 
 export interface V1alpha1NetworkDownSpec {
   /** The network interface to impact */
   device?: string
-  /** NIC down time, time units: ns, us (or µs), ms, s, m, h. */
+  /** Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery. */
   duration?: string
 }
 
@@ -1962,7 +1973,7 @@ export interface V1alpha1RedisSentinelRestartSpec {
   addr?: string
   /** The path of Sentinel conf */
   conf?: string
-  /** The control flag determines whether to flush config */
+  /** Save the Sentinel configuration before shutdown. Defaults to true in chaosd. */
   flushConfig?: boolean
   /** The password of Redis server */
   password?: string
@@ -1975,7 +1986,7 @@ export interface V1alpha1RedisSentinelStopSpec {
   addr?: string
   /** The path of Sentinel conf */
   conf?: string
-  /** The control flag determines whether to flush config */
+  /** Save the Sentinel configuration before shutdown. Defaults to true in chaosd. */
   flushConfig?: boolean
   /** The password of Redis server */
   password?: string
@@ -2062,13 +2073,18 @@ export interface V1alpha1StressCPUSpec {
 }
 
 export interface V1alpha1StressMemorySpec {
-  /** Additional arguments for memStress. */
-  options?: string[]
-  /**
-   * Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-   * Percentages are not supported.
-   */
+  /** Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes. */
   size?: string
+  /**
+   * Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
+   * +kubebuilder:validation:MinLength=1
+   */
+  time?: string
+  /**
+   * Number of workers sharing the total allocation. Defaults to 1.
+   * +kubebuilder:validation:Minimum=1
+   */
+  workers?: number
 }
 
 export interface V1alpha1UserDefinedSpec {
@@ -2612,6 +2628,7 @@ export interface V1alpha1ChaosOnlyScheduleSpec {
    * +optional
    * +nullable
    * +kubebuilder:validation:Minimum=0
+   * +kubebuilder:validation:ExclusiveMinimum=true
    */
   startingDeadlineSeconds?: number
   /** +optional */

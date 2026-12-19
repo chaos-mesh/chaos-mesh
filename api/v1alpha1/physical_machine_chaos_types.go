@@ -16,6 +16,11 @@
 package v1alpha1
 
 import (
+	"fmt"
+	"math"
+	"strconv"
+	"time"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -183,7 +188,7 @@ func (spec *PhysicalMachineSelectorSpec) Empty() bool {
 }
 
 type ExpInfo struct {
-	// The experiment ID. The webhook generates a UUID if omitted.
+	// The experiment UUID. Omit it to generate a new ID for each experiment. Scheduled templates must omit it.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	UID *string `json:"uid,omitempty" swaggerignore:"true"`
@@ -375,11 +380,16 @@ type StressCPUSpec struct {
 }
 
 type StressMemorySpec struct {
-	// Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-	// Percentages are not supported.
+	// Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
 	Size string `json:"size,omitempty"`
-	// Additional arguments for memStress.
-	Options []string `json:"options,omitempty"`
+	// Number of workers sharing the total allocation. Defaults to 1.
+	// +kubebuilder:validation:Minimum=1
+	Workers *int `json:"workers,omitempty"`
+	// Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
+	// +kubebuilder:validation:MinLength=1
+	Time *string `json:"time,omitempty"`
+	// Deprecated: rejected on creation. Use size, workers and time instead.
+	Options []string `json:"options,omitempty" swaggerignore:"true"`
 }
 
 type DiskFileSpec struct {
@@ -478,10 +488,13 @@ type NetworkPartitionSpec struct {
 
 type NetworkDNSSpec struct {
 	// update the DNS server in /etc/resolv.conf with this value
+	// +kubebuilder:validation:MinLength=1
 	DNSServer string `json:"dns-server,omitempty"`
 	// map specified host to this IP address
+	// +kubebuilder:validation:MinLength=1
 	DNSIp string `json:"dns-ip,omitempty"`
 	// map this host to specified IP
+	// +kubebuilder:validation:MinLength=1
 	DNSDomainName string `json:"dns-domain-name,omitempty"`
 }
 
@@ -492,7 +505,9 @@ type NetworkBandwidthSpec struct {
 	// +kubebuilder:validation:Minimum=1
 	Buffer uint32 `json:"buffer"`
 
+	// +kubebuilder:validation:Minimum=1
 	Peakrate *uint64 `json:"peakrate,omitempty"`
+	// +kubebuilder:validation:Minimum=1
 	Minburst *uint32 `json:"minburst,omitempty"`
 
 	Device    string `json:"device,omitempty"`
@@ -517,8 +532,24 @@ type NetworkFloodSpec struct {
 type NetworkDownSpec struct {
 	// The network interface to impact
 	Device string `json:"device,omitempty"`
-	// NIC down time, time units: ns, us (or µs), ms, s, m, h.
+	// Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery.
 	Duration string `json:"duration,omitempty"`
+}
+
+// DownDuration accepts the duration and bare seconds supported by chaosd.
+// A non-positive result requires no additional wait for automatic recovery.
+func (in *NetworkDownSpec) DownDuration() (time.Duration, error) {
+	if in.Duration == "-1" {
+		return 0, nil
+	}
+	if d, err := time.ParseDuration(in.Duration); err == nil && d >= 0 {
+		return d, nil
+	}
+	seconds, err := strconv.ParseFloat(in.Duration, 64)
+	if err != nil || math.IsNaN(seconds) || seconds < 0 || seconds >= float64(math.MaxInt64)/float64(time.Second) {
+		return 0, fmt.Errorf("invalid network down duration %q, use a duration such as 6s, seconds, or -1", in.Duration)
+	}
+	return time.Duration(seconds * float64(time.Second)), nil
 }
 
 type ProcessSpec struct {
@@ -649,8 +680,8 @@ type RedisSentinelRestartSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
 	Conf string `json:"conf,omitempty"`
-	// The control flag determines whether to flush config
-	FlushConfig bool `json:"flushConfig,omitempty"`
+	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
+	FlushConfig *bool `json:"flushConfig,omitempty"`
 	// The directory containing the redis-server executable. Defaults to PATH lookup when empty.
 	RedisPath string `json:"redisPath,omitempty"`
 }
@@ -659,8 +690,8 @@ type RedisSentinelStopSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
 	Conf string `json:"conf,omitempty"`
-	// The control flag determines whether to flush config
-	FlushConfig bool `json:"flushConfig,omitempty"`
+	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
+	FlushConfig *bool `json:"flushConfig,omitempty"`
 	// The directory containing the redis-server executable. Defaults to PATH lookup when empty.
 	RedisPath string `json:"redisPath,omitempty"`
 }

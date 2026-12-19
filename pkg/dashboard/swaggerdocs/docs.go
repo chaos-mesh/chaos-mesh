@@ -3126,7 +3126,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "startingDeadlineSeconds": {
-                    "description": "+optional\n+nullable\n+kubebuilder:validation:Minimum=0",
+                    "description": "+optional\n+nullable\n+kubebuilder:validation:Minimum=0\n+kubebuilder:validation:ExclusiveMinimum=true",
                     "type": "integer"
                 },
                 "stressChaos": {
@@ -4510,9 +4510,11 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "minburst": {
+                    "description": "+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "peakrate": {
+                    "description": "+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "rate": {
@@ -4721,15 +4723,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dns-domain-name": {
-                    "description": "map this host to specified IP",
+                    "description": "map this host to specified IP\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "dns-ip": {
-                    "description": "map specified host to this IP address",
+                    "description": "map specified host to this IP address\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "dns-server": {
-                    "description": "update the DNS server in /etc/resolv.conf with this value",
+                    "description": "update the DNS server in /etc/resolv.conf with this value\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -4787,7 +4789,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "duration": {
-                    "description": "NIC down time, time units: ns, us (or µs), ms, s, m, h.",
+                    "description": "Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery.",
                     "type": "string"
                 }
             }
@@ -5777,7 +5779,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "flushConfig": {
-                    "description": "The control flag determines whether to flush config",
+                    "description": "Save the Sentinel configuration before shutdown. Defaults to true in chaosd.",
                     "type": "boolean"
                 },
                 "password": {
@@ -5802,7 +5804,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "flushConfig": {
-                    "description": "The control flag determines whether to flush config",
+                    "description": "Save the Sentinel configuration before shutdown. Defaults to true in chaosd.",
                     "type": "boolean"
                 },
                 "password": {
@@ -6272,16 +6274,17 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressMemorySpec": {
             "type": "object",
             "properties": {
-                "options": {
-                    "description": "Additional arguments for memStress.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "size": {
-                    "description": "Total memory to allocate across all workers. Use an absolute size such as 100MiB.\nPercentages are not supported.",
+                    "description": "Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.",
                     "type": "string"
+                },
+                "time": {
+                    "description": "Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).\n+kubebuilder:validation:MinLength=1",
+                    "type": "string"
+                },
+                "workers": {
+                    "description": "Number of workers sharing the total allocation. Defaults to 1.\n+kubebuilder:validation:Minimum=1",
+                    "type": "integer"
                 }
             }
         },

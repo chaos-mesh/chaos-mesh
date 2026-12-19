@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -490,6 +491,50 @@ func TestRequestContext(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
+}
+
+func TestAttackRequestTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		duration string
+		want     time.Duration
+	}{
+		{"6s", 11 * time.Second},
+		{"1.5", 6500 * time.Millisecond},
+		{"0", 5 * time.Second},
+		{"-1", 5 * time.Second},
+	} {
+		t.Run(tc.duration, func(t *testing.T) {
+			spec := v1alpha1.PhysicalMachineChaosSpec{
+				Action:  v1alpha1.PMNetworkDownAction,
+				ExpInfo: v1alpha1.ExpInfo{NetworkDown: &v1alpha1.NetworkDownSpec{Duration: tc.duration}},
+			}
+			got, err := attackRequestTimeout(&spec)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+	got, err := attackRequestTimeout(&v1alpha1.PhysicalMachineChaosSpec{Action: v1alpha1.PMStressMemAction, Duration: new("1h")})
+	require.NoError(t, err)
+	require.Equal(t, 5*time.Second, got)
+}
+
+func TestChaosdOptionalParameters(t *testing.T) {
+	for _, tc := range []struct{ action, parameters, expected string }{
+		{"redis-stop", `{}`, `{"action":"stop"}`},
+		{"redis-stop", `{"flushConfig":false}`, `{"action":"stop","flushConfig":false}`},
+		{"redis-restart", `{"flushConfig":true}`, `{"action":"restart","flushConfig":true}`},
+		{"redis-restart", `{"flushConfig":false}`, `{"action":"restart","flushConfig":false}`},
+		{"stress-mem", `{"size":"1024"}`, `{"action":"mem","size":"1024"}`},
+		{"stress-mem", `{"size":"100MiB","workers":2,"time":"5s"}`, `{"action":"mem","size":"100MiB","workers":2,"time":"5s"}`},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			var spec v1alpha1.PhysicalMachineChaosSpec
+			require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(`{"action":%q,%q:%s}`, tc.action, tc.action, tc.parameters)), &spec))
+			_, body, err := buildChaosdAttackRequest(spec)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.expected, string(body))
 		})
 	}
 }

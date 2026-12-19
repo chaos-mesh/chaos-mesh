@@ -85,6 +85,7 @@ export function formFieldIsEmpty(physicalSpecs: object[]) {
   const specs = new Set(physicalSpecs)
   const params = new Set<object>()
   return (parent: Record<string, unknown>, key: string, value: unknown) => {
+    if (key === 'startingDeadlineSeconds' && value === 0) return false
     if (params.has(parent) || (specs.has(parent) && (key === 'uid' || key === parent.action))) {
       if (_.isObject(value)) params.add(value)
       return false

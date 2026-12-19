@@ -2592,9 +2592,11 @@ spec:
                         type: integer
                       minburst:
                         format: int32
+                        minimum: 1
                         type: integer
                       peakrate:
                         format: int64
+                        minimum: 1
                         type: integer
                       rate:
                         type: string
@@ -2683,13 +2685,16 @@ spec:
                     properties:
                       dns-domain-name:
                         description: map this host to specified IP
+                        minLength: 1
                         type: string
                       dns-ip:
                         description: map specified host to this IP address
+                        minLength: 1
                         type: string
                       dns-server:
                         description: update the DNS server in /etc/resolv.conf with
                           this value
+                        minLength: 1
                         type: string
                     type: object
                   network-down:
@@ -2698,8 +2703,8 @@ spec:
                         description: The network interface to impact
                         type: string
                       duration:
-                        description: 'NIC down time, time units: ns, us (or µs), ms,
-                          s, m, h.'
+                        description: Time to keep the interface down. Use a duration,
+                          seconds, or -1 for manual recovery.
                         type: string
                     type: object
                   network-duplicate:
@@ -2889,8 +2894,8 @@ spec:
                         description: The path of Sentinel conf
                         type: string
                       flushConfig:
-                        description: The control flag determines whether to flush
-                          config
+                        description: Save the Sentinel configuration before shutdown.
+                          Defaults to true in chaosd.
                         type: boolean
                       password:
                         description: The password of Redis server
@@ -2909,8 +2914,8 @@ spec:
                         description: The path of Sentinel conf
                         type: string
                       flushConfig:
-                        description: The control flag determines whether to flush
-                          config
+                        description: Save the Sentinel configuration before shutdown.
+                          Defaults to true in chaosd.
                         type: boolean
                       password:
                         description: The password of Redis server
@@ -3018,19 +3023,29 @@ spec:
                   stress-mem:
                     properties:
                       options:
-                        description: Additional arguments for memStress.
+                        description: 'Deprecated: rejected on creation. Use size,
+                          workers and time instead.'
                         items:
                           type: string
                         type: array
                       size:
-                        description: |-
-                          Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                          Percentages are not supported.
+                        description: Total memory across all workers. Use a fixed
+                          size such as 100MiB. Bare numbers are bytes.
                         type: string
+                      time:
+                        description: Time to reach the target allocation, such as
+                          5s. Defaults to 0s (allocate immediately).
+                        minLength: 1
+                        type: string
+                      workers:
+                        description: Number of workers sharing the total allocation.
+                          Defaults to 1.
+                        minimum: 1
+                        type: integer
                     type: object
                   uid:
-                    description: The experiment ID. The webhook generates a UUID if
-                      omitted.
+                    description: The experiment UUID. Omit it to generate a new ID
+                      for each experiment. Scheduled templates must omit it.
                     minLength: 1
                     type: string
                   user_defined:
@@ -5835,9 +5850,11 @@ spec:
                             type: integer
                           minburst:
                             format: int32
+                            minimum: 1
                             type: integer
                           peakrate:
                             format: int64
+                            minimum: 1
                             type: integer
                           rate:
                             type: string
@@ -5926,13 +5943,16 @@ spec:
                         properties:
                           dns-domain-name:
                             description: map this host to specified IP
+                            minLength: 1
                             type: string
                           dns-ip:
                             description: map specified host to this IP address
+                            minLength: 1
                             type: string
                           dns-server:
                             description: update the DNS server in /etc/resolv.conf
                               with this value
+                            minLength: 1
                             type: string
                         type: object
                       network-down:
@@ -5941,8 +5961,8 @@ spec:
                             description: The network interface to impact
                             type: string
                           duration:
-                            description: 'NIC down time, time units: ns, us (or µs),
-                              ms, s, m, h.'
+                            description: Time to keep the interface down. Use a duration,
+                              seconds, or -1 for manual recovery.
                             type: string
                         type: object
                       network-duplicate:
@@ -6133,8 +6153,8 @@ spec:
                             description: The path of Sentinel conf
                             type: string
                           flushConfig:
-                            description: The control flag determines whether to flush
-                              config
+                            description: Save the Sentinel configuration before shutdown.
+                              Defaults to true in chaosd.
                             type: boolean
                           password:
                             description: The password of Redis server
@@ -6153,8 +6173,8 @@ spec:
                             description: The path of Sentinel conf
                             type: string
                           flushConfig:
-                            description: The control flag determines whether to flush
-                              config
+                            description: Save the Sentinel configuration before shutdown.
+                              Defaults to true in chaosd.
                             type: boolean
                           password:
                             description: The password of Redis server
@@ -6262,19 +6282,29 @@ spec:
                       stress-mem:
                         properties:
                           options:
-                            description: Additional arguments for memStress.
+                            description: 'Deprecated: rejected on creation. Use size,
+                              workers and time instead.'
                             items:
                               type: string
                             type: array
                           size:
-                            description: |-
-                              Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                              Percentages are not supported.
+                            description: Total memory across all workers. Use a fixed
+                              size such as 100MiB. Bare numbers are bytes.
                             type: string
+                          time:
+                            description: Time to reach the target allocation, such
+                              as 5s. Defaults to 0s (allocate immediately).
+                            minLength: 1
+                            type: string
+                          workers:
+                            description: Number of workers sharing the total allocation.
+                              Defaults to 1.
+                            minimum: 1
+                            type: integer
                         type: object
                       uid:
-                        description: The experiment ID. The webhook generates a UUID
-                          if omitted.
+                        description: The experiment UUID. Omit it to generate a new
+                          ID for each experiment. Scheduled templates must omit it.
                         minLength: 1
                         type: string
                       user_defined:
@@ -9558,9 +9588,11 @@ spec:
                                       type: integer
                                     minburst:
                                       format: int32
+                                      minimum: 1
                                       type: integer
                                     peakrate:
                                       format: int64
+                                      minimum: 1
                                       type: integer
                                     rate:
                                       type: string
@@ -9655,13 +9687,16 @@ spec:
                                   properties:
                                     dns-domain-name:
                                       description: map this host to specified IP
+                                      minLength: 1
                                       type: string
                                     dns-ip:
                                       description: map specified host to this IP address
+                                      minLength: 1
                                       type: string
                                     dns-server:
                                       description: update the DNS server in /etc/resolv.conf
                                         with this value
+                                      minLength: 1
                                       type: string
                                   type: object
                                 network-down:
@@ -9670,8 +9705,9 @@ spec:
                                       description: The network interface to impact
                                       type: string
                                     duration:
-                                      description: 'NIC down time, time units: ns,
-                                        us (or µs), ms, s, m, h.'
+                                      description: Time to keep the interface down.
+                                        Use a duration, seconds, or -1 for manual
+                                        recovery.
                                       type: string
                                   type: object
                                 network-duplicate:
@@ -9873,8 +9909,8 @@ spec:
                                       description: The path of Sentinel conf
                                       type: string
                                     flushConfig:
-                                      description: The control flag determines whether
-                                        to flush config
+                                      description: Save the Sentinel configuration
+                                        before shutdown. Defaults to true in chaosd.
                                       type: boolean
                                     password:
                                       description: The password of Redis server
@@ -9893,8 +9929,8 @@ spec:
                                       description: The path of Sentinel conf
                                       type: string
                                     flushConfig:
-                                      description: The control flag determines whether
-                                        to flush config
+                                      description: Save the Sentinel configuration
+                                        before shutdown. Defaults to true in chaosd.
                                       type: boolean
                                     password:
                                       description: The password of Redis server
@@ -10003,19 +10039,31 @@ spec:
                                 stress-mem:
                                   properties:
                                     options:
-                                      description: Additional arguments for memStress.
+                                      description: 'Deprecated: rejected on creation.
+                                        Use size, workers and time instead.'
                                       items:
                                         type: string
                                       type: array
                                     size:
-                                      description: |-
-                                        Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                                        Percentages are not supported.
+                                      description: Total memory across all workers.
+                                        Use a fixed size such as 100MiB. Bare numbers
+                                        are bytes.
                                       type: string
+                                    time:
+                                      description: Time to reach the target allocation,
+                                        such as 5s. Defaults to 0s (allocate immediately).
+                                      minLength: 1
+                                      type: string
+                                    workers:
+                                      description: Number of workers sharing the total
+                                        allocation. Defaults to 1.
+                                      minimum: 1
+                                      type: integer
                                   type: object
                                 uid:
-                                  description: The experiment ID. The webhook generates
-                                    a UUID if omitted.
+                                  description: The experiment UUID. Omit it to generate
+                                    a new ID for each experiment. Scheduled templates
+                                    must omit it.
                                   minLength: 1
                                   type: string
                                 user_defined:
@@ -12914,9 +12962,11 @@ spec:
                                           type: integer
                                         minburst:
                                           format: int32
+                                          minimum: 1
                                           type: integer
                                         peakrate:
                                           format: int64
+                                          minimum: 1
                                           type: integer
                                         rate:
                                           type: string
@@ -13016,14 +13066,17 @@ spec:
                                         dns-domain-name:
                                           description: map this host to specified
                                             IP
+                                          minLength: 1
                                           type: string
                                         dns-ip:
                                           description: map specified host to this
                                             IP address
+                                          minLength: 1
                                           type: string
                                         dns-server:
                                           description: update the DNS server in /etc/resolv.conf
                                             with this value
+                                          minLength: 1
                                           type: string
                                       type: object
                                     network-down:
@@ -13032,8 +13085,9 @@ spec:
                                           description: The network interface to impact
                                           type: string
                                         duration:
-                                          description: 'NIC down time, time units:
-                                            ns, us (or µs), ms, s, m, h.'
+                                          description: Time to keep the interface
+                                            down. Use a duration, seconds, or -1 for
+                                            manual recovery.
                                           type: string
                                       type: object
                                     network-duplicate:
@@ -13243,8 +13297,8 @@ spec:
                                           description: The path of Sentinel conf
                                           type: string
                                         flushConfig:
-                                          description: The control flag determines
-                                            whether to flush config
+                                          description: Save the Sentinel configuration
+                                            before shutdown. Defaults to true in chaosd.
                                           type: boolean
                                         password:
                                           description: The password of Redis server
@@ -13264,8 +13318,8 @@ spec:
                                           description: The path of Sentinel conf
                                           type: string
                                         flushConfig:
-                                          description: The control flag determines
-                                            whether to flush config
+                                          description: Save the Sentinel configuration
+                                            before shutdown. Defaults to true in chaosd.
                                           type: boolean
                                         password:
                                           description: The password of Redis server
@@ -13375,19 +13429,31 @@ spec:
                                     stress-mem:
                                       properties:
                                         options:
-                                          description: Additional arguments for memStress.
+                                          description: 'Deprecated: rejected on creation.
+                                            Use size, workers and time instead.'
                                           items:
                                             type: string
                                           type: array
                                         size:
-                                          description: |-
-                                            Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                                            Percentages are not supported.
+                                          description: Total memory across all workers.
+                                            Use a fixed size such as 100MiB. Bare
+                                            numbers are bytes.
                                           type: string
+                                        time:
+                                          description: Time to reach the target allocation,
+                                            such as 5s. Defaults to 0s (allocate immediately).
+                                          minLength: 1
+                                          type: string
+                                        workers:
+                                          description: Number of workers sharing the
+                                            total allocation. Defaults to 1.
+                                          minimum: 1
+                                          type: integer
                                       type: object
                                     uid:
-                                      description: The experiment ID. The webhook
-                                        generates a UUID if omitted.
+                                      description: The experiment UUID. Omit it to
+                                        generate a new ID for each experiment. Scheduled
+                                        templates must omit it.
                                       minLength: 1
                                       type: string
                                     user_defined:
@@ -13640,6 +13706,7 @@ spec:
                                 schedule:
                                   type: string
                                 startingDeadlineSeconds:
+                                  exclusiveMinimum: true
                                   format: int64
                                   minimum: 0
                                   nullable: true
