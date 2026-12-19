@@ -187,6 +187,84 @@ var _ = Describe("statuscheck_webhook", func() {
 					},
 					expect: "expression must evaluate to a bool",
 				},
+				{
+					name: "records history shorter than failure threshold",
+					statusCheck: StatusCheck{
+						Spec: StatusCheckSpec{
+							Type:                TypeHTTP,
+							FailureThreshold:    3,
+							RecordsHistoryLimit: 2,
+							EmbedStatusCheck: &EmbedStatusCheck{
+								HTTPStatusCheck: &HTTPStatusCheck{
+									RequestUrl: "http://1.1.1.1",
+									Criteria: HTTPCriteria{
+										StatusCode: "200",
+									},
+								},
+							},
+						},
+					},
+					expect: "recordsHistoryLimit should not be less than failureThreshold",
+				},
+				{
+					name: "records history shorter than success threshold",
+					statusCheck: StatusCheck{
+						Spec: StatusCheckSpec{
+							Type:                TypeHTTP,
+							SuccessThreshold:    3,
+							RecordsHistoryLimit: 2,
+							EmbedStatusCheck: &EmbedStatusCheck{
+								HTTPStatusCheck: &HTTPStatusCheck{
+									RequestUrl: "http://1.1.1.1",
+									Criteria: HTTPCriteria{
+										StatusCode: "200",
+									},
+								},
+							},
+						},
+					},
+					expect: "recordsHistoryLimit should not be less than successThreshold",
+				},
+				{
+					name: "success threshold is ignored in continuous mode",
+					statusCheck: StatusCheck{
+						Spec: StatusCheckSpec{
+							Type:                TypeHTTP,
+							Mode:                StatusCheckContinuous,
+							SuccessThreshold:    3,
+							RecordsHistoryLimit: 2,
+							EmbedStatusCheck: &EmbedStatusCheck{
+								HTTPStatusCheck: &HTTPStatusCheck{
+									RequestUrl: "http://1.1.1.1",
+									Criteria: HTTPCriteria{
+										StatusCode: "200",
+									},
+								},
+							},
+						},
+					},
+					expect: "",
+				},
+				{
+					name: "records history equal to the thresholds",
+					statusCheck: StatusCheck{
+						Spec: StatusCheckSpec{
+							Type:                TypeHTTP,
+							FailureThreshold:    3,
+							SuccessThreshold:    3,
+							RecordsHistoryLimit: 3,
+							EmbedStatusCheck: &EmbedStatusCheck{
+								HTTPStatusCheck: &HTTPStatusCheck{
+									RequestUrl: "http://1.1.1.1",
+									Criteria: HTTPCriteria{
+										StatusCode: "200",
+									},
+								},
+							},
+						},
+					},
+					expect: "",
+				},
 			}
 
 			for _, tc := range tcs {

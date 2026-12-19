@@ -16540,8 +16540,11 @@ spec:
                               type: string
                             recordsHistoryLimit:
                               default: 100
-                              description: RecordsHistoryLimit defines the number
-                                of record to retain.
+                              description: |-
+                                RecordsHistoryLimit defines the number of record to retain.
+                                It should not be less than FailureThreshold, or SuccessThreshold
+                                in `Synchronous` mode, since the thresholds are checked against
+                                the retained records.
                               maximum: 1000
                               minimum: 1
                               type: integer
@@ -20863,7 +20866,11 @@ spec:
                 type: string
               recordsHistoryLimit:
                 default: 100
-                description: RecordsHistoryLimit defines the number of record to retain.
+                description: |-
+                  RecordsHistoryLimit defines the number of record to retain.
+                  It should not be less than FailureThreshold, or SuccessThreshold
+                  in `Synchronous` mode, since the thresholds are checked against
+                  the retained records.
                 maximum: 1000
                 minimum: 1
                 type: integer
@@ -35736,8 +35743,11 @@ spec:
                                   type: string
                                 recordsHistoryLimit:
                                   default: 100
-                                  description: RecordsHistoryLimit defines the number
-                                    of record to retain.
+                                  description: |-
+                                    RecordsHistoryLimit defines the number of record to retain.
+                                    It should not be less than FailureThreshold, or SuccessThreshold
+                                    in `Synchronous` mode, since the thresholds are checked against
+                                    the retained records.
                                   maximum: 1000
                                   minimum: 1
                                   type: integer
@@ -40007,8 +40017,11 @@ spec:
                     type: string
                   recordsHistoryLimit:
                     default: 100
-                    description: RecordsHistoryLimit defines the number of record
-                      to retain.
+                    description: |-
+                      RecordsHistoryLimit defines the number of record to retain.
+                      It should not be less than FailureThreshold, or SuccessThreshold
+                      in `Synchronous` mode, since the thresholds are checked against
+                      the retained records.
                     maximum: 1000
                     minimum: 1
                     type: integer
@@ -51309,8 +51322,11 @@ spec:
                           type: string
                         recordsHistoryLimit:
                           default: 100
-                          description: RecordsHistoryLimit defines the number of record
-                            to retain.
+                          description: |-
+                            RecordsHistoryLimit defines the number of record to retain.
+                            It should not be less than FailureThreshold, or SuccessThreshold
+                            in `Synchronous` mode, since the thresholds are checked against
+                            the retained records.
                           maximum: 1000
                           minimum: 1
                           type: integer

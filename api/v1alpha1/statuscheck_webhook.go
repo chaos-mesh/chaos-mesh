@@ -45,6 +45,19 @@ func (in *StatusCheckSpec) Validate(_ any, path *field.Path) field.ErrorList {
 		allErrs = append(allErrs, field.Invalid(path.Child("type"), in.Type, fmt.Sprintf("unrecognized type: %s", in.Type)))
 	}
 
+	// The thresholds are checked against the retained records, so a smaller
+	// history would never let the status check complete.
+	if in.RecordsHistoryLimit > 0 {
+		if in.RecordsHistoryLimit < in.FailureThreshold {
+			allErrs = append(allErrs, field.Invalid(path.Child("recordsHistoryLimit"), in.RecordsHistoryLimit,
+				"recordsHistoryLimit should not be less than failureThreshold"))
+		}
+		if in.Mode != StatusCheckContinuous && in.RecordsHistoryLimit < in.SuccessThreshold {
+			allErrs = append(allErrs, field.Invalid(path.Child("recordsHistoryLimit"), in.RecordsHistoryLimit,
+				"recordsHistoryLimit should not be less than successThreshold"))
+		}
+	}
+
 	return allErrs
 }
 
