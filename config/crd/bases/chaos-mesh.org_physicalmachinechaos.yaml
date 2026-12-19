@@ -108,6 +108,7 @@ spec:
                       the identifier of the particular clock on which to act.
                       More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
                       Muti clock ids should be split with ","
+                    minLength: 1
                     type: string
                   pid:
                     description: the pid of target program.
@@ -125,6 +126,7 @@ spec:
                     description: |-
                       By default, disk-read-payload reads from the root filesystem device.
                       The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                    minLength: 1
                     type: string
                   size:
                     description: Amount of data to read, write, or allocate, for example
@@ -137,6 +139,7 @@ spec:
                     description: |-
                       By default, disk-read-payload reads from the root filesystem device.
                       The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                    minLength: 1
                     type: string
                   payload-process-num:
                     description: Number of concurrent read or write processes. Specify
@@ -153,6 +156,7 @@ spec:
                     description: |-
                       By default, disk-read-payload reads from the root filesystem device.
                       The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                    minLength: 1
                     type: string
                   payload-process-num:
                     description: Number of concurrent read or write processes. Specify
@@ -170,6 +174,7 @@ spec:
                 properties:
                   count:
                     description: Count is the number of times to append the data.
+                    minimum: 1
                     type: integer
                   data:
                     description: Data is the data for append.
@@ -183,20 +188,24 @@ spec:
                 properties:
                   dir-name:
                     description: DirName is the directory name to create or delete.
+                    minLength: 1
                     type: string
                   file-name:
                     description: FileName is the name of the file to be created, modified,
                       deleted, renamed, or appended.
+                    minLength: 1
                     type: string
                 type: object
               file-delete:
                 properties:
                   dir-name:
                     description: DirName is the directory name to create or delete.
+                    minLength: 1
                     type: string
                   file-name:
                     description: FileName is the name of the file to be created, modified,
                       deleted, renamed, or appended.
+                    minLength: 1
                     type: string
                 type: object
               file-modify:
@@ -240,16 +249,21 @@ spec:
                   code:
                     description: Code is a rule to select target by http status code
                       in response
+                    minLength: 1
                     type: string
                   method:
                     description: HTTP method
+                    minLength: 1
                     type: string
                   path:
                     description: Match path of Uri with wildcard matches
+                    minLength: 1
                     type: string
                   port:
                     description: The TCP port that the target service listens on
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                   proxy_ports:
                     description: Composed with one of the port of HTTP connection,
@@ -275,19 +289,24 @@ spec:
                   code:
                     description: Code is a rule to select target by http status code
                       in response
+                    minLength: 1
                     type: string
                   delay:
                     description: Delay represents the delay of the target request/response
                     type: string
                   method:
                     description: HTTP method
+                    minLength: 1
                     type: string
                   path:
                     description: Match path of Uri with wildcard matches
+                    minLength: 1
                     type: string
                   port:
                     description: The TCP port that the target service listens on
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                   proxy_ports:
                     description: Composed with one of the port of HTTP connection,
@@ -332,8 +351,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                 type: object
               jvm-gc:
@@ -342,8 +363,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                 type: object
               jvm-latency:
@@ -361,8 +384,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                 type: object
               jvm-mysql:
@@ -390,8 +415,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                   sqlType:
                     description: |-
@@ -417,8 +444,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                   value:
                     description: the return value for action 'return'
@@ -430,8 +459,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                   rule-data:
                     description: RuleData used to save the rule file's data, will
@@ -452,8 +483,10 @@ spec:
                     description: the pid of Java process which needs to attach
                     type: integer
                   port:
-                    description: the port of agent server, default 9277
+                    description: The agent server port. If omitted, chaosd uses 9288.
                     format: int32
+                    maximum: 65535
+                    minimum: 1
                     type: integer
                 type: object
               kafka-fill:
@@ -591,6 +624,7 @@ spec:
                 properties:
                   correlation:
                     description: correlation is percentage (10 is 10%)
+                    minLength: 1
                     type: string
                   device:
                     description: the network interface to impact
@@ -627,6 +661,7 @@ spec:
                     type: string
                   correlation:
                     description: correlation is percentage (10 is 10%)
+                    minLength: 1
                     type: string
                   device:
                     description: the network interface to impact
@@ -649,6 +684,7 @@ spec:
                   jitter:
                     description: 'jitter time, time units: ns, us (or µs), ms, s,
                       m, h.'
+                    minLength: 1
                     type: string
                   latency:
                     description: 'delay egress time, time units: ns, us (or µs), ms,
@@ -687,6 +723,7 @@ spec:
                 properties:
                   correlation:
                     description: correlation is percentage (10 is 10%)
+                    minLength: 1
                     type: string
                   device:
                     description: the network interface to impact
@@ -726,6 +763,7 @@ spec:
                   parallel:
                     description: The number of iperf parallel client threads to run
                     format: int32
+                    minimum: 1
                     type: integer
                   port:
                     description: Generate traffic to this port on the IP address
@@ -742,6 +780,7 @@ spec:
                 properties:
                   correlation:
                     description: correlation is percentage (10 is 10%)
+                    minLength: 1
                     type: string
                   device:
                     description: the network interface to impact
@@ -816,6 +855,7 @@ spec:
                     type: string
                   cacheSize:
                     description: The size of `maxmemory`
+                    minLength: 1
                     type: string
                   password:
                     description: The password of Redis server
@@ -823,6 +863,7 @@ spec:
                   percent:
                     description: Specifies maxmemory as a percentage of the original
                       value
+                    minLength: 1
                     type: string
                 type: object
               redis-expiration:
@@ -1002,7 +1043,8 @@ spec:
                     type: string
                 type: object
               uid:
-                description: the experiment ID
+                description: The experiment ID. The webhook generates a UUID if omitted.
+                minLength: 1
                 type: string
               user_defined:
                 properties:

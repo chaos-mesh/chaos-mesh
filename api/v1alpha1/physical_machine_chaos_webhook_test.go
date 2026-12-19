@@ -104,6 +104,14 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 
 var _ = Describe("physicalmachinechaos_webhook", func() {
 	Context("webhook.Defaultor of physicalmachinechaos", func() {
+		It("preserves an explicitly supplied UID for admission", func() {
+			for _, uid := range []string{"", "user-supplied"} {
+				spec := PhysicalMachineChaosSpec{ExpInfo: ExpInfo{UID: new(uid)}}
+				spec.Default(nil, nil)
+				Expect(spec.UID).To(HaveValue(Equal(uid)))
+			}
+		})
+
 		It("Default", func() {
 			physicalMachineChaos := &PhysicalMachineChaos{
 				Spec: PhysicalMachineChaosSpec{
@@ -115,7 +123,6 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 						},
 					},
 					ExpInfo: ExpInfo{
-						UID: "",
 						StressCPU: &StressCPUSpec{
 							Load:    10,
 							Workers: 1,
@@ -124,7 +131,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 				},
 			}
 			physicalMachineChaos.Default(context.Background(), physicalMachineChaos)
-			Expect(physicalMachineChaos.Spec.UID).ToNot(Equal(""))
+			Expect(physicalMachineChaos.Spec.UID).To(HaveValue(Not(BeEmpty())))
 			Expect(physicalMachineChaos.Spec.Address).To(BeEquivalentTo([]string{
 				"http://123.123.123.123:123",
 				"http://234.234.234.234:234",
@@ -181,7 +188,6 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 								},
 							},
 							ExpInfo: ExpInfo{
-								UID: "",
 								StressCPU: &StressCPUSpec{
 									Load:    10,
 									Workers: 1,
@@ -203,7 +209,6 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 								},
 							},
 							ExpInfo: ExpInfo{
-								UID: "",
 								StressCPU: &StressCPUSpec{
 									Load:    10,
 									Workers: 1,
@@ -224,7 +229,6 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 								},
 							},
 							ExpInfo: ExpInfo{
-								UID: "",
 								StressCPU: &StressCPUSpec{
 									Load:    10,
 									Workers: 1,
@@ -240,7 +244,6 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 							Action:                  "stress-cpu",
 							PhysicalMachineSelector: PhysicalMachineSelector{},
 							ExpInfo: ExpInfo{
-								UID: "",
 								StressCPU: &StressCPUSpec{
 									Load:    10,
 									Workers: 1,
@@ -434,7 +437,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkCorruptAction,
 					ExpInfo{
 						NetworkCorrupt: &NetworkCorruptSpec{
-							Correlation: "-1",
+							Correlation: new("-1"),
 						},
 					},
 					"correlation -1 is invalid",
@@ -443,7 +446,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkCorruptAction,
 					ExpInfo{
 						NetworkCorrupt: &NetworkCorruptSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "",
 						},
 					},
@@ -453,7 +456,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkCorruptAction,
 					ExpInfo{
 						NetworkCorrupt: &NetworkCorruptSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							IPAddress:   "123.123.123.123",
 							Percent:     "0",
@@ -465,7 +468,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkCorruptAction,
 					ExpInfo{
 						NetworkCorrupt: &NetworkCorruptSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							IPAddress:   "123.123.123.123",
 							Percent:     "10",
@@ -477,7 +480,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDuplicateAction,
 					ExpInfo{
 						NetworkDuplicate: &NetworkDuplicateSpec{
-							Correlation: "-1",
+							Correlation: new("-1"),
 						},
 					},
 					"correlation -1 is invalid",
@@ -486,7 +489,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDuplicateAction,
 					ExpInfo{
 						NetworkDuplicate: &NetworkDuplicateSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "",
 						},
 					},
@@ -496,7 +499,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDuplicateAction,
 					ExpInfo{
 						NetworkDuplicate: &NetworkDuplicateSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							IPAddress:   "123.123.123.123",
 							Percent:     "0",
@@ -508,7 +511,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDuplicateAction,
 					ExpInfo{
 						NetworkDuplicate: &NetworkDuplicateSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							IPAddress:   "123.123.123.123",
 							Percent:     "10",
@@ -520,7 +523,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkLossAction,
 					ExpInfo{
 						NetworkLoss: &NetworkLossSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "",
 						},
 					},
@@ -530,7 +533,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkLossAction,
 					ExpInfo{
 						NetworkLoss: &NetworkLossSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							IPAddress:   "123.123.123.123",
 							Percent:     "0",
@@ -542,7 +545,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkLossAction,
 					ExpInfo{
 						NetworkLoss: &NetworkLossSpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							IPAddress:   "123.123.123.123",
 							Percent:     "10",
@@ -554,7 +557,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDelayAction,
 					ExpInfo{
 						NetworkDelay: &NetworkDelaySpec{
-							Correlation: "-1",
+							Correlation: new("-1"),
 						},
 					},
 					"correlation -1 is invalid",
@@ -563,7 +566,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDelayAction,
 					ExpInfo{
 						NetworkDelay: &NetworkDelaySpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "",
 						},
 					},
@@ -573,7 +576,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDelayAction,
 					ExpInfo{
 						NetworkDelay: &NetworkDelaySpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							Hostname:    "chaos-mesh.org",
 						},
@@ -584,7 +587,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkDelayAction,
 					ExpInfo{
 						NetworkDelay: &NetworkDelaySpec{
-							Correlation: "100",
+							Correlation: new("100"),
 							Device:      "eth0",
 							Hostname:    "chaos-mesh.org",
 							Latency:     "10ms",
@@ -1085,14 +1088,14 @@ func TestPhysicalMachineRedisExpirationValidation(t *testing.T) {
 func TestPhysicalMachineRedisCacheLimitValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		size    string
-		percent string
+		size    *string
+		percent *string
 		wantErr bool
 	}{
-		{name: "percent with omitted size", percent: "50"},
-		{name: "percent with zero size", size: "0", percent: "50"},
-		{name: "size only", size: "100mb"},
-		{name: "size and percent", size: "100mb", percent: "50", wantErr: true},
+		{name: "percent with omitted size", percent: new("50")},
+		{name: "percent with zero size", size: new("0"), percent: new("50")},
+		{name: "size only", size: new("100mb")},
+		{name: "size and percent", size: new("100mb"), percent: new("50"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chaos := PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{

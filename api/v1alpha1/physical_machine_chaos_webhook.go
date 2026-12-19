@@ -33,8 +33,8 @@ func (in *PhysicalMachineChaosSpec) Default(_ any, _ *reflect.StructField) {
 		return
 	}
 
-	if len(in.UID) == 0 {
-		in.UID = uuid.New().String()
+	if in.UID == nil {
+		in.UID = new(uuid.New().String())
 	}
 
 	for i := range in.Address {
@@ -233,8 +233,8 @@ func validateDiskFillAction(spec *DiskFillSpec) error {
 }
 
 func validateNetworkCommon(spec *NetworkCommonSpec) error {
-	if !CheckPercent(spec.Correlation, true) {
-		return errors.Errorf("correlation %s is invalid", spec.Correlation)
+	if spec.Correlation != nil && !CheckPercent(*spec.Correlation, true) {
+		return errors.Errorf("correlation %s is invalid", *spec.Correlation)
 	}
 
 	if len(spec.Device) == 0 {
@@ -597,7 +597,7 @@ func validateRedisCacheLimitAction(spec *RedisCacheLimitSpec) error {
 		return err
 	}
 
-	if spec.Size != "" && spec.Size != "0" && spec.Percent != "" {
+	if spec.Size != nil && *spec.Size != "0" && spec.Percent != nil {
 		return errors.New("only one of size and percent can be set")
 	}
 
@@ -681,7 +681,7 @@ func validateKafkaIOAction(spec *KafkaIOSpec) error {
 }
 
 func validateFileCreateAction(spec *FileCreateSpec) error {
-	if len(spec.FileName) == 0 && len(spec.DirName) == 0 {
+	if spec.FileName == nil && spec.DirName == nil {
 		return errors.New("one of file-name and dir-name is required")
 	}
 
@@ -701,7 +701,7 @@ func validateFileModifyPrivilegeAction(spec *FileModifyPrivilegeSpec) error {
 }
 
 func validateFileDeleteAction(spec *FileDeleteSpec) error {
-	if len(spec.FileName) == 0 && len(spec.DirName) == 0 {
+	if spec.FileName == nil && spec.DirName == nil {
 		return errors.New("one of file-name and dir-name is required")
 	}
 

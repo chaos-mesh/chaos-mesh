@@ -141,6 +141,7 @@ export function parseSubmit<K extends ExperimentKind>(
     }
   }
 
+  let experimentSpec: object = spec
   if (options.inSchedule) {
     const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...rest } =
       spec as unknown as ScheduleSpecific
@@ -152,15 +153,19 @@ export function parseSubmit<K extends ExperimentKind>(
       type: kind,
       [templateTypeToFieldName(kind)]: rest,
     }
+    experimentSpec = rest
     spec = scheduleSpec as any
   }
 
-  return sanitize({
-    apiVersion: 'chaos-mesh.org/v1alpha1',
-    kind: options?.inSchedule ? 'Schedule' : kind,
-    metadata,
-    spec,
-  })
+  return sanitize(
+    {
+      apiVersion: 'chaos-mesh.org/v1alpha1',
+      kind: options?.inSchedule ? 'Schedule' : kind,
+      metadata,
+      spec,
+    },
+    env === 'physic' ? [experimentSpec] : [],
+  )
 }
 
 export function selectorToForm(selector: V1alpha1PodSelectorSpec & V1alpha1PhysicalMachineSelectorSpec = {}) {

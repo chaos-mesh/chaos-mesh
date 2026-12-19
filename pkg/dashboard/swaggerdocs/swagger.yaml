@@ -406,6 +406,7 @@ definitions:
           the identifier of the particular clock on which to act.
           More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
           Muti clock ids should be split with ","
+          +kubebuilder:validation:MinLength=1
         type: string
       pid:
         description: the pid of target program.
@@ -551,6 +552,7 @@ definitions:
         description: |-
           By default, disk-read-payload reads from the root filesystem device.
           The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+          +kubebuilder:validation:MinLength=1
         type: string
       size:
         description: Amount of data to read, write, or allocate, for example 1MiB
@@ -563,6 +565,7 @@ definitions:
         description: |-
           By default, disk-read-payload reads from the root filesystem device.
           The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+          +kubebuilder:validation:MinLength=1
         type: string
       payload-process-num:
         description: Number of concurrent read or write processes. Specify a value
@@ -636,7 +639,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileAppendSpec:
     properties:
       count:
-        description: Count is the number of times to append the data.
+        description: |-
+          Count is the number of times to append the data.
+          +kubebuilder:validation:Minimum=1
         type: integer
       data:
         description: Data is the data for append.
@@ -649,21 +654,27 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileCreateSpec:
     properties:
       dir-name:
-        description: DirName is the directory name to create or delete.
+        description: |-
+          DirName is the directory name to create or delete.
+          +kubebuilder:validation:MinLength=1
         type: string
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileDeleteSpec:
     properties:
       dir-name:
-        description: DirName is the directory name to create or delete.
+        description: |-
+          DirName is the directory name to create or delete.
+          +kubebuilder:validation:MinLength=1
         type: string
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileModifyPrivilegeSpec:
@@ -804,16 +815,25 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPAbortSpec:
     properties:
       code:
-        description: Code is a rule to select target by http status code in response
+        description: |-
+          Code is a rule to select target by http status code in response
+          +kubebuilder:validation:MinLength=1
         type: string
       method:
-        description: HTTP method
+        description: |-
+          HTTP method
+          +kubebuilder:validation:MinLength=1
         type: string
       path:
-        description: Match path of Uri with wildcard matches
+        description: |-
+          Match path of Uri with wildcard matches
+          +kubebuilder:validation:MinLength=1
         type: string
       port:
-        description: The TCP port that the target service listens on
+        description: |-
+          The TCP port that the target service listens on
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       proxy_ports:
         description: Composed with one of the port of HTTP connection, we will only
@@ -958,19 +978,28 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPDelaySpec:
     properties:
       code:
-        description: Code is a rule to select target by http status code in response
+        description: |-
+          Code is a rule to select target by http status code in response
+          +kubebuilder:validation:MinLength=1
         type: string
       delay:
         description: Delay represents the delay of the target request/response
         type: string
       method:
-        description: HTTP method
+        description: |-
+          HTTP method
+          +kubebuilder:validation:MinLength=1
         type: string
       path:
-        description: Match path of Uri with wildcard matches
+        description: |-
+          Match path of Uri with wildcard matches
+          +kubebuilder:validation:MinLength=1
         type: string
       port:
-        description: The TCP port that the target service listens on
+        description: |-
+          The TCP port that the target service listens on
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       proxy_ports:
         description: Composed with one of the port of HTTP connection, we will only
@@ -1367,8 +1396,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMGCSpec:
@@ -1378,8 +1408,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMLatencySpec:
@@ -1402,8 +1433,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMReturnSpec:
@@ -1423,8 +1455,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       value:
         description: the return value for action 'return'
@@ -1437,8 +1470,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       rule-data:
         description: RuleData used to save the rule file's data, will use it when
@@ -1459,8 +1493,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.KafkaFillSpec:
@@ -1843,7 +1878,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkCorruptSpec:
     properties:
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
@@ -1891,7 +1928,9 @@ definitions:
           set ip-protocol to tcp.
         type: string
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
@@ -1912,7 +1951,9 @@ definitions:
           udp, icmp, all'
         type: string
       jitter:
-        description: 'jitter time, time units: ns, us (or µs), ms, s, m, h.'
+        description: |-
+          jitter time, time units: ns, us (or µs), ms, s, m, h.
+          +kubebuilder:validation:MinLength=1
         type: string
       latency:
         description: 'delay egress time, time units: ns, us (or µs), ms, s, m, h.'
@@ -1935,7 +1976,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDuplicateSpec:
     properties:
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
@@ -1973,7 +2016,9 @@ definitions:
         description: Generate traffic to this IP address
         type: string
       parallel:
-        description: The number of iperf parallel client threads to run
+        description: |-
+          The number of iperf parallel client threads to run
+          +kubebuilder:validation:Minimum=1
         type: integer
       port:
         description: Generate traffic to this port on the IP address
@@ -1986,7 +2031,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkLossSpec:
     properties:
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
@@ -2068,8 +2115,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       sqlType:
         description: |-
@@ -2747,13 +2795,17 @@ definitions:
         description: The adress of Redis server
         type: string
       cacheSize:
-        description: The size of `maxmemory`
+        description: |-
+          The size of `maxmemory`
+          +kubebuilder:validation:MinLength=1
         type: string
       password:
         description: The password of Redis server
         type: string
       percent:
-        description: Specifies maxmemory as a percentage of the original value
+        description: |-
+          Specifies maxmemory as a percentage of the original value
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisExpirationSpec:

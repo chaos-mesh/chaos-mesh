@@ -40,6 +40,8 @@ import (
 
 var _ impltypes.ChaosImpl = (*Impl)(nil)
 
+var errMissingUID = errors.New("spec.uid is empty; check the PhysicalMachineChaos mutating webhook")
+
 type Impl struct {
 	client.Client
 	Log logr.Logger
@@ -52,8 +54,8 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	if physicalMachineChaos.IsOneShot() && records[index].InjectedCount > 0 {
 		return v1alpha1.Injected, nil
 	}
-	if physicalMachineChaos.Spec.UID == "" {
-		return v1alpha1.NotInjected, errors.New("spec.uid is empty; check the PhysicalMachineChaos mutating webhook")
+	if physicalMachineChaos.Spec.UID == nil || *physicalMachineChaos.Spec.UID == "" {
+		return v1alpha1.NotInjected, errMissingUID
 	}
 	var address string
 	// For compatibility with older versions, we now have two ways to select the address
@@ -106,6 +108,10 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	if physicalMachineChaos.IsOneShot() {
 		return v1alpha1.NotInjected, nil
 	}
+	uid := physicalMachineChaos.Spec.UID
+	if uid == nil || *uid == "" {
+		return v1alpha1.Injected, errMissingUID
+	}
 	var address string
 	if len(physicalMachineChaos.Spec.Address) > 0 {
 		address = records[index].Id
@@ -123,14 +129,14 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		address = physicalMachine.Spec.Address
 	}
 
-	url := fmt.Sprintf("%s/api/attack/%s", address, physicalMachineChaos.Spec.ExpInfo.UID)
+	url := fmt.Sprintf("%s/api/attack/%s", address, *uid)
 	statusCode, body, err := impl.doHTTPRequest(ctx, "DELETE", url, nil)
 	if err != nil {
 		return v1alpha1.Injected, errors.Wrap(err, body)
 	}
 
 	if statusCode == http.StatusNotFound {
-		impl.Log.Info("experiment not found", "uid", physicalMachineChaos.Spec.ExpInfo.UID)
+		impl.Log.Info("experiment not found", "uid", *uid)
 	} else if statusCode != http.StatusOK {
 		err = errors.New("HTTP status is not OK")
 		impl.Log.Error(err, body)
