@@ -110,7 +110,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 						return waitForApplySync, nil
 					}
 					for _, state := range podiochaos.Status.Targets {
-						if state.PodIOTarget == target && state.Pid != 0 {
+						if state.PodIOTarget == target && (state.UID != "" || state.Pid != 0) {
 							return v1alpha1.Injected, nil
 						}
 					}

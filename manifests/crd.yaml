@@ -5092,13 +5092,22 @@ spec:
                 format: int64
                 type: integer
               pid:
-                description: Pid represents a running tproxy process id.
+                description: |-
+                  Pid represents a running tproxy process id.
+
+                  Deprecated: Pid is deprecated, please use UID instead.
                 format: int64
                 type: integer
               startTime:
-                description: StartTime represents the start time of a tproxy process.
+                description: |-
+                  StartTime represents the start time of a tproxy process.
+
+                  Deprecated: StartTime is deprecated, please use UID instead.
                 format: int64
                 type: integer
+              uid:
+                description: UID represents the daemon-managed tproxy process identifier.
+                type: string
             type: object
         type: object
     served: true
@@ -5315,11 +5324,17 @@ spec:
                 format: int64
                 type: integer
               pid:
-                description: Pid represents a running toda process id
+                description: |-
+                  Pid represents a running toda process id.
+
+                  Deprecated: Pid is deprecated, please use Targets[].UID instead.
                 format: int64
                 type: integer
               startTime:
-                description: StartTime represents the start time of a toda process
+                description: |-
+                  StartTime represents the start time of a toda process.
+
+                  Deprecated: StartTime is deprecated, please use Targets[].UID instead.
                 format: int64
                 type: integer
               targets:
@@ -5334,13 +5349,25 @@ spec:
                     failedMessage:
                       type: string
                     pid:
+                      description: |-
+                        Pid represents a running toda process id.
+
+                        Deprecated: Pid is deprecated, please use UID instead.
                       format: int64
                       type: integer
                     rulesHash:
                       type: string
                     startTime:
+                      description: |-
+                        StartTime represents the start time of a toda process.
+
+                        Deprecated: StartTime is deprecated, please use UID instead.
                       format: int64
                       type: integer
+                    uid:
+                      description: UID represents the daemon-managed toda process
+                        identifier.
+                      type: string
                     volumeMountPath:
                       type: string
                   required:
@@ -21309,19 +21336,39 @@ spec:
                 additionalProperties:
                   description: StressInstance is an instance generates stresses
                   properties:
+                    cpuInstanceUid:
+                      description: CPUInstanceUID represents the daemon-managed stress-ng
+                        process identifier.
+                      type: string
+                    memoryInstanceUid:
+                      description: MemoryInstanceUID represents the daemon-managed
+                        memStress process identifier.
+                      type: string
                     memoryStartTime:
-                      description: MemoryStartTime specifies when the memStress starts
+                      description: |-
+                        MemoryStartTime specifies when the memStress starts.
+
+                        Deprecated: MemoryStartTime is deprecated, please use MemoryInstanceUID instead.
                       format: date-time
                       type: string
                     memoryUid:
-                      description: MemoryUID is the memStress identifier
+                      description: |-
+                        MemoryUID is the memStress identifier.
+
+                        Deprecated: MemoryUID is deprecated, please use MemoryInstanceUID instead.
                       type: string
                     startTime:
-                      description: StartTime specifies when the stress-ng starts
+                      description: |-
+                        StartTime specifies when the stress-ng starts.
+
+                        Deprecated: StartTime is deprecated, please use CPUInstanceUID instead.
                       format: date-time
                       type: string
                     uid:
-                      description: UID is the stress-ng identifier
+                      description: |-
+                        UID is the stress-ng identifier.
+
+                        Deprecated: UID is deprecated, please use CPUInstanceUID instead.
                       type: string
                   type: object
                 description: Instances always specifies stressing instances

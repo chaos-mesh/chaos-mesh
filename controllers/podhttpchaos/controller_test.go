@@ -69,7 +69,7 @@ func TestHTTPChaosTLSConfiguration(t *testing.T) {
 				require.NoError(t, f.client.Create(context.Background(), decoy))
 			}
 			f.reconcile(t, false)
-			f.checkRequest(t, tlsConfig, 101, 201)
+			f.checkRequest(t, tlsConfig, "tproxy-uid-old", 0, 0)
 			f.reconcile(t, false)
 			require.Empty(t, f.daemon.requests)
 		})
@@ -111,8 +111,9 @@ func TestHTTPChaosTLSFailureThenRepair(t *testing.T) {
 			f.client.secretErr = tc.getErr
 			for range 2 {
 				status := f.reconcile(t, true)
-				require.EqualValues(t, 101, status.Pid)
-				require.EqualValues(t, 201, status.StartTime)
+				require.Equal(t, "tproxy-uid-old", status.UID)
+				require.Zero(t, status.Pid)
+				require.Zero(t, status.StartTime)
 				require.Contains(t, status.FailedMessage, "certificates/proxy-tls")
 				if tc.dataKey != "" {
 					require.Contains(t, status.FailedMessage, tc.dataKey)
@@ -140,7 +141,7 @@ func TestHTTPChaosTLSFailureThenRepair(t *testing.T) {
 				require.NoError(t, f.client.Update(context.Background(), secret))
 			}
 			f.reconcile(t, false)
-			f.checkRequest(t, tlsConfig, 101, 201)
+			f.checkRequest(t, tlsConfig, "tproxy-uid-old", 0, 0)
 			f.reconcile(t, false)
 			require.Empty(t, f.daemon.requests)
 		})
@@ -153,20 +154,21 @@ func TestHTTPChaosTLSRejectedThenSecretRepair(t *testing.T) {
 	require.NoError(t, f.client.Create(context.Background(), f.secret.DeepCopy()))
 	for range 2 {
 		f.daemon.outcomes <- httpDaemonOutcome{response: &pb.ApplyHttpChaosResponse{
-			StatusCode: http.StatusBadRequest, Error: "invalid TLS contents", Instance: 123, StartTime: 456,
+			StatusCode: http.StatusBadRequest, Error: "invalid TLS contents", Instance: 123, StartTime: 456, InstanceUid: "tproxy-uid-new",
 		}}
 	}
 	for attempt := range 2 {
 		got := f.reconcile(t, true)
-		require.EqualValues(t, 123, got.Pid)
-		require.EqualValues(t, 456, got.StartTime)
+		require.Equal(t, "tproxy-uid-new", got.UID)
+		require.Zero(t, got.Pid)
+		require.Zero(t, got.StartTime)
 		require.EqualValues(t, 7, got.ObservedGeneration)
 		require.Contains(t, got.FailedMessage, "status(400)")
 		require.Contains(t, got.FailedMessage, "invalid TLS contents")
 		if attempt == 0 {
-			f.checkRequest(t, tlsConfig, 101, 201)
+			f.checkRequest(t, tlsConfig, "tproxy-uid-old", 0, 0)
 		} else {
-			f.checkRequest(t, tlsConfig, 123, 456)
+			f.checkRequest(t, tlsConfig, "tproxy-uid-new", 0, 0)
 		}
 	}
 
@@ -179,7 +181,7 @@ func TestHTTPChaosTLSRejectedThenSecretRepair(t *testing.T) {
 	f.secret = secret
 	got := f.reconcile(t, false)
 	require.EqualValues(t, 7, got.ObservedGeneration)
-	f.checkRequest(t, tlsConfig, 123, 456)
+	f.checkRequest(t, tlsConfig, "tproxy-uid-new", 0, 0)
 	f.reconcile(t, false)
 	require.Empty(t, f.daemon.requests)
 }
@@ -190,12 +192,13 @@ func TestHTTPChaosTLSRPCErrorKeepsIdentity(t *testing.T) {
 	require.NoError(t, f.client.Create(context.Background(), f.secret.DeepCopy()))
 	f.daemon.outcomes <- httpDaemonOutcome{err: status.Error(codes.Unavailable, "daemon disconnected")}
 	got := f.reconcile(t, true)
-	require.EqualValues(t, 101, got.Pid)
-	require.EqualValues(t, 201, got.StartTime)
+	require.Equal(t, "tproxy-uid-old", got.UID)
+	require.Zero(t, got.Pid)
+	require.Zero(t, got.StartTime)
 	require.Contains(t, got.FailedMessage, "daemon disconnected")
-	f.checkRequest(t, tlsConfig, 101, 201)
+	f.checkRequest(t, tlsConfig, "tproxy-uid-old", 0, 0)
 	f.reconcile(t, false)
-	f.checkRequest(t, tlsConfig, 101, 201)
+	f.checkRequest(t, tlsConfig, "tproxy-uid-old", 0, 0)
 }
 
 func TestHTTPChaosTLSRejectedReconfigurationKeepsIdentity(t *testing.T) {
@@ -203,7 +206,7 @@ func TestHTTPChaosTLSRejectedReconfigurationKeepsIdentity(t *testing.T) {
 	f := newHTTPChaosFixture(t, tlsConfig)
 	require.NoError(t, f.client.Create(context.Background(), f.secret.DeepCopy()))
 	f.reconcile(t, false)
-	f.checkRequest(t, tlsConfig, 101, 201)
+	f.checkRequest(t, tlsConfig, "tproxy-uid-old", 0, 0)
 
 	obj := &v1alpha1.PodHttpChaos{}
 	require.NoError(t, f.client.Get(context.Background(), f.key, obj))
@@ -212,14 +215,15 @@ func TestHTTPChaosTLSRejectedReconfigurationKeepsIdentity(t *testing.T) {
 	*obj.Spec.Rules[0].Actions.Delay = "1s"
 	require.NoError(t, f.client.Update(context.Background(), obj))
 	f.daemon.outcomes <- httpDaemonOutcome{response: &pb.ApplyHttpChaosResponse{
-		StatusCode: http.StatusBadRequest, Error: "reconfiguration rejected", Instance: 123, StartTime: 456,
+		StatusCode: http.StatusBadRequest, Error: "reconfiguration rejected", Instance: 123, StartTime: 456, InstanceUid: "tproxy-uid-new",
 	}}
 	got := f.reconcile(t, true)
-	require.EqualValues(t, 123, got.Pid)
-	require.EqualValues(t, 456, got.StartTime)
+	require.Equal(t, "tproxy-uid-new", got.UID)
+	require.Zero(t, got.Pid)
+	require.Zero(t, got.StartTime)
 	require.EqualValues(t, 8, got.ObservedGeneration)
 	require.Contains(t, got.FailedMessage, "reconfiguration rejected")
-	f.checkRequest(t, tlsConfig, 123, 456)
+	f.checkRequest(t, tlsConfig, "tproxy-uid-new", 0, 0)
 
 	secret := &v1.Secret{}
 	require.NoError(t, f.client.Get(context.Background(), client.ObjectKeyFromObject(f.secret), secret))
@@ -228,9 +232,36 @@ func TestHTTPChaosTLSRejectedReconfigurationKeepsIdentity(t *testing.T) {
 	f.secret = secret
 	got = f.reconcile(t, false)
 	require.EqualValues(t, 8, got.ObservedGeneration)
-	f.checkRequest(t, tlsConfig, 123, 456)
+	f.checkRequest(t, tlsConfig, "tproxy-uid-new", 0, 0)
 	f.reconcile(t, false)
 	require.Empty(t, f.daemon.requests)
+}
+
+func TestHTTPChaosLegacyPidFallbackAndMigration(t *testing.T) {
+	f := newHTTPChaosFixture(t, nil)
+	obj := &v1alpha1.PodHttpChaos{}
+	require.NoError(t, f.client.Get(context.Background(), f.key, obj))
+	obj.Status = v1alpha1.PodHttpChaosStatus{Pid: 101, StartTime: 201}
+	require.NoError(t, f.client.Status().Update(context.Background(), obj))
+
+	f.daemon.outcomes <- httpDaemonOutcome{err: status.Error(codes.Unavailable, "daemon disconnected")}
+	got := f.reconcile(t, true)
+	require.Empty(t, got.UID)
+	require.EqualValues(t, 101, got.Pid)
+	require.EqualValues(t, 201, got.StartTime)
+	f.checkRequest(t, nil, "", 101, 201)
+
+	got = f.reconcile(t, false)
+	require.Equal(t, "tproxy-uid-new", got.UID)
+	require.Zero(t, got.Pid)
+	require.Zero(t, got.StartTime)
+	f.checkRequest(t, nil, "", 101, 201)
+
+	require.NoError(t, f.client.Get(context.Background(), f.key, obj))
+	obj.Generation++
+	require.NoError(t, f.client.Update(context.Background(), obj))
+	f.reconcile(t, false)
+	f.checkRequest(t, nil, "tproxy-uid-new", 0, 0)
 }
 
 type httpDaemonOutcome struct {
@@ -252,7 +283,7 @@ func (d *recordingHTTPDaemon) ApplyHttpChaos(_ context.Context, req *pb.ApplyHtt
 		return outcome.response, outcome.err
 	default:
 	}
-	return &pb.ApplyHttpChaosResponse{StatusCode: http.StatusOK, Instance: 123, StartTime: 456}, nil
+	return &pb.ApplyHttpChaosResponse{StatusCode: http.StatusOK, Instance: 123, StartTime: 456, InstanceUid: "tproxy-uid-new"}, nil
 }
 
 type secretErrorClient struct {
@@ -313,7 +344,7 @@ func newHTTPChaosFixture(t *testing.T, tlsConfig *v1alpha1.PodHttpChaosTLS) *htt
 		Name: key.Name, Namespace: key.Namespace, Generation: 7,
 		Spec: v1alpha1.PodHttpChaosSpec{TLS: tlsConfig, Rules: []v1alpha1.PodHttpChaosRule{{Port: 8443,
 			Target: v1alpha1.PodHttpRequest, Actions: v1alpha1.PodHttpChaosActions{Abort: &abort}}}},
-		Status: v1alpha1.PodHttpChaosStatus{Pid: 101, StartTime: 201},
+		Status: v1alpha1.PodHttpChaosStatus{UID: "tproxy-uid-old"},
 	}
 	endpoints := &discoveryv1.EndpointSlice{Name: "chaos-daemon-test", Namespace: testConfig.Namespace,
 		AddressType: discoveryv1.AddressTypeIPv4, Endpoints: []discoveryv1.Endpoint{{Addresses: []string{"127.0.0.1"}, NodeName: &nodeName}}}
@@ -345,19 +376,21 @@ func (f *httpChaosFixture) reconcile(t *testing.T, failed bool) v1alpha1.PodHttp
 		require.NotEmpty(t, obj.Status.FailedMessage)
 	} else {
 		require.Empty(t, obj.Status.FailedMessage)
-		require.EqualValues(t, 123, obj.Status.Pid)
-		require.EqualValues(t, 456, obj.Status.StartTime)
+		require.Equal(t, "tproxy-uid-new", obj.Status.UID)
+		require.Zero(t, obj.Status.Pid)
+		require.Zero(t, obj.Status.StartTime)
 	}
 	return obj.Status
 }
 
-func (f *httpChaosFixture) checkRequest(t *testing.T, tlsConfig *v1alpha1.PodHttpChaosTLS, pid, startTime int64) {
+func (f *httpChaosFixture) checkRequest(t *testing.T, tlsConfig *v1alpha1.PodHttpChaosTLS, uid string, pid, startTime int64) {
 	t.Helper()
 	require.Len(t, f.daemon.requests, 1)
 	req := <-f.daemon.requests
 	require.Equal(t, "containerd://target", req.ContainerId)
 	require.Equal(t, []uint32{8443}, req.ProxyPorts)
 	require.True(t, req.EnterNS)
+	require.Equal(t, uid, req.InstanceUid)
 	require.Equal(t, pid, req.Instance)
 	require.Equal(t, startTime, req.StartTime)
 	var rules []v1alpha1.PodHttpChaosBaseRule

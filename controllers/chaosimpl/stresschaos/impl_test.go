@@ -176,7 +176,7 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
 
 var _ = Describe("StressChaos recovery", func() {
 	It("requeues a failed cancellation and clears the instance when the retry succeeds", func(ctx SpecContext) {
-		instance := v1alpha1.StressInstance{UID: "52"}
+		instance := v1alpha1.StressInstance{CPUInstanceUID: "cpu-uid-52"}
 		chaos := &v1alpha1.StressChaos{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "stress"}}
 		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
 		chaos.Status.Experiment.Records = []*v1alpha1.Record{{Id: stressTarget, Phase: v1alpha1.Injected}}

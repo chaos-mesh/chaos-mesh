@@ -79,6 +79,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 
 	observedGeneration := obj.ObjectMeta.Generation
+	uid := obj.Status.UID
 	pid := obj.Status.Pid
 	startTime := obj.Status.StartTime
 
@@ -98,6 +99,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 			obj.Status.FailedMessage = failedMessage
 			obj.Status.ObservedGeneration = observedGeneration
+			obj.Status.UID = uid
 			obj.Status.Pid = pid
 			obj.Status.StartTime = startTime
 
@@ -217,25 +219,31 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	r.Log.Info("input with", "rules", string(inputRules))
 
-	res, err := pbClient.ApplyHttpChaos(ctx, &pb.ApplyHttpChaosRequest{
+	applyReq := &pb.ApplyHttpChaosRequest{
 		Rules:       string(inputRules),
 		Tls:         string(inputTLS),
 		ProxyPorts:  proxyPorts,
 		ContainerId: containerID,
 		PodUid:      string(pod.UID),
+		EnterNS:     true,
+	}
+	if obj.Status.UID != "" {
+		applyReq.InstanceUid = obj.Status.UID
+	} else if obj.Status.Pid != 0 {
+		applyReq.Instance = obj.Status.Pid
+		applyReq.StartTime = obj.Status.StartTime
+	}
 
-		Instance:  obj.Status.Pid,
-		StartTime: obj.Status.StartTime,
-		EnterNS:   true,
-	})
+	res, err := pbClient.ApplyHttpChaos(ctx, applyReq)
 	if err != nil {
 		err = errors.Wrapf(err, "failed to apply for pod %s/%s", pod.Namespace, pod.Name)
 		r.Recorder.Event(obj, "Warning", "Failed", err.Error())
 		return ctrl.Result{Requeue: true}, nil
 	}
 
-	pid = res.Instance
-	startTime = res.StartTime
+	uid = res.InstanceUid
+	pid = 0
+	startTime = 0
 
 	if res.StatusCode != http.StatusOK {
 		err = errors.Wrapf(errors.New(res.Error),

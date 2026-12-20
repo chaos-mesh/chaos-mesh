@@ -69,7 +69,10 @@ func (d *containerDaemon) RecoverBlockChaos(_ context.Context, req *pb.RecoverBl
 
 func (d *containerDaemon) ExecStressors(_ context.Context, req *pb.ExecStressRequest, _ ...grpc.CallOption) (*pb.ExecStressResponse, error) {
 	d.requests = append(d.requests, req)
-	return &pb.ExecStressResponse{CpuInstance: "52", CpuStartTime: 123456, MemoryInstance: "74", MemoryStartTime: 234567}, d.err
+	return &pb.ExecStressResponse{
+		CpuInstance: "52", CpuStartTime: 123456, CpuInstanceUid: "cpu-uid-52",
+		MemoryInstance: "74", MemoryStartTime: 234567, MemoryInstanceUid: "mem-uid-74",
+	}, d.err
 }
 
 func (d *containerDaemon) CancelStressors(_ context.Context, req *pb.CancelStressRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
@@ -203,10 +206,12 @@ var _ = Describe("Fault and recovery requests for selected containers", func() {
 			MemoryStressors: "--workers 1 --size 8MiB --time 250ms --size 16MiB",
 		})).To(BeTrue())
 		instance := experiment.Status.Instances[record]
-		Expect(instance.UID).To(Equal("52"))
-		Expect(instance.MemoryUID).To(Equal("74"))
-		Expect(instance.StartTime.Time).To(BeTemporally("==", time.UnixMilli(123456)))
-		Expect(instance.MemoryStartTime.Time).To(BeTemporally("==", time.UnixMilli(234567)))
+		Expect(instance.CPUInstanceUID).To(Equal("cpu-uid-52"))
+		Expect(instance.MemoryInstanceUID).To(Equal("mem-uid-74"))
+		Expect(instance.UID).To(BeEmpty())
+		Expect(instance.MemoryUID).To(BeEmpty())
+		Expect(instance.StartTime).To(BeNil())
+		Expect(instance.MemoryStartTime).To(BeNil())
 
 		daemon.err = unavailable
 		phase, err = stress.Recover(ctx, 0, records, experiment)
@@ -219,9 +224,34 @@ var _ = Describe("Fault and recovery requests for selected containers", func() {
 		Expect(daemon.requests).To(HaveLen(4))
 		for _, request := range daemon.requests[2:] {
 			Expect(proto.Equal(request, &pb.CancelStressRequest{
-				CpuInstance: "52", CpuStartTime: 123456, MemoryInstance: "74", MemoryStartTime: 234567,
+				CpuInstanceUid: "cpu-uid-52", MemoryInstanceUid: "mem-uid-74",
 			})).To(BeTrue())
 		}
+		Expect(experiment.Status.Instances).To(BeEmpty())
+	})
+
+	It("falls back to legacy stress pid and start times when UIDs are absent", func() {
+		records := []*v1alpha1.Record{{Id: record}}
+		cpuStart := metav1.NewTime(time.UnixMilli(123456))
+		memStart := metav1.NewTime(time.UnixMilli(234567))
+		experiment := &v1alpha1.StressChaos{
+			Status: v1alpha1.StressChaosStatus{
+				Instances: map[string]v1alpha1.StressInstance{
+					record: {
+						UID:             "52",
+						StartTime:       &cpuStart,
+						MemoryUID:       "74",
+						MemoryStartTime: &memStart,
+					},
+				},
+			},
+		}
+
+		Expect(stress.Recover(ctx, 0, records, experiment)).To(Equal(v1alpha1.NotInjected))
+		Expect(daemon.requests).To(HaveLen(1))
+		Expect(proto.Equal(daemon.requests[0], &pb.CancelStressRequest{
+			CpuInstance: "52", CpuStartTime: 123456, MemoryInstance: "74", MemoryStartTime: 234567,
+		})).To(BeTrue())
 		Expect(experiment.Status.Instances).To(BeEmpty())
 	})
 
