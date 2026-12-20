@@ -102,7 +102,7 @@ type PhysicalMachineChaos struct {
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-write-payload' || !has(self.disk__dash__write__dash__payload) || (has(self.disk__dash__write__dash__payload.size) && size(self.disk__dash__write__dash__payload.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-fill' || !has(self.disk__dash__fill) || (has(self.disk__dash__fill.size) && size(self.disk__dash__fill.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.process) && size(self.process.process) > 0)",message="process is required"
-// +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.signal) && self.process.signal != 0)",message="signal is required"
+// +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.signal) && self.process.signal > 0)",message="signal must be positive"
 // +kubebuilder:validation:XValidation:rule="self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd) > 0)",message="attack command not provided"
 // +kubebuilder:validation:XValidation:rule="self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.recoverCmd) && size(self.user_defined.recoverCmd) > 0)",message="recover command not provided"
 type PhysicalMachineChaosSpec struct {
@@ -388,12 +388,12 @@ type StressMemorySpec struct {
 	// Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
 	// +kubebuilder:validation:MinLength=1
 	Time *string `json:"time,omitempty"`
-	// Deprecated: rejected on creation. Use size, workers and time instead.
+	// Deprecated: rejected at admission. Use size, workers and time instead.
 	Options []string `json:"options,omitempty" swaggerignore:"true"`
 }
 
 type DiskFileSpec struct {
-	// Amount of data to read, write, or allocate, for example 1MiB or 512kB.
+	// Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
 	Size string `json:"size,omitempty"`
 	// By default, disk-read-payload reads from the root filesystem device.
 	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.

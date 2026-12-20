@@ -95,16 +95,19 @@ func (in *Schedule) Validate(obj *Schedule) ([]string, error) {
 }
 
 func (in *ScheduleSpec) Validate(spec *ScheduleSpec) field.ErrorList {
-	return validateSchedule(field.NewPath("spec"), spec.Schedule, spec.Type, spec.ScheduleItem)
+	return validateSchedule(field.NewPath("spec"), spec.Schedule, spec.Type, spec.ScheduleItem, true)
 }
 
-func validateSchedule(path *field.Path, cron string, kind ScheduleTemplateType, item ScheduleItem) field.ErrorList {
+func validateSchedule(path *field.Path, cron string, kind ScheduleTemplateType, item ScheduleItem, allowWorkflow bool) field.ErrorList {
 	var errs field.ErrorList
 	if _, err := StandardCronParser.Parse(cron); err != nil {
 		errs = append(errs, field.Invalid(path.Child("schedule"), cron, fmt.Sprintf("parse schedule field error: %s", err)))
 	}
 
 	if kind == ScheduleTypeWorkflow {
+		if !allowWorkflow {
+			return append(errs, field.Invalid(path.Child("type"), kind, "Workflow cannot be scheduled inside a Workflow"))
+		}
 		return append(errs, item.Workflow.validate(path.Child("workflow"))...)
 	}
 	return append(errs, item.EmbedChaos.Validate(path, string(kind))...)

@@ -587,7 +587,9 @@ var _ = Describe("CRD validation rules", func() {
 			Entry("process name", "cel-pm-process-name", PMProcessAction,
 				ExpInfo{Process: &ProcessSpec{Signal: 9}}, "process is required"),
 			Entry("process signal", "cel-pm-process-signal", PMProcessAction,
-				ExpInfo{Process: &ProcessSpec{Process: "nginx"}}, "signal is required"),
+				ExpInfo{Process: &ProcessSpec{Process: "nginx"}}, "signal must be positive"),
+			Entry("negative process signal", "cel-pm-process-signal-negative", PMProcessAction,
+				ExpInfo{Process: &ProcessSpec{Process: "nginx", Signal: -1}}, "signal must be positive"),
 			Entry("user_defined attack command", "cel-pm-attack", PMUserDefinedAction,
 				ExpInfo{UserDefined: &UserDefinedSpec{RecoverCmd: "true"}}, "attack command not provided"),
 			Entry("user_defined recover command", "cel-pm-recover", PMUserDefinedAction,
@@ -719,7 +721,7 @@ var _ = Describe("CRD validation rules", func() {
 		})
 
 		It("rejects an embedded process action without a signal", func() {
-			expectRejected(schedule("cel-schedule-pm", EmbedChaos{PhysicalMachineChaos: pmChaos(PMProcessAction, ExpInfo{Process: &ProcessSpec{Process: "nginx"}})}, ScheduleTypePhysicalMachineChaos), "signal is required")
+			expectRejected(schedule("cel-schedule-pm", EmbedChaos{PhysicalMachineChaos: pmChaos(PMProcessAction, ExpInfo{Process: &ProcessSpec{Process: "nginx"}})}, ScheduleTypePhysicalMachineChaos), "signal must be positive")
 		})
 
 		It("accepts a valid embedded container-kill", func() {

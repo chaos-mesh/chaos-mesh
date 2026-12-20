@@ -133,8 +133,10 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 	}
 
 	if template.Deadline != nil {
-		if _, err := time.ParseDuration(*template.Deadline); err != nil {
+		if d, err := time.ParseDuration(*template.Deadline); err != nil {
 			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, err.Error()))
+		} else if d <= 0 {
+			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, "deadline must be positive"))
 		}
 	}
 
@@ -161,7 +163,7 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 			result = append(result, field.Required(path.Child("schedule"), "schedule is required"))
 		} else {
 			s := template.Schedule
-			result = append(result, validateSchedule(path.Child("schedule"), s.Schedule, s.Type, ScheduleItem{EmbedChaos: s.EmbedChaos})...)
+			result = append(result, validateSchedule(path.Child("schedule"), s.Schedule, s.Type, ScheduleItem{EmbedChaos: s.EmbedChaos}, false)...)
 		}
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)

@@ -150,11 +150,13 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 	})
 
 	It("validates a supplied workflow deadline before a node is created", func() {
-		workflow.Spec.Templates[0].Deadline = new("")
-		_, err := workflow.ValidateCreate(ctx, workflow)
-		Expect(err).To(MatchError(ContainSubstring("spec.templates[0].deadline")))
+		for _, invalid := range []string{"", "0s", "-1s"} {
+			workflow.Spec.Templates[0].Deadline = new(invalid)
+			_, err := workflow.ValidateCreate(ctx, workflow)
+			Expect(err).To(MatchError(ContainSubstring("spec.templates[0].deadline")))
+		}
 		workflow.Spec.Templates[0].Deadline = new("10m")
-		_, err = workflow.ValidateCreate(ctx, workflow)
+		_, err := workflow.ValidateCreate(ctx, workflow)
 		Expect(err).NotTo(HaveOccurred())
 	})
 
@@ -178,6 +180,8 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		Expect(schedule.ValidateCreate(ctx, schedule)).Error().To(MatchError(ContainSubstring("spec.workflow")))
 		workflow.Spec.Templates[0].Schedule = nil
 		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("spec.templates[0].schedule")))
+		workflow.Spec.Templates[0].Schedule = &ChaosOnlyScheduleSpec{Schedule: "@every 1m", Type: ScheduleTypeWorkflow}
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("spec.templates[0].schedule.type")))
 		workflow.Spec.Templates[0].Schedule = &ChaosOnlyScheduleSpec{Schedule: "@every 1m", Type: ScheduleTypePodChaos}
 		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("missing PodChaos spec")))
 	})

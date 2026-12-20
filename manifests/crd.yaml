@@ -3440,7 +3440,7 @@ spec:
                     type: string
                   size:
                     description: Amount of data to read, write, or allocate, for example
-                      1MiB or 512kB.
+                      1MiB or 512kB. Bare integers are MiB.
                     type: string
                 type: object
               disk-read-payload:
@@ -3457,7 +3457,7 @@ spec:
                     type: integer
                   size:
                     description: Amount of data to read, write, or allocate, for example
-                      1MiB or 512kB.
+                      1MiB or 512kB. Bare integers are MiB.
                     type: string
                 type: object
               disk-write-payload:
@@ -3474,7 +3474,7 @@ spec:
                     type: integer
                   size:
                     description: Amount of data to read, write, or allocate, for example
-                      1MiB or 512kB.
+                      1MiB or 512kB. Bare integers are MiB.
                     type: string
                 type: object
               duration:
@@ -4348,7 +4348,7 @@ spec:
               stress-mem:
                 properties:
                   options:
-                    description: 'Deprecated: rejected on creation. Use size, workers
+                    description: 'Deprecated: rejected at admission. Use size, workers
                       and time instead.'
                     items:
                       type: string
@@ -4435,9 +4435,9 @@ spec:
             - message: process is required
               rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                 && size(self.process.process) > 0)
-            - message: signal is required
+            - message: signal must be positive
               rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                && self.process.signal != 0)
+                && self.process.signal > 0)
             - message: attack command not provided
               rule: self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.attackCmd)
                 && size(self.user_defined.attackCmd) > 0)
@@ -7866,7 +7866,7 @@ spec:
                         type: string
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   disk-read-payload:
@@ -7883,7 +7883,7 @@ spec:
                         type: integer
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   disk-write-payload:
@@ -7900,7 +7900,7 @@ spec:
                         type: integer
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   duration:
@@ -8786,7 +8786,7 @@ spec:
                   stress-mem:
                     properties:
                       options:
-                        description: 'Deprecated: rejected on creation. Use size,
+                        description: 'Deprecated: rejected at admission. Use size,
                           workers and time instead.'
                         items:
                           type: string
@@ -8874,9 +8874,9 @@ spec:
                 - message: process is required
                   rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                     && size(self.process.process) > 0)
-                - message: signal is required
+                - message: signal must be positive
                   rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                    && self.process.signal != 0)
+                    && self.process.signal > 0)
                 - message: attack command not provided
                   rule: self.action != 'user_defined' || !has(self.user_defined) ||
                     (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -11554,7 +11554,7 @@ spec:
                                   type: string
                                 size:
                                   description: Amount of data to read, write, or allocate,
-                                    for example 1MiB or 512kB.
+                                    for example 1MiB or 512kB. Bare integers are MiB.
                                   type: string
                               type: object
                             disk-read-payload:
@@ -11571,7 +11571,7 @@ spec:
                                   type: integer
                                 size:
                                   description: Amount of data to read, write, or allocate,
-                                    for example 1MiB or 512kB.
+                                    for example 1MiB or 512kB. Bare integers are MiB.
                                   type: string
                               type: object
                             disk-write-payload:
@@ -11588,7 +11588,7 @@ spec:
                                   type: integer
                                 size:
                                   description: Amount of data to read, write, or allocate,
-                                    for example 1MiB or 512kB.
+                                    for example 1MiB or 512kB. Bare integers are MiB.
                                   type: string
                               type: object
                             duration:
@@ -12511,7 +12511,7 @@ spec:
                             stress-mem:
                               properties:
                                 options:
-                                  description: 'Deprecated: rejected on creation.
+                                  description: 'Deprecated: rejected at admission.
                                     Use size, workers and time instead.'
                                   items:
                                     type: string
@@ -12603,10 +12603,9 @@ spec:
                             rule: self.action != 'process' || !has(self.process) ||
                               (has(self.process.process) && size(self.process.process)
                               > 0)
-                          - message: signal is required
+                          - message: signal must be positive
                             rule: self.action != 'process' || !has(self.process) ||
-                              (has(self.process.signal) && self.process.signal !=
-                              0)
+                              (has(self.process.signal) && self.process.signal > 0)
                           - message: attack command not provided
                             rule: self.action != 'user_defined' || !has(self.user_defined)
                               || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -14885,7 +14884,8 @@ spec:
                                       type: string
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 disk-read-payload:
@@ -14902,7 +14902,8 @@ spec:
                                       type: integer
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 disk-write-payload:
@@ -14919,7 +14920,8 @@ spec:
                                       type: integer
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 duration:
@@ -15856,7 +15858,7 @@ spec:
                                 stress-mem:
                                   properties:
                                     options:
-                                      description: 'Deprecated: rejected on creation.
+                                      description: 'Deprecated: rejected at admission.
                                         Use size, workers and time instead.'
                                       items:
                                         type: string
@@ -15951,10 +15953,10 @@ spec:
                                 rule: self.action != 'process' || !has(self.process)
                                   || (has(self.process.process) && size(self.process.process)
                                   > 0)
-                              - message: signal is required
+                              - message: signal must be positive
                                 rule: self.action != 'process' || !has(self.process)
                                   || (has(self.process.signal) && self.process.signal
-                                  != 0)
+                                  > 0)
                               - message: attack command not provided
                                 rule: self.action != 'user_defined' || !has(self.user_defined)
                                   || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -23792,7 +23794,7 @@ spec:
                         type: string
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   disk-read-payload:
@@ -23809,7 +23811,7 @@ spec:
                         type: integer
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   disk-write-payload:
@@ -23826,7 +23828,7 @@ spec:
                         type: integer
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   duration:
@@ -24712,7 +24714,7 @@ spec:
                   stress-mem:
                     properties:
                       options:
-                        description: 'Deprecated: rejected on creation. Use size,
+                        description: 'Deprecated: rejected at admission. Use size,
                           workers and time instead.'
                         items:
                           type: string
@@ -24800,9 +24802,9 @@ spec:
                 - message: process is required
                   rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                     && size(self.process.process) > 0)
-                - message: signal is required
+                - message: signal must be positive
                   rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                    && self.process.signal != 0)
+                    && self.process.signal > 0)
                 - message: attack command not provided
                   rule: self.action != 'user_defined' || !has(self.user_defined) ||
                     (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -27040,7 +27042,7 @@ spec:
                             type: string
                           size:
                             description: Amount of data to read, write, or allocate,
-                              for example 1MiB or 512kB.
+                              for example 1MiB or 512kB. Bare integers are MiB.
                             type: string
                         type: object
                       disk-read-payload:
@@ -27057,7 +27059,7 @@ spec:
                             type: integer
                           size:
                             description: Amount of data to read, write, or allocate,
-                              for example 1MiB or 512kB.
+                              for example 1MiB or 512kB. Bare integers are MiB.
                             type: string
                         type: object
                       disk-write-payload:
@@ -27074,7 +27076,7 @@ spec:
                             type: integer
                           size:
                             description: Amount of data to read, write, or allocate,
-                              for example 1MiB or 512kB.
+                              for example 1MiB or 512kB. Bare integers are MiB.
                             type: string
                         type: object
                       duration:
@@ -27972,7 +27974,7 @@ spec:
                       stress-mem:
                         properties:
                           options:
-                            description: 'Deprecated: rejected on creation. Use size,
+                            description: 'Deprecated: rejected at admission. Use size,
                               workers and time instead.'
                             items:
                               type: string
@@ -28061,9 +28063,9 @@ spec:
                     - message: process is required
                       rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                         && size(self.process.process) > 0)
-                    - message: signal is required
+                    - message: signal must be positive
                       rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                        && self.process.signal != 0)
+                        && self.process.signal > 0)
                     - message: attack command not provided
                       rule: self.action != 'user_defined' || !has(self.user_defined)
                         || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -30759,7 +30761,8 @@ spec:
                                       type: string
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 disk-read-payload:
@@ -30776,7 +30779,8 @@ spec:
                                       type: integer
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 disk-write-payload:
@@ -30793,7 +30797,8 @@ spec:
                                       type: integer
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 duration:
@@ -31730,7 +31735,7 @@ spec:
                                 stress-mem:
                                   properties:
                                     options:
-                                      description: 'Deprecated: rejected on creation.
+                                      description: 'Deprecated: rejected at admission.
                                         Use size, workers and time instead.'
                                       items:
                                         type: string
@@ -31825,10 +31830,10 @@ spec:
                                 rule: self.action != 'process' || !has(self.process)
                                   || (has(self.process.process) && size(self.process.process)
                                   > 0)
-                              - message: signal is required
+                              - message: signal must be positive
                                 rule: self.action != 'process' || !has(self.process)
                                   || (has(self.process.signal) && self.process.signal
-                                  != 0)
+                                  > 0)
                               - message: attack command not provided
                                 rule: self.action != 'user_defined' || !has(self.user_defined)
                                   || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -34130,6 +34135,7 @@ spec:
                                         size:
                                           description: Amount of data to read, write,
                                             or allocate, for example 1MiB or 512kB.
+                                            Bare integers are MiB.
                                           type: string
                                       type: object
                                     disk-read-payload:
@@ -34148,6 +34154,7 @@ spec:
                                         size:
                                           description: Amount of data to read, write,
                                             or allocate, for example 1MiB or 512kB.
+                                            Bare integers are MiB.
                                           type: string
                                       type: object
                                     disk-write-payload:
@@ -34166,6 +34173,7 @@ spec:
                                         size:
                                           description: Amount of data to read, write,
                                             or allocate, for example 1MiB or 512kB.
+                                            Bare integers are MiB.
                                           type: string
                                       type: object
                                     duration:
@@ -35122,7 +35130,7 @@ spec:
                                     stress-mem:
                                       properties:
                                         options:
-                                          description: 'Deprecated: rejected on creation.
+                                          description: 'Deprecated: rejected at admission.
                                             Use size, workers and time instead.'
                                           items:
                                             type: string
@@ -35217,10 +35225,10 @@ spec:
                                     rule: self.action != 'process' || !has(self.process)
                                       || (has(self.process.process) && size(self.process.process)
                                       > 0)
-                                  - message: signal is required
+                                  - message: signal must be positive
                                     rule: self.action != 'process' || !has(self.process)
                                       || (has(self.process.signal) && self.process.signal
-                                      != 0)
+                                      > 0)
                                   - message: attack command not provided
                                     rule: self.action != 'user_defined' || !has(self.user_defined)
                                       || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -46475,7 +46483,7 @@ spec:
                               type: string
                             size:
                               description: Amount of data to read, write, or allocate,
-                                for example 1MiB or 512kB.
+                                for example 1MiB or 512kB. Bare integers are MiB.
                               type: string
                           type: object
                         disk-read-payload:
@@ -46492,7 +46500,7 @@ spec:
                               type: integer
                             size:
                               description: Amount of data to read, write, or allocate,
-                                for example 1MiB or 512kB.
+                                for example 1MiB or 512kB. Bare integers are MiB.
                               type: string
                           type: object
                         disk-write-payload:
@@ -46509,7 +46517,7 @@ spec:
                               type: integer
                             size:
                               description: Amount of data to read, write, or allocate,
-                                for example 1MiB or 512kB.
+                                for example 1MiB or 512kB. Bare integers are MiB.
                               type: string
                           type: object
                         duration:
@@ -47420,7 +47428,7 @@ spec:
                         stress-mem:
                           properties:
                             options:
-                              description: 'Deprecated: rejected on creation. Use
+                              description: 'Deprecated: rejected at admission. Use
                                 size, workers and time instead.'
                               items:
                                 type: string
@@ -47509,9 +47517,9 @@ spec:
                       - message: process is required
                         rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                           && size(self.process.process) > 0)
-                      - message: signal is required
+                      - message: signal must be positive
                         rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                          && self.process.signal != 0)
+                          && self.process.signal > 0)
                       - message: attack command not provided
                         rule: self.action != 'user_defined' || !has(self.user_defined)
                           || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -49776,7 +49784,7 @@ spec:
                                   type: string
                                 size:
                                   description: Amount of data to read, write, or allocate,
-                                    for example 1MiB or 512kB.
+                                    for example 1MiB or 512kB. Bare integers are MiB.
                                   type: string
                               type: object
                             disk-read-payload:
@@ -49793,7 +49801,7 @@ spec:
                                   type: integer
                                 size:
                                   description: Amount of data to read, write, or allocate,
-                                    for example 1MiB or 512kB.
+                                    for example 1MiB or 512kB. Bare integers are MiB.
                                   type: string
                               type: object
                             disk-write-payload:
@@ -49810,7 +49818,7 @@ spec:
                                   type: integer
                                 size:
                                   description: Amount of data to read, write, or allocate,
-                                    for example 1MiB or 512kB.
+                                    for example 1MiB or 512kB. Bare integers are MiB.
                                   type: string
                               type: object
                             duration:
@@ -50733,7 +50741,7 @@ spec:
                             stress-mem:
                               properties:
                                 options:
-                                  description: 'Deprecated: rejected on creation.
+                                  description: 'Deprecated: rejected at admission.
                                     Use size, workers and time instead.'
                                   items:
                                     type: string
@@ -50825,10 +50833,9 @@ spec:
                             rule: self.action != 'process' || !has(self.process) ||
                               (has(self.process.process) && size(self.process.process)
                               > 0)
-                          - message: signal is required
+                          - message: signal must be positive
                             rule: self.action != 'process' || !has(self.process) ||
-                              (has(self.process.signal) && self.process.signal !=
-                              0)
+                              (has(self.process.signal) && self.process.signal > 0)
                           - message: attack command not provided
                             rule: self.action != 'user_defined' || !has(self.user_defined)
                               || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)

@@ -1361,7 +1361,7 @@ export interface V1alpha1DiskFillSpec {
    * +kubebuilder:validation:MinLength=1
    */
   path?: string
-  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
+  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB. */
   size?: string
 }
 
@@ -1374,7 +1374,7 @@ export interface V1alpha1DiskPayloadSpec {
   path?: string
   /** Number of concurrent read or write processes. Specify a value from 1 to 255. */
   'payload-process-num'?: number
-  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. */
+  /** Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB. */
   size?: string
 }
 

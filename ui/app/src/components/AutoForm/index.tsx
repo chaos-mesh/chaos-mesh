@@ -211,7 +211,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               key={_label}
               name={_label}
               label={label}
-              defaultValue={defaultSave ? '' : value}
+              {...(defaultSave ? { value: getIn(values, _label) ?? '' } : { defaultValue: value })}
               displayEmpty={defaultSave}
               helperText={errorAndTouch ? error : helperText}
               error={errorAndTouch}

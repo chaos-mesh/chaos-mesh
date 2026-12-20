@@ -977,8 +977,7 @@ const diskPhysicCommon: Spec = {
     field: 'text',
     label: 'Size',
     value: '',
-    helperText:
-      'The supported formats of the size are: c(=1), w(=2), kB(=1000), K(=1024), MB(=1000*1000), M(=1024*1024), GB and so on.',
+    helperText: hostFieldHelp('disk-fill', 'size'),
   },
   path: {
     field: 'text',

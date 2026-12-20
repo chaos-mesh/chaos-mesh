@@ -662,9 +662,10 @@ var (
 )
 
 // ParseUnit checks the disk size against the positive signed byte range used by chaosd.
+// Bare integers are MiB.
 func ParseUnit(s string) (uint64, error) {
 	if _, err := strconv.Atoi(s); err == nil {
-		s += "B"
+		s += "M"
 	}
 	for _, unitMap := range []map[string]float64{shortBinaryUnitMap, binaryUnitMap, decimalUnitMap} {
 		n, err := units.ParseUnit(s, unitMap)

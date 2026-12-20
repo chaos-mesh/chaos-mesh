@@ -558,7 +558,7 @@ definitions:
         type: string
       size:
         description: Amount of data to read, write, or allocate, for example 1MiB
-          or 512kB.
+          or 512kB. Bare integers are MiB.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DiskPayloadSpec:
@@ -575,7 +575,7 @@ definitions:
         type: integer
       size:
         description: Amount of data to read, write, or allocate, for example 1MiB
-          or 512kB.
+          or 512kB. Bare integers are MiB.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DuplicateSpec:

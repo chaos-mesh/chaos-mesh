@@ -3320,7 +3320,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "size": {
-                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
                     "type": "string"
                 }
             }
@@ -3337,7 +3337,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "size": {
-                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
                     "type": "string"
                 }
             }
