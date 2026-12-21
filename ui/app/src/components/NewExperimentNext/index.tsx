@@ -67,6 +67,9 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
   const fillExperiment = (original: any) => {
     const { env, data } = parseYAML(original)
     const { kind, basic, spec } = data
+    if (panel === 'existing' && env === 'physic' && 'uid' in basic.spec) {
+      delete basic.spec.uid
+    }
 
     let action = spec.action ?? ''
     if (kind === 'HTTPChaos') {

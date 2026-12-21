@@ -18,22 +18,28 @@ package v1alpha1
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"net"
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
 
 	"github.com/alecthomas/units"
+	"github.com/dustin/go-humanize"
 	"github.com/google/uuid"
 	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
-func (in *PhysicalMachineChaosSpec) Default(_ any, _ *reflect.StructField) {
+func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 	if in == nil {
 		return
 	}
 
-	if in.UID == nil {
+	// A template may be used for many runs. Assign an ID only to a concrete experiment.
+	if _, actual := root.(*PhysicalMachineChaos); actual && in.UID == nil {
 		in.UID = new(uuid.New().String())
 	}
 
@@ -48,26 +54,14 @@ func (in *PhysicalMachineChaosSpec) Default(_ any, _ *reflect.StructField) {
 func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 
-	// make sure the configuration corresponding to action is not empty
-	var inInterface map[string]any
-	inrec, err := json.Marshal(in)
-	if err != nil {
-		allErrs = append(allErrs,
-			field.Invalid(path.Child("spec"), in, err.Error()))
+	if in.Duration != nil {
+		if d, err := time.ParseDuration(*in.Duration); err != nil || d <= 0 {
+			allErrs = append(allErrs, field.Invalid(path.Child("duration"), *in.Duration, "duration must be positive, e.g. 30s"))
+		}
 	}
 
-	err = json.Unmarshal(inrec, &inInterface)
-	if err != nil {
-		allErrs = append(allErrs,
-			field.Invalid(path.Child("spec"), in, err.Error()))
-	}
-
-	skipConfigCheck := false
-	if _, ok := inInterface[string(in.Action)]; !ok {
-		skipConfigCheck = true
-		allErrs = append(allErrs,
-			field.Invalid(path.Child("spec"), in,
-				"the configuration corresponding to action is required"))
+	if in.UID != nil && uuid.Validate(*in.UID) != nil {
+		allErrs = append(allErrs, field.Invalid(path.Child("uid"), *in.UID, "provide a valid UUID or omit uid to generate one automatically"))
 	}
 
 	if len(in.Address) == 0 && in.Selector.Empty() {
@@ -86,8 +80,18 @@ func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.Erro
 		}
 	}
 
-	if skipConfigCheck {
-		return allErrs
+	// Verify that the selected action has a configuration before dereferencing it.
+	actionPath := path.Child(string(in.Action))
+	data, err := json.Marshal(in.ExpInfo)
+	if err != nil {
+		return append(allErrs, field.InternalError(actionPath, err))
+	}
+	var configured map[string]json.RawMessage
+	if err := json.Unmarshal(data, &configured); err != nil {
+		return append(allErrs, field.InternalError(actionPath, err))
+	}
+	if _, ok := configured[string(in.Action)]; !ok {
+		return append(allErrs, field.Required(actionPath, "the configuration corresponding to action is required"))
 	}
 
 	var validateConfigErr error
@@ -103,11 +107,11 @@ func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.Erro
 	case PMDiskFillAction:
 		validateConfigErr = validateDiskFillAction(in.DiskFill)
 	case PMNetworkCorruptAction:
-		validateConfigErr = validateNetworkCorruptAction(in.NetworkCorrupt)
+		validateConfigErr = validateNetworkPercent(&in.NetworkCorrupt.NetworkCommonSpec, in.NetworkCorrupt.Percent)
 	case PMNetworkDuplicateAction:
-		validateConfigErr = validateNetworkDuplicateAction(in.NetworkDuplicate)
+		validateConfigErr = validateNetworkPercent(&in.NetworkDuplicate.NetworkCommonSpec, in.NetworkDuplicate.Percent)
 	case PMNetworkLossAction:
-		validateConfigErr = validateNetworkLossAction(in.NetworkLoss)
+		validateConfigErr = validateNetworkPercent(&in.NetworkLoss.NetworkCommonSpec, in.NetworkLoss.Percent)
 	case PMNetworkDelayAction:
 		validateConfigErr = validateNetworkDelayAction(in.NetworkDelay)
 	case PMNetworkPartitionAction:
@@ -145,36 +149,56 @@ func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.Erro
 	case PMRedisPenetrationAction:
 		validateConfigErr = validateRedisPenetrationAction(in.RedisPenetration)
 	case PMRedisSentinelStopAction:
-		validateConfigErr = validateRedisSentinelStopAction(in.RedisSentinelStop)
+		validateConfigErr = validateRedisSentinelAction(&in.RedisSentinelStop.RedisCommonSpec, in.RedisSentinelStop.Conf)
 	case PMRedisSentinelRestartAction:
-		validateConfigErr = validateRedisSentinelRestartAction(in.RedisSentinelRestart)
+		validateConfigErr = validateRedisSentinelAction(&in.RedisSentinelRestart.RedisCommonSpec, in.RedisSentinelRestart.Conf)
 	case PMKafkaFillAction:
 		validateConfigErr = validateKafkaFillAction(in.KafkaFill)
 	case PMKafkaFloodAction:
 		validateConfigErr = validateKafkaFloodAction(in.KafkaFlood)
 	case PMKafkaIOAction:
 		validateConfigErr = validateKafkaIOAction(in.KafkaIO)
+	case PMHTTPAbortAction:
+		validateConfigErr = validateHTTPProxy(&in.HTTPAbort.HTTPCommonSpec)
+	case PMHTTPDelayAction:
+		validateConfigErr = validateHTTPProxy(&in.HTTPDelay.HTTPCommonSpec)
+		if validateConfigErr == nil {
+			validateConfigErr = validateNonNegativeDuration("delay", in.HTTPDelay.Delay)
+		}
+	case PMHTTPConfigAction:
+		if !strings.HasSuffix(in.HTTPConfig.FilePath, ".json") {
+			validateConfigErr = errors.New("file_path must specify a .json file")
+		}
+	case PMHTTPRequestAction:
+		if in.HTTPRequest.URL == "" {
+			validateConfigErr = errors.New("url is required")
+		} else if in.HTTPRequest.Count <= 0 {
+			validateConfigErr = errors.New("count must be positive")
+		}
 	case PMFileCreateAction:
-		validateConfigErr = validateFileCreateAction(in.FileCreate)
+		validateConfigErr = validateFileTarget(in.FileCreate.FileName, in.FileCreate.DirName)
 	case PMFileModifyPrivilegeAction:
 		validateConfigErr = validateFileModifyPrivilegeAction(in.FileModifyPrivilege)
 	case PMFileDeleteAction:
-		validateConfigErr = validateFileDeleteAction(in.FileDelete)
+		validateConfigErr = validateFileTarget(in.FileDelete.FileName, in.FileDelete.DirName)
 	case PMFileRenameAction:
 		validateConfigErr = validateFileRenameAction(in.FileRename)
 	case PMFileAppendAction:
 		validateConfigErr = validateFileAppendAction(in.FileAppend)
 	case PMFileReplaceAction:
 		validateConfigErr = validateFileReplaceAction(in.FileReplace)
+	case PMVMAction:
+		if strings.TrimSpace(in.VM.VMName) == "" {
+			validateConfigErr = errors.New("vm-name is required")
+		}
 	case PMUserDefinedAction:
 		validateConfigErr = validateUserDefinedAction(in.UserDefined)
 	default:
 	}
 
 	if validateConfigErr != nil {
-		allErrs = append(allErrs,
-			field.Invalid(path.Child("spec"), in,
-				validateConfigErr.Error()))
+		// The action can contain credentials. Do not echo the full spec in errors.
+		allErrs = append(allErrs, field.Invalid(actionPath, field.OmitValueType{}, validateConfigErr.Error()))
 	}
 
 	return allErrs
@@ -192,13 +216,37 @@ func validateStressCPUAction(spec *StressCPUSpec) error {
 	return nil
 }
 
+func validateNonNegativeDuration(name, value string) error {
+	if d, err := time.ParseDuration(value); err != nil || d < 0 {
+		return errors.Errorf("%s must be a non-negative duration", name)
+	}
+	return nil
+}
+
 func validateStressMemAction(spec *StressMemorySpec) error {
+	if spec.Options != nil {
+		return errors.New("memory stress no longer accepts options. Use size, workers and time directly")
+	}
 	if len(spec.Size) == 0 {
 		return errors.New("size is required")
 	}
 
-	if _, err := ParseUnit(spec.Size); err != nil {
-		return err
+	workers := 1
+	if spec.Workers != nil {
+		workers = *spec.Workers
+	}
+	if workers <= 0 {
+		return errors.New("workers must be positive")
+	}
+	size, err := humanize.ParseBytes(spec.Size)
+	if err != nil || strings.IndexFunc(spec.Size, unicode.IsSpace) >= 0 {
+		return errors.New("size must be a fixed byte size without spaces, e.g. 100MiB")
+	}
+	if perWorker := size / uint64(workers); perWorker == 0 || perWorker > math.MaxInt {
+		return errors.New("size must provide a positive byte count per worker that fits in int")
+	}
+	if spec.Time != nil {
+		return validateNonNegativeDuration("time", *spec.Time)
 	}
 
 	return nil
@@ -213,8 +261,12 @@ func validateDiskPayloadAction(spec *DiskPayloadSpec) error {
 		return errors.New("size is required")
 	}
 
-	if _, err := ParseUnit(spec.Size); err != nil {
+	size, err := ParseUnit(spec.Size)
+	if err != nil {
 		return err
+	}
+	if size < uint64(spec.PayloadProcessNum) {
+		return errors.New("size must provide at least one byte per process")
 	}
 
 	return nil
@@ -225,10 +277,27 @@ func validateDiskFillAction(spec *DiskFillSpec) error {
 		return errors.New("size is required")
 	}
 
-	if _, err := ParseUnit(spec.Size); err != nil {
-		return err
-	}
+	_, err := ParseUnit(spec.Size)
+	return err
+}
 
+func validateNetworkTargets(addresses, protocol string) error {
+	switch protocol {
+	case "", "tcp", "udp", "icmp", "all":
+	default:
+		return errors.New("ip-protocol must be tcp, udp, icmp or all")
+	}
+	if addresses == "" {
+		return nil
+	}
+	for address := range strings.SplitSeq(addresses, ",") {
+		if net.ParseIP(address) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(address); err != nil {
+			return errors.New("ip-address must contain comma-separated IP addresses or CIDRs")
+		}
+	}
 	return nil
 }
 
@@ -241,39 +310,35 @@ func validateNetworkCommon(spec *NetworkCommonSpec) error {
 		return errors.New("device is required")
 	}
 
-	return nil
+	for _, ports := range []string{spec.SourcePort, spec.EgressPort} {
+		if ports == "" {
+			continue
+		}
+		if spec.IPProtocol != "tcp" && spec.IPProtocol != "udp" {
+			return errors.New("source-port and egress-port require ip-protocol tcp or udp")
+		}
+		for item := range strings.SplitSeq(ports, ",") {
+			start, end, isRange := strings.Cut(item, ":")
+			first, err := strconv.ParseUint(start, 10, 16)
+			if err != nil {
+				return errors.New("source-port and egress-port must be between 0 and 65535")
+			}
+			if isRange {
+				if last, err := strconv.ParseUint(end, 10, 16); err != nil || last < first {
+					return errors.New("invalid source-port or egress-port range")
+				}
+			}
+		}
+	}
+	return validateNetworkTargets(spec.IPAddress, spec.IPProtocol)
 }
 
-func validateNetworkCorruptAction(spec *NetworkCorruptSpec) error {
-	if err := validateNetworkCommon(&spec.NetworkCommonSpec); err != nil {
+func validateNetworkPercent(spec *NetworkCommonSpec, percent string) error {
+	if err := validateNetworkCommon(spec); err != nil {
 		return err
 	}
 
-	if !CheckPercent(spec.Percent, false) {
-		return errors.New("percent is invalid")
-	}
-
-	return nil
-}
-
-func validateNetworkDuplicateAction(spec *NetworkDuplicateSpec) error {
-	if err := validateNetworkCommon(&spec.NetworkCommonSpec); err != nil {
-		return err
-	}
-
-	if !CheckPercent(spec.Percent, false) {
-		return errors.New("percent is invalid")
-	}
-
-	return nil
-}
-
-func validateNetworkLossAction(spec *NetworkLossSpec) error {
-	if err := validateNetworkCommon(&spec.NetworkCommonSpec); err != nil {
-		return err
-	}
-
-	if !CheckPercent(spec.Percent, false) {
+	if !CheckPercent(percent, false) {
 		return errors.New("percent is invalid")
 	}
 
@@ -285,8 +350,13 @@ func validateNetworkDelayAction(spec *NetworkDelaySpec) error {
 		return err
 	}
 
-	if len(spec.Latency) == 0 {
-		return errors.New("latency is invalid")
+	if err := validateNonNegativeDuration("latency", spec.Latency); err != nil {
+		return err
+	}
+	if spec.Jitter != nil {
+		if err := validateNonNegativeDuration("jitter", *spec.Jitter); err != nil {
+			return err
+		}
 	}
 
 	if len(spec.AcceptTCPFlags) > 0 && spec.IPProtocol != "tcp" {
@@ -305,54 +375,116 @@ func validateNetworkPartitionAction(spec *NetworkPartitionSpec) error {
 		return errors.New("one of ip-address and hostname is required")
 	}
 
-	if spec.Direction != "to" && spec.Direction != "from" {
-		return errors.New("direction should be one of 'to' and 'from'")
+	if spec.Direction != "to" && spec.Direction != "from" && spec.Direction != "both" {
+		return errors.New("direction must be 'to', 'from' or 'both'")
 	}
 
 	if len(spec.AcceptTCPFlags) > 0 && spec.IPProtocol != "tcp" {
 		return errors.New("protocol should be 'tcp' when set accept-tcp-flags")
 	}
 
-	return nil
+	return validateNetworkTargets(spec.IPAddress, spec.IPProtocol)
+}
+
+// chaosd converts these byte rates to uint64 using powers of 1024.
+func validBandwidthRate(rate string) bool {
+	rate = strings.ToLower(rate)
+	for _, unit := range []struct {
+		suffix string
+		shift  uint
+	}{{"tbps", 40}, {"gbps", 30}, {"mbps", 20}, {"kbps", 10}, {"bps", 0}} {
+		if value, ok := strings.CutSuffix(rate, unit.suffix); ok {
+			n, err := strconv.ParseUint(value, 10, 64)
+			return err == nil && n > 0 && n <= math.MaxUint64>>unit.shift
+		}
+	}
+	return false
 }
 
 func validateNetworkBandwidthAction(spec *NetworkBandwidthSpec) error {
-	if len(spec.Device) == 0 {
+	if strings.TrimSpace(spec.Device) == "" {
 		return errors.New("device is required")
 	}
 
 	if len(spec.Rate) == 0 || spec.Limit == 0 || spec.Buffer == 0 {
-		return errors.Errorf("rate, limit and buffer both are required when action is bandwidth")
+		return errors.New("rate, limit and buffer are required")
+	}
+	if !validBandwidthRate(spec.Rate) {
+		return errors.New("rate must be positive with a bps, kbps, mbps, gbps or tbps suffix and no spaces, e.g. 10mbps")
+	}
+	if (spec.Peakrate == nil) != (spec.Minburst == nil) {
+		return errors.New("peakrate and minburst must be set together")
+	}
+	if spec.Peakrate != nil && (*spec.Peakrate == 0 || *spec.Minburst == 0) {
+		return errors.New("peakrate and minburst must be positive")
 	}
 
-	return nil
+	return validateNetworkTargets(spec.IPAddress, "")
 }
 
 func validateNetworkDNSAction(spec *NetworkDNSSpec) error {
-	if (len(spec.DNSDomainName) != 0 && len(spec.DNSIp) == 0) || (len(spec.DNSDomainName) == 0 && len(spec.DNSIp) != 0) {
-		return errors.Errorf("DNS host %s must match a DNS ip %s", spec.DNSDomainName, spec.DNSIp)
+	if (spec.DNSDomainName == "") != (spec.DNSIp == "") {
+		return errors.New("dns-domain-name and dns-ip must be set together")
+	}
+	if spec.DNSServer == "" && spec.DNSIp == "" {
+		return errors.New("specify dns-server or both dns-domain-name and dns-ip")
+	}
+	if spec.DNSServer != "" && net.ParseIP(spec.DNSServer) == nil {
+		return errors.New("dns-server must be a single IP address")
+	}
+	if spec.DNSIp != "" && net.ParseIP(spec.DNSIp) == nil {
+		return errors.New("dns-ip must be a single IP address")
+	}
+	for _, r := range spec.DNSDomainName {
+		if r == '#' || r == ',' || unicode.IsSpace(r) || unicode.IsControl(r) {
+			return errors.New("dns-domain-name must be a single hostname")
+		}
 	}
 
 	return nil
 }
 
+// Both network-down and network-flood accept Go durations and bare seconds.
+func parseNetworkDuration(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, errors.New("duration is required")
+	}
+	if d, err := time.ParseDuration(value); err == nil && d > 0 {
+		return d, nil
+	}
+	seconds, err := strconv.ParseFloat(value, 64)
+	nanos := seconds * float64(time.Second)
+	if err != nil || !(nanos >= 1 && nanos < float64(math.MaxInt64)) {
+		return 0, errors.New("duration must be a positive duration or seconds, e.g. 30s or 30")
+	}
+	return time.Duration(nanos), nil
+}
+
 func validateNetworkFlood(spec *NetworkFloodSpec) error {
-	if len(spec.IPAddress) == 0 {
-		return errors.New("ip-address is required")
+	if net.ParseIP(spec.IPAddress) == nil {
+		return errors.New("ip-address must be a single IP address")
 	}
 
-	if len(spec.Port) == 0 {
-		return errors.New("port is required")
+	if port, err := strconv.ParseUint(spec.Port, 10, 16); err != nil || port == 0 {
+		return errors.New("port must be between 1 and 65535")
 	}
 
-	if len(spec.Rate) == 0 {
-		return errors.New("rate is required")
+	// Check only the mean rate. Pass the unit and optional deviation through to iperf.
+	mean, _, _ := strings.Cut(spec.Rate, ",")
+	number := strings.TrimRightFunc(mean, unicode.IsLetter)
+	rate, err := strconv.ParseFloat(number, 64)
+	if err != nil || !(rate > 0) || math.IsInf(rate, 0) || strings.Contains(number, "_") || strings.IndexFunc(spec.Rate, unicode.IsSpace) != -1 {
+		return errors.New("rate must be positive, e.g. 1m or 1000pps")
 	}
 
-	if len(spec.Duration) == 0 {
-		return errors.New("duration is required")
+	duration, err := parseNetworkDuration(spec.Duration)
+	if err != nil {
+		return err
 	}
-
+	// iperf 2 stores the duration in whole centiseconds.
+	if duration < 10*time.Millisecond {
+		return errors.New("duration must be at least 10ms")
+	}
 	return nil
 }
 
@@ -360,11 +492,8 @@ func validateNetworkDownAction(spec *NetworkDownSpec) error {
 	if len(spec.Device) == 0 {
 		return errors.New("device is required")
 	}
-	if len(spec.Duration) == 0 {
-		return errors.New("duration is required")
-	}
-
-	return nil
+	_, err := parseNetworkDuration(spec.Duration)
+	return err
 }
 
 func validateProcessAction(spec *ProcessSpec) error {
@@ -372,8 +501,8 @@ func validateProcessAction(spec *ProcessSpec) error {
 		return errors.New("process is required")
 	}
 
-	if spec.Signal == 0 {
-		return errors.New("signal is required")
+	if spec.Signal <= 0 {
+		return errors.New("signal must be positive")
 	}
 
 	return nil
@@ -420,8 +549,8 @@ func validateJVMLatencyAction(spec *JVMLatencySpec) error {
 		return err
 	}
 
-	if spec.LatencyDuration == 0 {
-		return errors.New("latency is required")
+	if spec.LatencyDuration <= 0 {
+		return errors.New("latency must be positive")
 	}
 
 	return nil
@@ -448,6 +577,12 @@ func validateJVMStressAction(spec *JVMStressSpec) error {
 		return err
 	}
 
+	if spec.CPUCount < 0 {
+		return errors.New("cpu-count cannot be negative")
+	}
+	if spec.MemoryType != "" && spec.MemoryType != "heap" && spec.MemoryType != "stack" {
+		return errors.New("mem-type must be heap or stack")
+	}
 	if spec.CPUCount == 0 && len(spec.MemoryType) == 0 {
 		return errors.New("one of cpu-count and mem-type is required")
 	}
@@ -476,8 +611,11 @@ func validateJVMMySQLAction(spec *PMJVMMySQLSpec) error {
 		return err
 	}
 
-	if len(spec.MySQLConnectorVersion) == 0 {
-		return errors.New("MySQL connector version not provided")
+	if spec.MySQLConnectorVersion != "5" && spec.MySQLConnectorVersion != "8" {
+		return errors.New("mysqlConnectorVersion must be 5 or 8")
+	}
+	if spec.LatencyDuration < 0 {
+		return errors.New("latency cannot be negative")
 	}
 
 	if len(spec.ThrowException) == 0 && spec.LatencyDuration == 0 {
@@ -486,6 +624,7 @@ func validateJVMMySQLAction(spec *PMJVMMySQLSpec) error {
 
 	return nil
 }
+
 func validateClockAction(spec *ClockSpec) error {
 	if err := CheckPid(spec.Pid); err != nil {
 		return err
@@ -493,6 +632,20 @@ func validateClockAction(spec *ClockSpec) error {
 
 	if len(spec.TimeOffset) == 0 {
 		return errors.New("time-offset is required")
+	}
+	if _, err := time.ParseDuration(spec.TimeOffset); err != nil {
+		return errors.New("time-offset must be a duration")
+	}
+	if spec.ClockIdsSlice != nil {
+		for id := range strings.SplitSeq(*spec.ClockIdsSlice, ",") {
+			switch id {
+			case "CLOCK_REALTIME", "CLOCK_MONOTONIC", "CLOCK_PROCESS_CPUTIME_ID", "CLOCK_THREAD_CPUTIME_ID",
+				"CLOCK_MONOTONIC_RAW", "CLOCK_REALTIME_COARSE", "CLOCK_MONOTONIC_COARSE", "CLOCK_BOOTTIME",
+				"CLOCK_REALTIME_ALARM", "CLOCK_BOOTTIME_ALARM":
+			default:
+				return errors.Errorf("unknown clock id %q in clock-ids-slice", id)
+			}
+		}
 	}
 
 	return nil
@@ -524,11 +677,7 @@ func CheckPercent(p string, allowZero bool) bool {
 		return false
 	}
 
-	if v < 0 || v > 100 {
-		return false
-	}
-
-	return true
+	return v >= 0 && v <= 100
 }
 
 var (
@@ -538,22 +687,21 @@ var (
 	decimalUnitMap     = units.MakeUnitMap("B", "c", 1000)
 )
 
-// ParseUnit parse a digit with unit such as "K" , "KiB", "KB", "c", "MiB", "MB", "M".
-// If input string is a digit without unit ,
-// it will be regarded as a digit with unit M(1024*1024 bytes).
+// ParseUnit checks the disk size against the positive signed byte range used by chaosd.
+// Bare integers are MiB.
 func ParseUnit(s string) (uint64, error) {
 	if _, err := strconv.Atoi(s); err == nil {
-		s += "B"
+		s += "M"
 	}
-	if n, err := units.ParseUnit(s, shortBinaryUnitMap); err == nil {
-		return uint64(n), nil
-	}
-
-	if n, err := units.ParseUnit(s, binaryUnitMap); err == nil {
-		return uint64(n), nil
-	}
-
-	if n, err := units.ParseUnit(s, decimalUnitMap); err == nil {
+	for _, unitMap := range []map[string]float64{shortBinaryUnitMap, binaryUnitMap, decimalUnitMap} {
+		n, err := units.ParseUnit(s, unitMap)
+		if err != nil {
+			continue
+		}
+		// units converts via float64, which can round to either signed limit at 2^63.
+		if n <= 0 || n == math.MaxInt64 {
+			return 0, errors.New("disk size must be positive and fit in int64")
+		}
 		return uint64(n), nil
 	}
 	return 0, errors.Wrapf(errInvalidValue, "unknown unit %s", s)
@@ -573,7 +721,7 @@ func (in *NetworkBandwidthSpec) Validate(_ any, path *field.Path) field.ErrorLis
 var ValidOptions = map[string]bool{"XX": true, "NX": true, "GT": true, "LT": true}
 
 func validateRedisCommonAction(spec *RedisCommonSpec) error {
-	if len(spec.Addr) == 0 {
+	if strings.TrimSpace(spec.Addr) == "" {
 		return errors.New("addr of redis server is required")
 	}
 
@@ -585,6 +733,12 @@ func validateRedisExpirationAction(spec *RedisExpirationSpec) error {
 		return err
 	}
 
+	if spec.Expiration == "" {
+		return errors.New("expiration is required")
+	}
+	if err := validateNonNegativeDuration("expiration", spec.Expiration); err != nil {
+		return err
+	}
 	if spec.Option != "" && !ValidOptions[spec.Option] {
 		return errors.New("option invalid")
 	}
@@ -592,13 +746,39 @@ func validateRedisExpirationAction(spec *RedisExpirationSpec) error {
 	return nil
 }
 
+// Redis uses decimal multiples for k/m/g and binary multiples for kb/mb/gb.
+var redisSizeUnits = map[string]uint64{
+	"": 1, "b": 1,
+	"k": 1_000, "m": 1_000_000, "g": 1_000_000_000,
+	"kb": 1 << 10, "mb": 1 << 20, "gb": 1 << 30,
+}
+
 func validateRedisCacheLimitAction(spec *RedisCacheLimitSpec) error {
 	if err := validateRedisCommonAction(&spec.RedisCommonSpec); err != nil {
 		return err
 	}
 
-	if spec.Size != nil && *spec.Size != "0" && spec.Percent != nil {
-		return errors.New("only one of size and percent can be set")
+	if (spec.Size == nil) == (spec.Percent == nil) {
+		return errors.New("exactly one of cacheSize and percent is required")
+	}
+	if spec.Size != nil {
+		size := *spec.Size
+		if size == "0" {
+			return nil
+		}
+		suffix := strings.TrimLeft(size, "0123456789")
+		unit, ok := redisSizeUnits[strings.ToLower(suffix)]
+		n, err := strconv.ParseUint(strings.TrimSuffix(size, suffix), 10, 64)
+		if !ok || err != nil || n == 0 || n > math.MaxUint64/unit {
+			return errors.New("cacheSize must be a positive Redis size such as 100mb, or 0 to remove the limit")
+		}
+		return nil
+	}
+	// Redis scales the original limit and therefore allows percentages above 100.
+	number, ok := strings.CutSuffix(*spec.Percent, "%")
+	percent, err := strconv.ParseFloat(number, 64)
+	if !ok || err != nil || !(percent > 0) || math.IsInf(percent, 0) {
+		return errors.New("percent must be a positive percentage such as 50% or 125%")
 	}
 
 	return nil
@@ -609,43 +789,60 @@ func validateRedisPenetrationAction(spec *RedisPenetrationSpec) error {
 		return err
 	}
 
-	if spec.RequestNum == 0 {
-		return errors.New("requestNum is required")
+	if spec.RequestNum <= 0 {
+		return errors.New("requestNum must be positive")
 	}
 
 	return nil
 }
 
-func validateRedisSentinelStopAction(spec *RedisSentinelStopSpec) error {
-	return validateRedisCommonAction(&spec.RedisCommonSpec)
-}
-
-func validateRedisSentinelRestartAction(spec *RedisSentinelRestartSpec) error {
-	if err := validateRedisCommonAction(&spec.RedisCommonSpec); err != nil {
+func validateRedisSentinelAction(spec *RedisCommonSpec, conf string) error {
+	if err := validateRedisCommonAction(spec); err != nil {
 		return err
 	}
 
-	if len(spec.Conf) == 0 {
-		return errors.New("conf is required to restart the sentinel")
+	if strings.TrimSpace(conf) == "" {
+		return errors.New("conf is required")
 	}
 
 	return nil
 }
 
 func validateKafkaCommonAction(spec *KafkaCommonSpec) error {
-	if spec.Host == "" {
+	if strings.TrimSpace(spec.Host) == "" {
 		return errors.New("host is required")
 	}
 
 	if spec.Port == 0 {
 		return errors.New("port is required")
 	}
+	if strings.TrimSpace(spec.Topic) == "" {
+		return errors.New("topic is required")
+	}
+	switch spec.AuthMechanism {
+	case "":
+		if spec.Username != "" {
+			return errors.New("authMechanism is required when username is set")
+		}
+	case "sasl/plain", "sasl/scram-sha-256", "sasl/scram-sha-512":
+	default:
+		return errors.New("authMechanism must be sasl/plain, sasl/scram-sha-256 or sasl/scram-sha-512")
+	}
+	return nil
+}
 
+func validateKafkaProducer(spec *KafkaCommonSpec, messageSize uint) error {
+	if err := validateKafkaCommonAction(spec); err != nil {
+		return err
+	}
+	if messageSize == 0 || messageSize > math.MaxInt {
+		return errors.New("messageSize must be a positive integer that fits in int")
+	}
 	return nil
 }
 
 func validateKafkaFillAction(spec *KafkaFillSpec) error {
-	if err := validateKafkaCommonAction(&spec.KafkaCommonSpec); err != nil {
+	if err := validateKafkaProducer(&spec.KafkaCommonSpec, spec.MessageSize); err != nil {
 		return err
 	}
 
@@ -653,38 +850,69 @@ func validateKafkaFillAction(spec *KafkaFillSpec) error {
 		return errors.New("max bytes is required")
 	}
 
-	if spec.ReloadCommand == "" {
+	if strings.TrimSpace(spec.ReloadCommand) == "" {
 		return errors.New("reload command is required")
+	}
+	if strings.TrimSpace(spec.ConfigFile) == "" {
+		return errors.New("configFile is required")
 	}
 
 	return nil
 }
 
 func validateKafkaFloodAction(spec *KafkaFloodSpec) error {
-	if err := validateKafkaCommonAction(&spec.KafkaCommonSpec); err != nil {
+	if err := validateKafkaProducer(&spec.KafkaCommonSpec, spec.MessageSize); err != nil {
 		return err
 	}
 
-	if spec.Threads == 0 {
-		return errors.New("threads is required")
+	if spec.Threads == 0 || spec.Threads > math.MaxInt {
+		return errors.New("threads must be a positive integer that fits in int")
 	}
 
 	return nil
 }
 
 func validateKafkaIOAction(spec *KafkaIOSpec) error {
+	if err := validateKafkaCommonAction(&KafkaCommonSpec{
+		Host: spec.Host, Port: spec.Port, Topic: spec.Topic,
+		Username: spec.Username, AuthMechanism: spec.AuthMechanism,
+	}); err != nil {
+		return err
+	}
 	if !spec.NonReadable && !spec.NonWritable {
 		return errors.New("at least one of non-readable or non-writable is required")
+	}
+	if strings.TrimSpace(spec.ConfigFile) == "" {
+		return errors.New("configFile is required")
 	}
 
 	return nil
 }
 
-func validateFileCreateAction(spec *FileCreateSpec) error {
-	if spec.FileName == nil && spec.DirName == nil {
-		return errors.New("one of file-name and dir-name is required")
+func validateHTTPProxy(spec *HTTPCommonSpec) error {
+	if spec.Target != "Request" && spec.Target != "Response" {
+		return errors.New("target must be Request or Response")
 	}
+	if len(spec.ProxyPorts) == 0 {
+		return errors.New("proxy_ports must include at least one port")
+	}
+	for _, port := range spec.ProxyPorts {
+		if port < 1 || port > 65535 {
+			return errors.New("proxy_ports must be between 1 and 65535")
+		}
+	}
+	if spec.Code != nil {
+		if code, err := strconv.Atoi(*spec.Code); err != nil || code < 100 || code > 599 {
+			return errors.New("code must be an HTTP status between 100 and 599")
+		}
+	}
+	return nil
+}
 
+func validateFileTarget(fileName, dirName *string) error {
+	if (fileName == nil) == (dirName == nil) {
+		return errors.New("exactly one of file-name and dir-name is required")
+	}
 	return nil
 }
 
@@ -693,16 +921,10 @@ func validateFileModifyPrivilegeAction(spec *FileModifyPrivilegeSpec) error {
 		return errors.New("file name is required")
 	}
 
-	if spec.Privilege == 0 {
-		return errors.New("file privilege is required")
-	}
-
-	return nil
-}
-
-func validateFileDeleteAction(spec *FileDeleteSpec) error {
-	if spec.FileName == nil && spec.DirName == nil {
-		return errors.New("one of file-name and dir-name is required")
+	// chaosd passes the decimal digits to chmod as an octal mode.
+	digits := strconv.FormatUint(uint64(spec.Privilege), 10)
+	if _, err := strconv.ParseUint(digits, 8, 12); err != nil || spec.Privilege == 0 {
+		return errors.New("privilege must be nonzero octal digits up to 7777")
 	}
 
 	return nil
@@ -731,6 +953,9 @@ func validateFileAppendAction(spec *FileAppendSpec) error {
 func validateFileReplaceAction(spec *FileReplaceSpec) error {
 	if len(spec.FileName) == 0 {
 		return errors.New("file-name is required")
+	}
+	if spec.Line < 0 {
+		return errors.New("line cannot be negative")
 	}
 
 	if len(spec.OriginStr) == 0 || len(spec.DestStr) == 0 {

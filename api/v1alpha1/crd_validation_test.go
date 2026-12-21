@@ -587,7 +587,9 @@ var _ = Describe("CRD validation rules", func() {
 			Entry("process name", "cel-pm-process-name", PMProcessAction,
 				ExpInfo{Process: &ProcessSpec{Signal: 9}}, "process is required"),
 			Entry("process signal", "cel-pm-process-signal", PMProcessAction,
-				ExpInfo{Process: &ProcessSpec{Process: "nginx"}}, "signal is required"),
+				ExpInfo{Process: &ProcessSpec{Process: "nginx"}}, "signal must be positive"),
+			Entry("negative process signal", "cel-pm-process-signal-negative", PMProcessAction,
+				ExpInfo{Process: &ProcessSpec{Process: "nginx", Signal: -1}}, "signal must be positive"),
 			Entry("user_defined attack command", "cel-pm-attack", PMUserDefinedAction,
 				ExpInfo{UserDefined: &UserDefinedSpec{RecoverCmd: "true"}}, "attack command not provided"),
 			Entry("user_defined recover command", "cel-pm-recover", PMUserDefinedAction,
@@ -636,6 +638,44 @@ var _ = Describe("CRD validation rules", func() {
 			}
 		}
 
+		It("rejects an explicit zero starting deadline in both standalone and workflow schedules", func() {
+			embed := EmbedChaos{PodChaos: containerKill("app")}
+			standalone := schedule("schedule-zero-deadline", embed, ScheduleTypePodChaos)
+			standalone.Spec.StartingDeadlineSeconds = new(int64(0))
+			expectRejected(standalone, "spec.startingDeadlineSeconds")
+			nested := &ChaosOnlyScheduleSpec{
+				Schedule: "* * * * *", Type: ScheduleTypePodChaos, EmbedChaos: embed,
+				ConcurrencyPolicy: ForbidConcurrent, StartingDeadlineSeconds: new(int64(0)),
+			}
+			workflow := &Workflow{
+				ObjectMeta: meta("workflow-zero-deadline"),
+				Spec: WorkflowSpec{Entry: "run", Templates: []Template{{
+					Name: "run", Type: TypeSchedule, Deadline: new("10m"), Schedule: nested,
+				}}},
+			}
+			expectRejected(workflow, "spec.templates[0].schedule.startingDeadlineSeconds")
+			nested.StartingDeadlineSeconds = new(int64(1))
+			expectAccepted(workflow)
+		})
+
+		It("defaults an omitted concurrency policy in a scheduled workflow without overriding Allow", func() {
+			s := schedule("nested-schedule-policy", EmbedChaos{}, ScheduleTypeWorkflow)
+			s.Spec.ConcurrencyPolicy = ""
+			s.Spec.Workflow = &WorkflowSpec{Entry: "run", Templates: []Template{
+				{Name: "run", Type: TypeSchedule, Schedule: &ChaosOnlyScheduleSpec{
+					Schedule: "@every 1m", Type: ScheduleTypePodChaos, EmbedChaos: EmbedChaos{PodChaos: containerKill("app")},
+				}},
+			}}
+			ctx := context.Background()
+			Expect(k8sClient.Create(ctx, s)).To(Succeed())
+			DeferCleanup(k8sClient.Delete, ctx, s)
+			Expect(s.Spec.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
+			Expect(s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
+			s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy = AllowConcurrent
+			Expect(k8sClient.Update(ctx, s)).To(Succeed())
+			Expect(s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy).To(Equal(AllowConcurrent))
+		})
+
 		It("rejects an embedded container-kill without container names", func() {
 			expectRejected(schedule("cel-schedule-container-kill", EmbedChaos{PodChaos: containerKill()}, ScheduleTypePodChaos), containerKillMessage)
 		})
@@ -681,7 +721,7 @@ var _ = Describe("CRD validation rules", func() {
 		})
 
 		It("rejects an embedded process action without a signal", func() {
-			expectRejected(schedule("cel-schedule-pm", EmbedChaos{PhysicalMachineChaos: pmChaos(PMProcessAction, ExpInfo{Process: &ProcessSpec{Process: "nginx"}})}, ScheduleTypePhysicalMachineChaos), "signal is required")
+			expectRejected(schedule("cel-schedule-pm", EmbedChaos{PhysicalMachineChaos: pmChaos(PMProcessAction, ExpInfo{Process: &ProcessSpec{Process: "nginx"}})}, ScheduleTypePhysicalMachineChaos), "signal must be positive")
 		})
 
 		It("accepts a valid embedded container-kill", func() {

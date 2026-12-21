@@ -3043,7 +3043,7 @@ const docTemplate = `{
                     ]
                 },
                 "concurrencyPolicy": {
-                    "description": "+optional\n+kubebuilder:validation:Enum=Forbid;Allow",
+                    "description": "+optional\n+kubebuilder:default=Forbid\n+kubebuilder:validation:Enum=Forbid;Allow",
                     "type": "string"
                 },
                 "dnsChaos": {
@@ -3126,7 +3126,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "startingDeadlineSeconds": {
-                    "description": "+optional\n+nullable\n+kubebuilder:validation:Minimum=0",
+                    "description": "+optional\n+nullable\n+kubebuilder:validation:Minimum=0\n+kubebuilder:validation:ExclusiveMinimum=true",
                     "type": "integer"
                 },
                 "stressChaos": {
@@ -3320,7 +3320,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "size": {
-                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
                     "type": "string"
                 }
             }
@@ -3337,7 +3337,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "size": {
-                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
                     "type": "string"
                 }
             }
@@ -4034,7 +4034,7 @@ const docTemplate = `{
                     ]
                 },
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "containerNames": {
@@ -4069,7 +4069,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "mode": {
@@ -4134,7 +4134,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "exception": {
@@ -4142,7 +4142,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "pid": {
@@ -4172,7 +4172,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "latency": {
@@ -4180,7 +4180,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "pid": {
@@ -4197,11 +4197,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "pid": {
@@ -4493,7 +4493,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "buffer": {
-                    "description": "+kubebuilder:validation:Minimum=1",
+                    "description": "Burst size in bytes.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "device": {
@@ -4506,16 +4506,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "limit": {
-                    "description": "+kubebuilder:validation:Minimum=1",
+                    "description": "Queue limit in bytes.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "minburst": {
+                    "description": "Peak burst size in bytes. Requires peakrate.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "peakrate": {
+                    "description": "Peak rate in bits/s. Requires minburst.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "rate": {
+                    "description": "Byte rate limit, e.g. 10mbps.",
                     "type": "string"
                 }
             }
@@ -4692,7 +4695,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4712,7 +4715,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4721,15 +4724,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dns-domain-name": {
-                    "description": "map this host to specified IP",
+                    "description": "map this host to specified IP\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "dns-ip": {
-                    "description": "map specified host to this IP address",
+                    "description": "map specified host to this IP address\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "dns-server": {
-                    "description": "update the DNS server in /etc/resolv.conf with this value",
+                    "description": "update the DNS server in /etc/resolv.conf with this value\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -4750,7 +4753,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4774,7 +4777,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4787,7 +4790,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "duration": {
-                    "description": "NIC down time, time units: ns, us (or µs), ms, s, m, h.",
+                    "description": "Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.",
                     "type": "string"
                 }
             }
@@ -4804,7 +4807,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4824,7 +4827,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4833,7 +4836,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "duration": {
-                    "description": "The number of seconds to run the iperf test",
+                    "description": "Traffic duration, at least 10ms. A bare number means seconds.",
                     "type": "string"
                 },
                 "ip-address": {
@@ -4841,7 +4844,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "parallel": {
-                    "description": "The number of iperf parallel client threads to run\n+kubebuilder:validation:Minimum=1",
+                    "description": "Parallel iperf streams. Defaults to 1.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4849,7 +4852,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "rate": {
-                    "description": "The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second",
+                    "description": "Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.",
                     "type": "string"
                 }
             }
@@ -4866,7 +4869,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4886,7 +4889,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4903,15 +4906,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "direction": {
-                    "description": "specifies the partition direction, values can be 'from', 'to'.\n'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,\n'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.",
+                    "description": "Block incoming (from), outgoing (to), or both directions.",
                     "type": "string"
                 },
                 "hostname": {
-                    "description": "only impact traffic to these hostnames",
+                    "description": "Hostnames to isolate.",
                     "type": "string"
                 },
                 "ip-address": {
-                    "description": "only impact egress traffic to these IP addresses",
+                    "description": "IP addresses or CIDRs to isolate.",
                     "type": "string"
                 },
                 "ip-protocol": {
@@ -5004,7 +5007,7 @@ const docTemplate = `{
                     ]
                 },
                 "duration": {
-                    "description": "Duration represents the duration of the chaos action\n+optional",
+                    "description": "Optional experiment duration. If set, use a positive duration such as 30s.\n+optional",
                     "type": "string"
                 },
                 "file-append": {
@@ -5710,7 +5713,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "cacheSize": {
-                    "description": "The size of ` + "`" + `maxmemory` + "`" + `\n+kubebuilder:validation:MinLength=1",
+                    "description": "Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "password": {
@@ -5777,7 +5780,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "flushConfig": {
-                    "description": "The control flag determines whether to flush config",
+                    "description": "Save the Sentinel configuration before shutdown. Defaults to true in chaosd.",
                     "type": "boolean"
                 },
                 "password": {
@@ -5802,7 +5805,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "flushConfig": {
-                    "description": "The control flag determines whether to flush config",
+                    "description": "Save the Sentinel configuration before shutdown. Defaults to true in chaosd.",
                     "type": "boolean"
                 },
                 "password": {
@@ -6272,16 +6275,17 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressMemorySpec": {
             "type": "object",
             "properties": {
-                "options": {
-                    "description": "Additional arguments for memStress.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "size": {
-                    "description": "Total memory to allocate across all workers. Use an absolute size such as 100MiB.\nPercentages are not supported.",
+                    "description": "Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.",
                     "type": "string"
+                },
+                "time": {
+                    "description": "Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).\n+kubebuilder:validation:MinLength=1",
+                    "type": "string"
+                },
+                "workers": {
+                    "description": "Number of workers sharing the total allocation. Defaults to 1.\n+kubebuilder:validation:Minimum=1",
+                    "type": "integer"
                 }
             }
         },

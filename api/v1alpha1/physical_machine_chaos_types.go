@@ -97,7 +97,7 @@ type PhysicalMachineChaos struct {
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-write-payload' || !has(self.disk__dash__write__dash__payload) || (has(self.disk__dash__write__dash__payload.size) && size(self.disk__dash__write__dash__payload.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-fill' || !has(self.disk__dash__fill) || (has(self.disk__dash__fill.size) && size(self.disk__dash__fill.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.process) && size(self.process.process) > 0)",message="process is required"
-// +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.signal) && self.process.signal != 0)",message="signal is required"
+// +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.signal) && self.process.signal > 0)",message="signal must be positive"
 // +kubebuilder:validation:XValidation:rule="self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd) > 0)",message="attack command not provided"
 // +kubebuilder:validation:XValidation:rule="self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.recoverCmd) && size(self.user_defined.recoverCmd) > 0)",message="recover command not provided"
 type PhysicalMachineChaosSpec struct {
@@ -109,9 +109,9 @@ type PhysicalMachineChaosSpec struct {
 	// ExpInfo string `json:"expInfo"`
 	ExpInfo `json:",inline"`
 
-	// Duration represents the duration of the chaos action
+	// Optional experiment duration. If set, use a positive duration such as 30s.
 	// +optional
-	Duration *string `json:"duration,omitempty" webhook:"Duration"`
+	Duration *string `json:"duration,omitempty"`
 
 	// RemoteCluster represents the remote cluster where the chaos will be deployed
 	// +optional
@@ -183,7 +183,7 @@ func (spec *PhysicalMachineSelectorSpec) Empty() bool {
 }
 
 type ExpInfo struct {
-	// The experiment ID. The webhook generates a UUID if omitted.
+	// Experiment UUID. Omit in Workflow and Schedule templates.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	UID *string `json:"uid,omitempty" swaggerignore:"true"`
@@ -375,15 +375,20 @@ type StressCPUSpec struct {
 }
 
 type StressMemorySpec struct {
-	// Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-	// Percentages are not supported.
+	// Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
 	Size string `json:"size,omitempty"`
-	// Additional arguments for memStress.
-	Options []string `json:"options,omitempty"`
+	// Number of workers sharing the total allocation. Defaults to 1.
+	// +kubebuilder:validation:Minimum=1
+	Workers *int `json:"workers,omitempty"`
+	// Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
+	// +kubebuilder:validation:MinLength=1
+	Time *string `json:"time,omitempty"`
+	// Deprecated: rejected at admission. Use size, workers and time instead.
+	Options []string `json:"options,omitempty" swaggerignore:"true"`
 }
 
 type DiskFileSpec struct {
-	// Amount of data to read, write, or allocate, for example 1MiB or 512kB.
+	// Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
 	Size string `json:"size,omitempty"`
 	// By default, disk-read-payload reads from the root filesystem device.
 	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
@@ -411,11 +416,9 @@ type NetworkCommonSpec struct {
 	Correlation *string `json:"correlation,omitempty"`
 	// the network interface to impact
 	Device string `json:"device,omitempty"`
-	// only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-	// it can only be used in conjunction with -p tcp or -p udp
+	// Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	SourcePort string `json:"source-port,omitempty"`
-	// only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-	// it can only be used in conjunction with -p tcp or -p udp
+	// Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	EgressPort string `json:"egress-port,omitempty"`
 	// only impact egress traffic to these IP addresses
 	IPAddress string `json:"ip-address,omitempty"`
@@ -461,13 +464,11 @@ type NetworkDelaySpec struct {
 type NetworkPartitionSpec struct {
 	// the network interface to impact
 	Device string `json:"device,omitempty"`
-	// only impact traffic to these hostnames
+	// Hostnames to isolate.
 	Hostname string `json:"hostname,omitempty"`
-	// only impact egress traffic to these IP addresses
+	// IP addresses or CIDRs to isolate.
 	IPAddress string `json:"ip-address,omitempty"`
-	// specifies the partition direction, values can be 'from', 'to'.
-	// 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-	// 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+	// Block incoming (from), outgoing (to), or both directions.
 	Direction string `json:"direction,omitempty"`
 	// Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
 	IPProtocol string `json:"ip-protocol,omitempty"`
@@ -478,21 +479,31 @@ type NetworkPartitionSpec struct {
 
 type NetworkDNSSpec struct {
 	// update the DNS server in /etc/resolv.conf with this value
+	// +kubebuilder:validation:MinLength=1
 	DNSServer string `json:"dns-server,omitempty"`
 	// map specified host to this IP address
+	// +kubebuilder:validation:MinLength=1
 	DNSIp string `json:"dns-ip,omitempty"`
 	// map this host to specified IP
+	// +kubebuilder:validation:MinLength=1
 	DNSDomainName string `json:"dns-domain-name,omitempty"`
 }
 
 type NetworkBandwidthSpec struct {
+	// Byte rate limit, e.g. 10mbps.
 	Rate string `json:"rate"`
+	// Queue limit in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Limit uint32 `json:"limit"`
+	// Burst size in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Buffer uint32 `json:"buffer"`
 
+	// Peak rate in bits/s. Requires minburst.
+	// +kubebuilder:validation:Minimum=1
 	Peakrate *uint64 `json:"peakrate,omitempty"`
+	// Peak burst size in bytes. Requires peakrate.
+	// +kubebuilder:validation:Minimum=1
 	Minburst *uint32 `json:"minburst,omitempty"`
 
 	Device    string `json:"device,omitempty"`
@@ -501,24 +512,24 @@ type NetworkBandwidthSpec struct {
 }
 
 type NetworkFloodSpec struct {
-	// The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second
+	// Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.
 	Rate string `json:"rate"`
 	// Generate traffic to this IP address
 	IPAddress string `json:"ip-address,omitempty"`
 	// Generate traffic to this port on the IP address
 	Port string `json:"port,omitempty"`
-	// The number of iperf parallel client threads to run
+	// Parallel iperf streams. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
 	Parallel *int32 `json:"parallel,omitempty"`
-	// The number of seconds to run the iperf test
+	// Traffic duration, at least 10ms. A bare number means seconds.
 	Duration string `json:"duration"`
 }
 
 type NetworkDownSpec struct {
 	// The network interface to impact
-	Device string `json:"device,omitempty"`
-	// NIC down time, time units: ns, us (or µs), ms, s, m, h.
-	Duration string `json:"duration,omitempty"`
+	Device string `json:"device"`
+	// Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.
+	Duration string `json:"duration"`
 }
 
 type ProcessSpec struct {
@@ -637,7 +648,7 @@ type RedisPenetrationSpec struct {
 
 type RedisCacheLimitSpec struct {
 	RedisCommonSpec `json:",inline"`
-	// The size of `maxmemory`
+	// Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
 	// +kubebuilder:validation:MinLength=1
 	Size *string `json:"cacheSize,omitempty"`
 	// Specifies maxmemory as a percentage of the original value
@@ -649,8 +660,8 @@ type RedisSentinelRestartSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
 	Conf string `json:"conf,omitempty"`
-	// The control flag determines whether to flush config
-	FlushConfig bool `json:"flushConfig,omitempty"`
+	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
+	FlushConfig *bool `json:"flushConfig,omitempty"`
 	// The directory containing the redis-server executable. Defaults to PATH lookup when empty.
 	RedisPath string `json:"redisPath,omitempty"`
 }
@@ -659,8 +670,8 @@ type RedisSentinelStopSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
 	Conf string `json:"conf,omitempty"`
-	// The control flag determines whether to flush config
-	FlushConfig bool `json:"flushConfig,omitempty"`
+	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
+	FlushConfig *bool `json:"flushConfig,omitempty"`
 	// The directory containing the redis-server executable. Defaults to PATH lookup when empty.
 	RedisPath string `json:"redisPath,omitempty"`
 }
