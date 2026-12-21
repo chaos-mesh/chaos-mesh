@@ -48,9 +48,7 @@ func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 		*in.Duration = strings.TrimSpace(*in.Duration)
 	}
 	for i, address := range in.Address {
-		if trimmed := strings.TrimSpace(address); trimmed != "" {
-			address = trimmed
-		}
+		address = strings.TrimSpace(address)
 		if address != "" && !strings.HasPrefix(address, "http") {
 			address = "http://" + address
 		}
@@ -177,7 +175,7 @@ func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.Erro
 			validateConfigErr = errors.New("file_path must specify a .json file")
 		}
 	case PMHTTPRequestAction:
-		if in.HTTPRequest.URL == "" {
+		if strings.TrimSpace(in.HTTPRequest.URL) == "" {
 			validateConfigErr = errors.New("url is required")
 		} else if in.HTTPRequest.Count <= 0 {
 			validateConfigErr = errors.New("count must be positive")
@@ -276,9 +274,12 @@ func validateDiskPayloadAction(spec *DiskPayloadSpec) error {
 	return nil
 }
 
-func validateNetworkTargets(device, addresses string) error {
-	if device == "" {
+func validateNetworkTargets(device, addresses, hostname string) error {
+	if strings.TrimSpace(device) == "" {
 		return errors.New("device is required")
+	}
+	if hostname != "" && strings.TrimSpace(hostname) == "" {
+		return errors.New("hostname must not be blank")
 	}
 	if addresses == "" {
 		return nil
@@ -297,6 +298,9 @@ func validateNetworkTargets(device, addresses string) error {
 func validateNetworkProtocol(raw, flags string, portFilters ...string) error {
 	protocol := strings.TrimSpace(raw)
 	if flags != "" {
+		if strings.TrimSpace(flags) == "" {
+			return errors.New("accept-tcp-flags must not be blank")
+		}
 		if protocol != "tcp" {
 			return errors.New("protocol should be 'tcp' when set accept-tcp-flags")
 		}
@@ -331,7 +335,7 @@ func validateNetworkCommon(spec *NetworkCommonSpec, flags string) error {
 		return errors.Errorf("correlation %s is invalid", *spec.Correlation)
 	}
 
-	if err := validateNetworkTargets(spec.Device, spec.IPAddress); err != nil {
+	if err := validateNetworkTargets(spec.Device, spec.IPAddress, spec.Hostname); err != nil {
 		return err
 	}
 	return validateNetworkProtocol(spec.IPProtocol, flags, spec.SourcePort, spec.EgressPort)
@@ -365,7 +369,7 @@ func validateNetworkDelayAction(spec *NetworkDelaySpec) error {
 }
 
 func validateNetworkPartitionAction(spec *NetworkPartitionSpec) error {
-	if err := validateNetworkTargets(spec.Device, spec.IPAddress); err != nil {
+	if err := validateNetworkTargets(spec.Device, spec.IPAddress, spec.Hostname); err != nil {
 		return err
 	}
 	if spec.IPAddress == "" && spec.Hostname == "" {
@@ -381,12 +385,12 @@ func validateNetworkPartitionAction(spec *NetworkPartitionSpec) error {
 
 // chaosd converts these byte rates to uint64 using powers of 1024.
 func validBandwidthRate(rate string) bool {
-	rate = strings.ToLower(rate)
+	lower := strings.ToLower(rate)
 	for _, unit := range []struct {
 		suffix string
 		shift  uint
 	}{{"tbps", 40}, {"gbps", 30}, {"mbps", 20}, {"kbps", 10}, {"bps", 0}} {
-		if value, ok := strings.CutSuffix(rate, unit.suffix); ok {
+		if value, ok := strings.CutSuffix(lower, unit.suffix); ok && len(rate)-len(value) == len(unit.suffix) {
 			n, err := strconv.ParseUint(value, 10, 64)
 			return err == nil && n > 0 && n <= math.MaxUint64>>unit.shift
 		}
@@ -395,7 +399,7 @@ func validBandwidthRate(rate string) bool {
 }
 
 func validateNetworkBandwidthAction(spec *NetworkBandwidthSpec) error {
-	if err := validateNetworkTargets(strings.TrimSpace(spec.Device), spec.IPAddress); err != nil {
+	if err := validateNetworkTargets(spec.Device, spec.IPAddress, spec.Hostname); err != nil {
 		return err
 	}
 	if spec.Limit == 0 || spec.Buffer == 0 {
@@ -465,7 +469,9 @@ func validateNetworkFlood(spec *NetworkFloodSpec) error {
 
 	// Leave the units and the numeric value of the deviation to iperf.
 	mean, deviation, _ := strings.Cut(spec.Rate, ",")
-	number := strings.TrimRightFunc(strings.TrimSpace(mean), unicode.IsLetter)
+	number := strings.TrimRightFunc(strings.TrimSpace(mean), func(r rune) bool {
+		return ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z')
+	})
 	rate, err := strconv.ParseFloat(number, 64)
 	if err != nil || rate <= 0 || strings.Contains(number, "_") ||
 		strings.ContainsFunc(strings.TrimSpace(deviation), unicode.IsSpace) {
@@ -484,7 +490,7 @@ func validateNetworkFlood(spec *NetworkFloodSpec) error {
 }
 
 func validateNetworkDownAction(spec *NetworkDownSpec) error {
-	if spec.Device == "" {
+	if strings.TrimSpace(spec.Device) == "" {
 		return errors.New("device is required")
 	}
 	_, err := parseNetworkDuration(spec.Duration)
@@ -508,11 +514,11 @@ func validateJVMMethodTarget(pid int, spec *JVMClassMethodSpec) error {
 		return err
 	}
 
-	if spec.Class == "" {
+	if strings.TrimSpace(spec.Class) == "" {
 		return errors.New("class is required")
 	}
 
-	if spec.Method == "" {
+	if strings.TrimSpace(spec.Method) == "" {
 		return errors.New("method is required")
 	}
 
@@ -596,6 +602,9 @@ func validateJVMMySQLAction(spec *PMJVMMySQLSpec) error {
 
 	if !slices.Contains([]string{"5", "8"}, strings.TrimSpace(spec.MySQLConnectorVersion)) {
 		return errors.New("mysqlConnectorVersion must be 5 or 8")
+	}
+	if spec.SQLType != "" && strings.TrimSpace(spec.SQLType) == "" {
+		return errors.New("sqlType must not be blank")
 	}
 	if spec.LatencyDuration < 0 {
 		return errors.New("latency cannot be negative")
@@ -742,9 +751,11 @@ func validateRedisCacheLimitAction(spec *RedisCacheLimitSpec) error {
 			return nil
 		}
 		suffix := strings.TrimLeft(size, "0123456789")
+		digits := strings.TrimSuffix(size, suffix)
 		unit, ok := redisSizeUnits[strings.ToLower(suffix)]
-		n, err := strconv.ParseUint(strings.TrimSuffix(size, suffix), 10, 64)
-		if !ok || err != nil || n == 0 || n > math.MaxUint64/unit {
+		n, err := strconv.ParseUint(digits, 10, 64)
+		// Redis memtoull accepts up to 127 digits and units of at most two ASCII bytes.
+		if len(digits) > 127 || len(suffix) > 2 || !ok || err != nil || n == 0 || n > math.MaxUint64/unit {
 			return errors.New("cacheSize must be a positive Redis size such as 100mb, or 0 to remove the limit")
 		}
 		return nil
@@ -873,6 +884,9 @@ func validateHTTPProxy(spec *HTTPCommonSpec) error {
 		if port < 1 || port > 65535 {
 			return errors.New("proxy_ports must be between 1 and 65535")
 		}
+	}
+	if spec.Method != nil && strings.TrimSpace(*spec.Method) == "" {
+		return errors.New("method must not be blank")
 	}
 	if spec.Code != nil {
 		if code, err := strconv.Atoi(strings.TrimSpace(*spec.Code)); err != nil || code < 100 || code > 599 {

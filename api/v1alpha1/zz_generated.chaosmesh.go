@@ -1761,7 +1761,7 @@ func (in *PhysicalMachineChaos) ValidateUpdate(ctx context.Context, oldObj, newO
 	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, ErrCanNotUpdateChaos
 	}
-	return nil, nil
+	return typedNewObj.Validate()
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1785,10 +1785,7 @@ func (in *PhysicalMachineChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PhysicalMachineChaos{}
 
-func (in *PhysicalMachineChaos) Default(ctx context.Context, obj runtime.Object) error {
-	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == "UPDATE" {
-		return nil
-	}
+func (in *PhysicalMachineChaos) Default(_ context.Context, obj runtime.Object) error {
 	gw.Default(obj)
 	return nil
 }

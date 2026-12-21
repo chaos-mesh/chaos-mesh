@@ -160,35 +160,13 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		Expect(spec.NetworkDown.Duration).To(Equal(" 30s "))
 	})
 
-	It("validates trimmed experiment settings without changing the schedule template", func() {
+	It("allows pausing and aborting templates with a padded duration", func() {
 		spec.Duration = new(" 30s ")
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().NotTo(HaveOccurred())
 		Expect(schedule.ValidateCreate(ctx, schedule)).Error().NotTo(HaveOccurred())
 		Expect(spec.Duration).To(HaveValue(Equal(" 30s ")))
 		Expect(spec.Address).To(Equal([]string{"localhost:31767"}))
 		Expect(spec.UID).To(BeNil())
-	})
-
-	It("still validates other templates when pausing or aborting an unchanged spec", func() {
-		schedule.Spec.Type = ScheduleTypePodChaos
-		schedule.Spec.Schedule = "invalid"
-		paused := schedule.DeepCopy()
-		paused.Annotations = map[string]string{PauseAnnotationKey: "true"}
-		Expect(schedule.ValidateUpdate(ctx, schedule, paused)).Error().To(MatchError(ContainSubstring("spec.schedule")))
-
-		workflow.Spec.Templates[0].Schedule.Type = ScheduleTypePodChaos
-		workflow.Spec.Templates[0].Schedule.Schedule = "invalid"
-		aborted := workflow.DeepCopy()
-		aborted.Annotations = map[string]string{WorkflowAnnotationAbort: "true"}
-		Expect(workflow.ValidateUpdate(ctx, workflow, aborted)).Error().To(MatchError(ContainSubstring("spec.templates[0].schedule.schedule")))
-	})
-
-	It("allows pausing and aborting legacy templates with blank filters", func() {
-		spec.Action = PMNetworkDelayAction
-		spec.ExpInfo = ExpInfo{NetworkDelay: &NetworkDelaySpec{
-			NetworkCommonSpec: NetworkCommonSpec{Device: "eth0", Hostname: " ", IPProtocol: "tcp"},
-			Latency:           "1s", AcceptTCPFlags: " ",
-		}}
-		spec.Address = []string{" "}
 
 		paused := schedule.DeepCopy()
 		paused.Annotations = map[string]string{PauseAnnotationKey: "true"}

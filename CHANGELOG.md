@@ -95,7 +95,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Allow surrounding whitespace in structured `PhysicalMachineChaos` inputs and spaces around the comma in flood rates. Padded action values require [chaosd #321](https://github.com/chaos-mesh/chaosd/pull/321). [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
+- Allow surrounding whitespace in structured `PhysicalMachineChaos` inputs and spaces around the comma in flood rates. [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
 - Preserve `flushConfig: false` when stopping or restarting Redis Sentinel. Physical machine network partitions accept `direction: both`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - The Dashboard drops the original physical machine UID when copying an experiment and requests a node deadline for scheduled PodChaos kills. Workflow creation rejects malformed deadlines. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Preserve explicit PhysicalMachineChaos inputs in the Dashboard and reject invalid JVM and HTTP ports, nonpositive parallelism and append counts, and empty strings for fields that require a value. Omit the JVM port to use the chaosd default of 9288. Update the CRDs when upgrading. The affected optional Go fields now use pointers. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355)

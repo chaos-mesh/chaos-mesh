@@ -23,7 +23,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
 var _ = Describe("PhysicalMachineChaos action admission", func() {
@@ -84,6 +83,7 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("at the iperf time resolution", "1m", "10ms", ""),
 		Entry("packets per second", "1000pps", "0.5", ""),
 		Entry("leaves nonstandard units to iperf", "1mbps", "30", ""),
+		Entry("non-ASCII multiplier", "10Kbps", "5s", "rate"),
 		Entry("negative rate", "-1M", "5s", "rate"),
 		Entry("zero rate", "0pps", "5s", "rate"),
 		Entry("zero mean rate", "0M,1M", "5s", "rate"),
@@ -156,6 +156,12 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("network accepts port ranges and multiple targets", PMNetworkDelayAction,
 			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "0s", Jitter: new("0s"),
 				IPAddress: "192.0.2.1,192.0.2.2/32", IPProtocol: "tcp", SourcePort: "0:65535", EgressPort: "80,8080:8088"}}, ""),
+		Entry("network delay rejects a blank device", PMNetworkDelayAction,
+			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: " ", Latency: "1s"}}, "device"),
+		Entry("network delay rejects a blank hostname filter", PMNetworkDelayAction,
+			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s", Hostname: " "}}, "hostname"),
+		Entry("partition rejects blank TCP flags", PMNetworkPartitionAction,
+			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: "eth0", Hostname: "db", Direction: "to", IPProtocol: "tcp", AcceptTCPFlags: " "}}, "accept-tcp-flags"),
 		Entry("network delay rejects a blank IP filter", PMNetworkDelayAction,
 			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s", IPAddress: " "}}, "ip-address"),
 		Entry("network delay rejects blank correlation", PMNetworkDelayAction,
@@ -188,6 +194,8 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{StressCPU: &StressCPUSpec{Load: 50, Workers: 1}, NetworkBandwidth: &NetworkBandwidthSpec{Rate: "1mbit", Limit: 1, Buffer: 1}}, ""),
 		Entry("bandwidth rejects overflow during unit conversion", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "16777216tbps", Limit: 1, Buffer: 1}}, "rate must be positive"),
+		Entry("bandwidth rejects a non-ASCII multiplier", PMNetworkBandwidthAction,
+			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: " 10Kbps ", Limit: 1, Buffer: 1}}, "rate must be positive"),
 		Entry("bandwidth rejects a space before the unit", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "10 Mbps", Limit: 1, Buffer: 1}}, "10mbps"),
 		Entry("bandwidth allows both positive peak settings", PMNetworkBandwidthAction,
@@ -205,6 +213,8 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "65536", Rate: "1m", Duration: "5"}}, "port"),
 		Entry("network down requires an interface", PMNetworkDownAction,
 			ExpInfo{NetworkDown: &NetworkDownSpec{Duration: "1s"}}, "device is required"),
+		Entry("network down rejects a blank interface", PMNetworkDownAction,
+			ExpInfo{NetworkDown: &NetworkDownSpec{Device: " ", Duration: "1s"}}, "device"),
 		Entry("network down requires a duration", PMNetworkDownAction,
 			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0"}}, "duration is required"),
 		Entry("network down accepts an interface and duration", PMNetworkDownAction,
@@ -213,6 +223,12 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "-1"}}, "duration"),
 		Entry("network down rejects zero duration", PMNetworkDownAction,
 			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "0s"}}, "duration"),
+		Entry("JVM latency rejects a blank class", PMJVMLatencyAction,
+			ExpInfo{JVMLatency: &JVMLatencySpec{Pid: 10, Class: " ", Method: "run", LatencyDuration: 1}}, "class"),
+		Entry("JVM latency rejects a blank method", PMJVMLatencyAction,
+			ExpInfo{JVMLatency: &JVMLatencySpec{Pid: 10, Class: "Worker", Method: " ", LatencyDuration: 1}}, "method"),
+		Entry("JVM MySQL rejects a blank SQL type", PMJVMMySQLAction,
+			ExpInfo{JVMMySQL: &PMJVMMySQLSpec{Pid: 10, MySQLConnectorVersion: "8", SQLType: " ", LatencyDuration: 1}}, "sqlType"),
 		Entry("JVM MySQL rejects unrecognized connector versions", PMJVMMySQLAction,
 			ExpInfo{JVMMySQL: &PMJVMMySQLSpec{Pid: 10, MySQLConnectorVersion: "7", LatencyDuration: 100}}, "mysqlConnectorVersion"),
 		Entry("JVM MySQL allows an exception without latency", PMJVMMySQLAction,
@@ -275,12 +291,16 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{HTTPAbort: &HTTPAbortSpec{Target: "Request"}}, "proxy_ports"),
 		Entry("HTTP abort rejects invalid proxy ports", PMHTTPAbortAction,
 			ExpInfo{HTTPAbort: &HTTPAbortSpec{Target: "Request", ProxyPorts: []uint{80, 65536}}}, "proxy_ports"),
+		Entry("HTTP abort rejects a blank method", PMHTTPAbortAction,
+			ExpInfo{HTTPAbort: &HTTPAbortSpec{Target: "Request", ProxyPorts: []uint{80}, Method: new(" ")}}, "method"),
 		Entry("HTTP abort rejects invalid status codes", PMHTTPAbortAction,
 			ExpInfo{HTTPAbort: &HTTPAbortSpec{Target: "Response", ProxyPorts: []uint{80}, Code: new("600")}}, "code"),
 		Entry("HTTP delay rejects negative durations", PMHTTPDelayAction,
 			ExpInfo{HTTPDelay: &HTTPDelaySpec{Target: "Request", ProxyPorts: []uint{80}, Delay: "-2ms"}}, "delay"),
 		Entry("HTTP delay accepts zero duration and valid ports", PMHTTPDelayAction,
 			ExpInfo{HTTPDelay: &HTTPDelaySpec{Target: "Response", ProxyPorts: []uint{1, 65535}, Code: new("599"), Delay: "0s"}}, ""),
+		Entry("HTTP request rejects a blank URL", PMHTTPRequestAction,
+			ExpInfo{HTTPRequest: &HTTPRequestSpec{URL: " ", Count: 1}}, "url"),
 		Entry("HTTP request requires a count", PMHTTPRequestAction,
 			ExpInfo{HTTPRequest: &HTTPRequestSpec{URL: "http://example.test/"}}, "count"),
 		Entry("HTTP config requires a JSON file", PMHTTPConfigAction,
@@ -317,7 +337,8 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			}
 		})
 
-		It("trims address, value and duration before adding the address scheme", func() {
+		It("keeps the normalized spec immutable during finalizer removal", func() {
+			ctx := context.Background()
 			chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
 				Action: PMStressCPUAction, Duration: new(" 30s "),
 				PhysicalMachineSelector: PhysicalMachineSelector{
@@ -326,29 +347,31 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 				},
 				ExpInfo: ExpInfo{StressCPU: &StressCPUSpec{Load: 10, Workers: 1}},
 			}}
-			Expect(chaos.Default(context.Background(), chaos)).To(Succeed())
+			Expect(chaos.Default(ctx, chaos)).To(Succeed())
+			Expect(chaos.ValidateCreate(ctx, chaos)).Error().NotTo(HaveOccurred())
 			Expect(chaos.Spec.UID).To(HaveValue(Not(BeEmpty())))
 			Expect(chaos.Spec.Duration).To(HaveValue(Equal("30s")))
 			Expect(chaos.Spec.Value).To(Equal("1"))
 			Expect(chaos.Spec.Address).To(Equal([]string{"http://123.123.123.123:123", "http://234.234.234.234:234"}))
+
+			chaos.Finalizers = []string{"chaos-mesh.org/finalizer"}
+			next := chaos.DeepCopy()
+			next.Finalizers = nil
+			Expect(next.Default(ctx, next)).To(Succeed())
+			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().NotTo(HaveOccurred())
+			next.Spec.StressCPU.Load++
+			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().To(MatchError(ErrCanNotUpdateChaos))
 		})
 
-		It("allows finalizer removal on an existing experiment with an untrimmed address", func() {
+		It("rejects a blank address after defaulting", func() {
 			ctx := context.Background()
-			old := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
-				PhysicalMachineSelector: PhysicalMachineSelector{Address: []string{"http://agent:31767 "}},
+			chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+				PhysicalMachineSelector: PhysicalMachineSelector{Address: []string{" "}},
 				Action:                  PMNetworkDelayAction,
 				ExpInfo:                 ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s"}},
 			}}
-			old.Finalizers = []string{"chaos-mesh.org/finalizer"}
-			next := old.DeepCopy()
-			next.Finalizers = nil
-			req := admission.Request{}
-			req.Operation = "UPDATE"
-			Expect(next.Default(admission.NewContextWithRequest(ctx, req), next)).To(Succeed())
-			Expect(next.ValidateUpdate(ctx, old, next)).Error().NotTo(HaveOccurred())
-			next.Spec.NetworkDelay.Hostname = "db"
-			Expect(next.ValidateUpdate(ctx, old, next)).Error().To(MatchError(ErrCanNotUpdateChaos))
+			Expect(chaos.Default(ctx, chaos)).To(Succeed())
+			Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring("address is required")))
 		})
 	})
 	Context("webhook.Validator of physicalmachinechaos", func() {
@@ -856,7 +879,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					ExpInfo{
 						NetworkPartition: &NetworkPartitionSpec{
 							Device:         " eth0 ",
-							Hostname:       " db, cache ",
+							Hostname:       " db,cache ",
 							Direction:      " to ",
 							AcceptTCPFlags: " SYN,ACK SYN,ACK ",
 							IPProtocol:     " tcp ",
@@ -1282,6 +1305,9 @@ func TestPhysicalMachineRedisCacheLimitValidation(t *testing.T) {
 		{name: "size only", size: new("100mb")},
 		{name: "bytes", size: new("1024")},
 		{name: "mixed case", size: new("1Gb")},
+		{name: "non-ASCII unit", size: new(" 10Kb "), wantErr: true},
+		{name: "127 digits", size: new(" " + strings.Repeat("0", 126) + "1kb ")},
+		{name: "128 digits", size: new(" " + strings.Repeat("0", 127) + "1kb "), wantErr: true},
 		{name: "negative size", size: new("-1"), wantErr: true},
 		{name: "negative with unit", size: new("-10MB"), wantErr: true},
 		{name: "fractional size", size: new("1.5mb"), wantErr: true},
