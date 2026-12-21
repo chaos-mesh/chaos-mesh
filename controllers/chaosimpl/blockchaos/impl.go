@@ -25,6 +25,8 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
 	"go.uber.org/fx"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -36,6 +38,8 @@ import (
 )
 
 var _ impltypes.ChaosImpl = (*Impl)(nil)
+
+const phaseThrottlePending v1alpha1.Phase = v1alpha1.Injected + "/Pending"
 
 type Impl struct {
 	client.Client
@@ -58,8 +62,27 @@ func blockThrottleID(blockchaos *v1alpha1.BlockChaos, recordID string) string {
 	return fmt.Sprintf("%s/%s/%s", blockchaos.Namespace, blockchaos.Name, recordID)
 }
 
+func isAmbiguousApplyError(err error) bool {
+	st, ok := grpcstatus.FromError(err)
+	if !ok {
+		return true
+	}
+	switch st.Code() {
+	case grpccodes.InvalidArgument,
+		grpccodes.FailedPrecondition,
+		grpccodes.NotFound,
+		grpccodes.Unimplemented,
+		grpccodes.PermissionDenied:
+		return false
+	default:
+		return true
+	}
+}
+
 func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
 	impl.Log.Info("blockchaos apply", "record", records[index])
+
+	blockchaos := obj.(*v1alpha1.BlockChaos)
 
 	_, _, rawVolumePath, err := controller.ParseNamespacedNameContainerVolumePath(records[index].Id)
 	if err != nil {
@@ -77,7 +100,6 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		return v1alpha1.NotInjected, err
 	}
 
-	blockchaos := obj.(*v1alpha1.BlockChaos)
 	if blockchaos.Status.InjectionIds == nil {
 		blockchaos.Status.InjectionIds = make(map[string]int)
 	}
@@ -169,7 +191,19 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			EnterNS: true,
 		})
 		if err != nil {
-			return v1alpha1.NotInjected, err
+			if !isAmbiguousApplyError(err) {
+				return v1alpha1.NotInjected, err
+			}
+			// An ambiguous RPC error can occur after chaos-daemon has already updated io.max.
+			// Transition to Injected/Pending so records.Reconciler routes cleanup
+			// through Recover before any retry or finalizer removal.
+			if blockchaos.Status.ThrottleStates == nil {
+				blockchaos.Status.ThrottleStates = make(map[string]v1alpha1.BlockThrottleState)
+			}
+			blockchaos.Status.ThrottleStates[records[index].Id] = v1alpha1.BlockThrottleState{
+				ContainerID: containerID,
+			}
+			return phaseThrottlePending, err
 		}
 		if res.Device == "" {
 			return v1alpha1.NotInjected, errors.New("chaos-daemon did not acknowledge block throttle device; ensure chaos-daemon is upgraded")
@@ -195,11 +229,17 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	impl.Log.Info("blockchaos recover", "record", records[index])
 
 	blockchaos := obj.(*v1alpha1.BlockChaos)
+	isPendingThrottle := blockchaos.Spec.Action == v1alpha1.BlockThrottle && records[index].Phase == phaseThrottlePending
+	retryPhase := v1alpha1.Injected
+	if isPendingThrottle {
+		retryPhase = phaseThrottlePending
+	}
+
 	if blockchaos.Status.InjectionIds == nil {
 		blockchaos.Status.InjectionIds = make(map[string]int)
 	}
 	injectionID, ok := blockchaos.Status.InjectionIds[records[index].Id]
-	if !ok {
+	if !ok && !isPendingThrottle {
 		impl.Log.Info("the blockchaos has already been recovered")
 		return v1alpha1.NotInjected, nil
 	}
@@ -216,7 +256,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 			// pretend the disappeared container has been recovered
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		return retryPhase, err
 	}
 
 	recoverReq := &pb.RecoverBlockChaosRequest{
@@ -225,7 +265,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	if blockchaos.Spec.Action == v1alpha1.BlockThrottle {
 		_, _, rawVolumePath, err := controller.ParseNamespacedNameContainerVolumePath(records[index].Id)
 		if err != nil {
-			return v1alpha1.Injected, errors.Wrapf(err, "parse container and volumePath %s", records[index].Id)
+			return retryPhase, errors.Wrapf(err, "parse container and volumePath %s", records[index].Id)
 		}
 		volumePath, volumePathInContainer := splitVolumePathNamespace(rawVolumePath)
 		state, hasState := blockchaos.Status.ThrottleStates[records[index].Id]
@@ -240,12 +280,12 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		recoverReq.ThrottleId = blockThrottleID(blockchaos, records[index].Id)
 		recoverReq.Device = state.Device
 		recoverReq.OriginalRule = state.OriginalRule
-		recoverReq.HasOriginalRule = hasState
+		recoverReq.HasOriginalRule = hasState && state.Device != ""
 	}
 
 	if _, err = pbClient.RecoverBlockChaos(ctx, recoverReq); err != nil {
 		// TODO: check whether the error still exists
-		return v1alpha1.Injected, err
+		return retryPhase, err
 	}
 	delete(blockchaos.Status.InjectionIds, records[index].Id)
 	delete(blockchaos.Status.ThrottleStates, records[index].Id)

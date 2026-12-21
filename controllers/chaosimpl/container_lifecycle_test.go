@@ -24,6 +24,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"google.golang.org/grpc"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 	corev1 "k8s.io/api/core/v1"
@@ -47,6 +49,18 @@ import (
 func TestContainerExperiments(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "Container experiment lifecycles")
+}
+
+type failingGetClient struct {
+	client.Client
+	getErr error
+}
+
+func (c *failingGetClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	if c.getErr != nil {
+		return c.getErr
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
 }
 
 type containerDaemon struct {
@@ -235,6 +249,119 @@ var _ = Describe("Fault and recovery requests for selected containers", func() {
 		})).To(BeTrue())
 		Expect(experiment.Status.InjectionIds).To(BeEmpty())
 		Expect(experiment.Status.ThrottleStates).To(BeEmpty())
+	})
+
+	It("preserves pending throttle recovery across lost apply responses and transient pod lookup errors", func() {
+		containerRecord := record + "/container:/milvus/data"
+		records := []*v1alpha1.Record{{Id: containerRecord, Phase: v1alpha1.NotInjected}}
+		experiment := &v1alpha1.BlockChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "apps", Name: "throttle-pending", UID: "blk-uid-2"},
+			Spec: v1alpha1.BlockChaosSpec{
+				Action: v1alpha1.BlockThrottle,
+				Throttle: &v1alpha1.BlockThrottleSpec{
+					WriteBytesPerSecond: "5MB",
+				},
+			},
+			Status: v1alpha1.BlockChaosStatus{
+				ChaosStatus: v1alpha1.ChaosStatus{
+					Experiment: v1alpha1.ExperimentStatus{
+						DesiredPhase: v1alpha1.RunningPhase,
+					},
+				},
+			},
+		}
+
+		// Deterministic pre-mutation gRPC errors (e.g. FailedPrecondition for NFS/tmpfs)
+		// must stay NotInjected so workqueue backoff applies without entering pending recovery.
+		precondErr := grpcstatus.Error(grpccodes.FailedPrecondition, "not backed by a block device")
+		daemon.err = precondErr
+		phase, err := block.Apply(ctx, 0, records, experiment)
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(err).To(MatchError(precondErr))
+		Expect(experiment.Status.ThrottleStates).To(BeEmpty())
+
+		// Simulate lost RPC response after daemon may have written io.max.
+		daemon.requests = nil
+		daemon.err = unavailable
+		phase, err = block.Apply(ctx, 0, records, experiment)
+		Expect(phase).To(Equal(v1alpha1.Phase(v1alpha1.Injected + "/Pending")))
+		Expect(err).To(MatchError(unavailable))
+		Expect(experiment.Status.ThrottleStates).To(HaveKeyWithValue(containerRecord, v1alpha1.BlockThrottleState{
+			ContainerID: target,
+		}))
+
+		// For "Injected/*" phases, records.Reconciler routes both stop/deletion cleanup
+		// and retry cleanup through Recover.
+		records[0].Phase = phase
+		experiment.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		daemon.err = nil
+		phase, err = block.Recover(ctx, 0, records, experiment)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(daemon.requests).To(HaveLen(2))
+		Expect(proto.Equal(daemon.requests[1], &pb.RecoverBlockChaosRequest{
+			Action:                pb.ApplyBlockChaosRequest_Throttle,
+			ContainerId:           target,
+			VolumePath:            "/milvus/data",
+			VolumePathInContainer: true,
+			ThrottleId:            "blk-uid-2/" + containerRecord,
+			HasOriginalRule:       false,
+		})).To(BeTrue())
+		Expect(experiment.Status.ThrottleStates).To(BeEmpty())
+
+		// Simulate container restart while in pending apply: Recover reconciles the
+		// original pending container ID before a subsequent Apply binds the replacement.
+		records[0].Phase = v1alpha1.NotInjected
+		experiment.Status.Experiment.DesiredPhase = v1alpha1.RunningPhase
+		daemon.requests = nil
+		daemon.err = unavailable
+		phase, err = block.Apply(ctx, 0, records, experiment)
+		Expect(phase).To(Equal(v1alpha1.Phase(v1alpha1.Injected + "/Pending")))
+		Expect(err).To(MatchError(unavailable))
+
+		records[0].Phase = phase
+		pod.Status.ContainerStatuses[1].ContainerID = "containerd://replacement"
+		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
+
+		daemon.err = nil
+		phase, err = block.Recover(ctx, 0, records, experiment)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		records[0].Phase = phase
+
+		phase, err = block.Apply(ctx, 0, records, experiment)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.Injected))
+		Expect(daemon.requests).To(HaveLen(3))
+		Expect(proto.Equal(daemon.requests[1], &pb.RecoverBlockChaosRequest{
+			Action:                pb.ApplyBlockChaosRequest_Throttle,
+			ContainerId:           target,
+			VolumePath:            "/milvus/data",
+			VolumePathInContainer: true,
+			ThrottleId:            "blk-uid-2/" + containerRecord,
+			HasOriginalRule:       false,
+		})).To(BeTrue())
+		Expect(proto.Equal(daemon.requests[2], &pb.ApplyBlockChaosRequest{
+			ContainerId:           "containerd://replacement",
+			VolumePath:            "/milvus/data",
+			VolumePathInContainer: true,
+			ThrottleId:            "blk-uid-2/" + containerRecord,
+			Action:                pb.ApplyBlockChaosRequest_Throttle,
+			Throttle:              &pb.BlockThrottleSpec{WriteBytesPerSecond: 5_000_000},
+			EnterNS:               true,
+		})).To(BeTrue())
+
+		// Simulate a transient Pod Get failure during recovery.
+		transientErr := errors.New("apiserver timeout")
+		flakyClient := &failingGetClient{Client: kube, getErr: transientErr}
+		flakyDecoder := utils.NewContainerRecordDecoder(flakyClient, &chaosdaemon.ClientBuilder{Reader: flakyClient})
+		flakyBlock := blockchaos.NewImpl(flakyClient, logger, flakyDecoder).Impl
+
+		phase, err = flakyBlock.Recover(ctx, 0, records, experiment)
+		Expect(phase).To(Equal(v1alpha1.Injected))
+		Expect(err).To(MatchError(transientErr))
+		Expect(experiment.Status.InjectionIds).To(HaveKeyWithValue(containerRecord, 71))
+		Expect(experiment.Status.ThrottleStates).To(HaveKey(containerRecord))
 	})
 
 	DescribeTable("rejects invalid block instructions before calling the daemon",

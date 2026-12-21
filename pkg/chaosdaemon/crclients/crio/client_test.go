@@ -72,6 +72,26 @@ var _ = Describe("CRI-O container identity and inspection", func() {
 		Expect(client.GetPidFromContainerID(ctx, target)).To(Equal(uint32(302)))
 	})
 
+	It("translates HTTP 404 to ErrContainerNotFound and preserves non-200 server errors", func() {
+		notFoundClient := Client{socketPath: "runtime.fixture", client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader("container not found"))}, nil
+		})}}
+		pid, err := notFoundClient.GetPidFromContainerID(ctx, target)
+		Expect(pid).To(BeZero())
+		Expect(errors.Is(err, crerrors.ErrContainerNotFound)).To(BeTrue())
+
+		serverErrClient := Client{socketPath: "runtime.fixture", client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader("runtime service not found"))}, nil
+		})}}
+		pid, err = serverErrClient.GetPidFromContainerID(ctx, target)
+		Expect(pid).To(BeZero())
+		Expect(errors.Is(err, crerrors.ErrContainerNotFound)).To(BeFalse())
+		var httpErr *crerrors.HTTPStatusError
+		Expect(errors.As(err, &httpErr)).To(BeTrue())
+		Expect(httpErr.StatusCode).To(Equal(http.StatusInternalServerError))
+		Expect(err).To(MatchError(ContainSubstring("HTTP 500")))
+	})
+
 	DescribeTable("rejects unparseable inspections",
 		func(body, message string, transportErr error) {
 			client := Client{socketPath: "runtime.fixture", client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
