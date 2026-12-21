@@ -19,6 +19,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -47,6 +48,28 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("negative", new("-1s"), false),
 		Entry("zero", new("0s"), false),
 		Entry("unitless", new("30"), false),
+	)
+
+	DescribeTable("parses positive network durations", func(value string, want time.Duration) {
+		got, err := parseNetworkDuration(value)
+		if want == 0 {
+			Expect(err).To(HaveOccurred())
+			return
+		}
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal(want))
+	},
+		Entry("seconds with a unit", "6s", 6*time.Second),
+		Entry("bare seconds", "30", 30*time.Second),
+		Entry("fractional seconds", "1.5", 1500*time.Millisecond),
+		Entry("milliseconds", "500ms", 500*time.Millisecond),
+		Entry("zero seconds", "0", time.Duration(0)),
+		Entry("negative duration", "-1s", time.Duration(0)),
+		Entry("less than one nanosecond", "0.5ns", time.Duration(0)),
+		Entry("bare seconds truncated to zero", "0.0000000001", time.Duration(0)),
+		Entry("not a number", "NaN", time.Duration(0)),
+		Entry("infinity", "Inf", time.Duration(0)),
+		Entry("overflow", "9223372037", time.Duration(0)),
 	)
 
 	DescribeTable("validates network flood settings", func(rate, duration, message string) {

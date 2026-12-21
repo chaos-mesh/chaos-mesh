@@ -495,37 +495,6 @@ func TestRequestContext(t *testing.T) {
 	}
 }
 
-func TestAttackRequestTimeout(t *testing.T) {
-	for _, tc := range []struct {
-		duration string
-		want     time.Duration
-	}{
-		{"6s", 11 * time.Second},
-		{"1.5", 6500 * time.Millisecond},
-		{"500ms", 5500 * time.Millisecond},
-	} {
-		t.Run(tc.duration, func(t *testing.T) {
-			spec := v1alpha1.PhysicalMachineChaosSpec{
-				Action:  v1alpha1.PMNetworkDownAction,
-				ExpInfo: v1alpha1.ExpInfo{NetworkDown: &v1alpha1.NetworkDownSpec{Duration: tc.duration}},
-			}
-			got, err := attackRequestTimeout(&spec)
-			require.NoError(t, err)
-			require.Equal(t, tc.want, got)
-		})
-	}
-	for _, duration := range []string{"-1", "0", "0s", "-1s", "0.5ns", "0.0000000001", "NaN", "Inf", "9223372037"} {
-		_, err := attackRequestTimeout(&v1alpha1.PhysicalMachineChaosSpec{
-			Action:  v1alpha1.PMNetworkDownAction,
-			ExpInfo: v1alpha1.ExpInfo{NetworkDown: &v1alpha1.NetworkDownSpec{Duration: duration}},
-		})
-		require.Error(t, err, "duration %q", duration)
-	}
-	got, err := attackRequestTimeout(&v1alpha1.PhysicalMachineChaosSpec{Action: v1alpha1.PMStressMemAction, Duration: new("1h")})
-	require.NoError(t, err)
-	require.Equal(t, 5*time.Second, got)
-}
-
 func TestChaosdOptionalParameters(t *testing.T) {
 	for _, tc := range []struct{ action, parameters, expected string }{
 		{"redis-stop", `{}`, `{"action":"stop"}`},

@@ -16,11 +16,6 @@
 package v1alpha1
 
 import (
-	"errors"
-	"math"
-	"strconv"
-	"time"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -535,27 +530,6 @@ type NetworkDownSpec struct {
 	Device string `json:"device"`
 	// Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.
 	Duration string `json:"duration"`
-}
-
-// DownDuration returns the time until chaosd restores the interface.
-func (in *NetworkDownSpec) DownDuration() (time.Duration, error) {
-	return parseNetworkDuration(in.Duration)
-}
-
-// Both network-down and network-flood accept Go durations and bare seconds.
-func parseNetworkDuration(value string) (time.Duration, error) {
-	if value == "" {
-		return 0, errors.New("duration is required")
-	}
-	if d, err := time.ParseDuration(value); err == nil && d > 0 {
-		return d, nil
-	}
-	seconds, err := strconv.ParseFloat(value, 64)
-	nanos := seconds * float64(time.Second)
-	if err != nil || !(nanos >= 1 && nanos < float64(math.MaxInt64)) {
-		return 0, errors.New("duration must be a positive duration or seconds, e.g. 30s or 30")
-	}
-	return time.Duration(nanos), nil
 }
 
 type ProcessSpec struct {

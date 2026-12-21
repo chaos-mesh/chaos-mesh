@@ -444,6 +444,22 @@ func validateNetworkDNSAction(spec *NetworkDNSSpec) error {
 	return nil
 }
 
+// Both network-down and network-flood accept Go durations and bare seconds.
+func parseNetworkDuration(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, errors.New("duration is required")
+	}
+	if d, err := time.ParseDuration(value); err == nil && d > 0 {
+		return d, nil
+	}
+	seconds, err := strconv.ParseFloat(value, 64)
+	nanos := seconds * float64(time.Second)
+	if err != nil || !(nanos >= 1 && nanos < float64(math.MaxInt64)) {
+		return 0, errors.New("duration must be a positive duration or seconds, e.g. 30s or 30")
+	}
+	return time.Duration(nanos), nil
+}
+
 func validateNetworkFlood(spec *NetworkFloodSpec) error {
 	if net.ParseIP(spec.IPAddress) == nil {
 		return errors.New("ip-address must be a single IP address")
@@ -476,7 +492,7 @@ func validateNetworkDownAction(spec *NetworkDownSpec) error {
 	if len(spec.Device) == 0 {
 		return errors.New("device is required")
 	}
-	_, err := spec.DownDuration()
+	_, err := parseNetworkDuration(spec.Duration)
 	return err
 }
 
