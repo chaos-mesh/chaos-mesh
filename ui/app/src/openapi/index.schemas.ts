@@ -1823,7 +1823,7 @@ export interface V1alpha1NetworkDNSSpec {
 export interface V1alpha1NetworkDownSpec {
   /** The network interface to impact */
   device?: string
-  /** Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery. */
+  /** Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30. */
   duration?: string
 }
 
@@ -1850,7 +1850,7 @@ export interface V1alpha1NetworkDuplicateSpec {
 }
 
 export interface V1alpha1NetworkFloodSpec {
-  /** Test duration, e.g. 30s or 30. Use 0 for unlimited. */
+  /** Traffic duration, at least 10ms. A bare number means seconds. */
   duration?: string
   /** Generate traffic to this IP address */
   'ip-address'?: string
@@ -1861,7 +1861,7 @@ export interface V1alpha1NetworkFloodSpec {
   parallel?: number
   /** Generate traffic to this port on the IP address */
   port?: string
-  /** iperf rate, e.g. 10M for 10 Mbit/s. */
+  /** Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second. */
   rate?: string
 }
 
@@ -1918,7 +1918,7 @@ export interface V1alpha1RedisCacheLimitSpec {
   /** The adress of Redis server */
   addr?: string
   /**
-   * The size of `maxmemory`
+   * Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
    * +kubebuilder:validation:MinLength=1
    */
   cacheSize?: string
@@ -2114,7 +2114,7 @@ export interface V1alpha1PhysicalMachineChaosSpec {
    */
   'disk-write-payload'?: V1alpha1DiskPayloadSpec
   /**
-   * Duration represents the duration of the chaos action
+   * Optional experiment duration. If set, use a positive duration such as 30s.
    * +optional
    */
   duration?: string

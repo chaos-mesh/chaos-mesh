@@ -4790,7 +4790,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "duration": {
-                    "description": "Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery.",
+                    "description": "Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.",
                     "type": "string"
                 }
             }
@@ -4836,7 +4836,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "duration": {
-                    "description": "Test duration, e.g. 30s or 30. Use 0 for unlimited.",
+                    "description": "Traffic duration, at least 10ms. A bare number means seconds.",
                     "type": "string"
                 },
                 "ip-address": {
@@ -4852,7 +4852,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "rate": {
-                    "description": "iperf rate, e.g. 10M for 10 Mbit/s.",
+                    "description": "Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.",
                     "type": "string"
                 }
             }
@@ -5007,7 +5007,7 @@ const docTemplate = `{
                     ]
                 },
                 "duration": {
-                    "description": "Duration represents the duration of the chaos action\n+optional",
+                    "description": "Optional experiment duration. If set, use a positive duration such as 30s.\n+optional",
                     "type": "string"
                 },
                 "file-append": {
@@ -5713,7 +5713,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "cacheSize": {
-                    "description": "The size of ` + "`" + `maxmemory` + "`" + `\n+kubebuilder:validation:MinLength=1",
+                    "description": "Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "password": {

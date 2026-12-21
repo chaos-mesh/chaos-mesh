@@ -27,6 +27,51 @@ import (
 var _ = Describe("PhysicalMachineChaos action admission", func() {
 	redis := RedisCommonSpec{Addr: "redis.example:6379", Password: "fixture-password"}
 	kafka := KafkaCommonSpec{Host: "broker.example", Port: 9092, Topic: "events"}
+	DescribeTable("validates the optional experiment duration", func(duration *string, valid bool) {
+		chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+			PhysicalMachineSelector: PhysicalMachineSelector{Address: []string{"agent.example:31767"}},
+			Action:                  PMStressCPUAction,
+			ExpInfo:                 ExpInfo{StressCPU: &StressCPUSpec{Load: 50, Workers: 1}},
+			Duration:                duration,
+		}}
+		_, err := chaos.ValidateCreate(context.Background(), chaos)
+		if valid {
+			Expect(err).NotTo(HaveOccurred())
+		} else {
+			Expect(err).To(MatchError(ContainSubstring("duration must be positive")))
+		}
+	},
+		Entry("omitted", (*string)(nil), true),
+		Entry("positive", new("1m30s"), true),
+		Entry("empty", new(""), false),
+		Entry("negative", new("-1s"), false),
+		Entry("zero", new("0s"), false),
+		Entry("unitless", new("30"), false),
+	)
+
+	DescribeTable("validates network flood settings", func(rate, duration, message string) {
+		err := validateNetworkFlood(&NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "5001", Rate: rate, Duration: duration})
+		if message == "" {
+			Expect(err).NotTo(HaveOccurred())
+		} else {
+			Expect(err).To(MatchError(ContainSubstring(message)))
+		}
+	},
+		Entry("at the iperf time resolution", "1m", "10ms", ""),
+		Entry("packets per second", "1000pps", "0.5", ""),
+		Entry("variable rate", "10M,1M", "1m30s", ""),
+		Entry("leaves nonstandard units to iperf", "1mbps", "30", ""),
+		Entry("negative rate", "-1M", "5s", "rate"),
+		Entry("zero rate", "0pps", "5s", "rate"),
+		Entry("zero mean rate", "0M,1M", "5s", "rate"),
+		Entry("zero before a digit separator", "0_1M", "5s", "rate"),
+		Entry("missing duration", "1m", "", "duration"),
+		Entry("unlimited duration", "1m", "0", "duration"),
+		Entry("negative duration", "1m", "-1s", "duration"),
+		Entry("duration truncated to zero", "1m", "-0.5ns", "duration"),
+		Entry("below iperf time resolution", "1m", "0.009", "10ms"),
+	)
+
 	DescribeTable("validates action-specific required settings",
 		func(action PhysicalMachineChaosAction, info ExpInfo, message string) {
 			chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
@@ -114,20 +159,18 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("bandwidth rejects a zero peak rate", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 1, Buffer: 1,
 				Minburst: new(uint32(1)), Peakrate: new(uint64(0))}}, "must be positive"),
-		Entry("flood accepts zero duration", PMNetworkFloodAction,
-			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "80", Rate: "1mbps", Duration: "0"}}, ""),
-		Entry("flood rejects negative duration", PMNetworkFloodAction,
-			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "80", Rate: "1mbps", Duration: "-1"}}, "duration"),
 		Entry("flood rejects out-of-range ports", PMNetworkFloodAction,
-			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "65536", Rate: "1mbps", Duration: "5"}}, "port"),
+			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "65536", Rate: "1m", Duration: "5"}}, "port"),
 		Entry("network down requires an interface", PMNetworkDownAction,
 			ExpInfo{NetworkDown: &NetworkDownSpec{Duration: "1s"}}, "device is required"),
 		Entry("network down requires a duration", PMNetworkDownAction,
 			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0"}}, "duration is required"),
 		Entry("network down accepts an interface and duration", PMNetworkDownAction,
 			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "1s"}}, ""),
-		Entry("network down rejects invalid duration", PMNetworkDownAction,
-			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "-2"}}, "duration"),
+		Entry("network down rejects manual recovery", PMNetworkDownAction,
+			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "-1"}}, "duration"),
+		Entry("network down rejects zero duration", PMNetworkDownAction,
+			ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "0s"}}, "duration"),
 		Entry("JVM MySQL rejects unrecognized connector versions", PMJVMMySQLAction,
 			ExpInfo{JVMMySQL: &PMJVMMySQLSpec{Pid: 10, MySQLConnectorVersion: "7", LatencyDuration: 100}}, "mysqlConnectorVersion"),
 		Entry("JVM MySQL allows an exception without latency", PMJVMMySQLAction,
@@ -1218,8 +1261,16 @@ func TestPhysicalMachineRedisCacheLimitValidation(t *testing.T) {
 		{name: "missing percent sign", percent: new("50"), wantErr: true},
 		{name: "zero percent", percent: new("0%"), wantErr: true},
 		{name: "remove limit", size: new("0")},
+		{name: "require explicit zero to remove limit", size: new("0mb"), wantErr: true},
 		{name: "percent with zero size", size: new("0"), percent: new("50%"), wantErr: true},
 		{name: "size only", size: new("100mb")},
+		{name: "bytes", size: new("1024")},
+		{name: "mixed case", size: new("1Gb")},
+		{name: "negative size", size: new("-1"), wantErr: true},
+		{name: "negative with unit", size: new("-10MB"), wantErr: true},
+		{name: "fractional size", size: new("1.5mb"), wantErr: true},
+		{name: "unknown unit", size: new("1MiB"), wantErr: true},
+		{name: "overflow after scaling", size: new("17179869184gb"), wantErr: true},
 		{name: "size and percent", size: new("100mb"), percent: new("50%"), wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

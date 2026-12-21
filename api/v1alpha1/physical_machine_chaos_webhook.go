@@ -54,6 +54,12 @@ func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 
+	if in.Duration != nil {
+		if d, err := time.ParseDuration(*in.Duration); err != nil || d <= 0 {
+			allErrs = append(allErrs, field.Invalid(path.Child("duration"), *in.Duration, "duration must be positive, e.g. 30s"))
+		}
+	}
+
 	if in.UID != nil && uuid.Validate(*in.UID) != nil {
 		allErrs = append(allErrs, field.Invalid(path.Child("uid"), *in.UID, "provide a valid UUID or omit uid to generate one automatically"))
 	}
@@ -447,25 +453,29 @@ func validateNetworkFlood(spec *NetworkFloodSpec) error {
 		return errors.New("port must be between 1 and 65535")
 	}
 
-	if strings.TrimSpace(spec.Rate) == "" {
-		return errors.New("rate is required")
+	// Check only the mean rate. Pass the unit and optional deviation through to iperf.
+	mean, _, _ := strings.Cut(spec.Rate, ",")
+	number := strings.TrimRightFunc(strings.TrimSpace(mean), unicode.IsLetter)
+	rate, err := strconv.ParseFloat(strings.TrimSpace(number), 64)
+	if err != nil || !(rate > 0) || math.IsInf(rate, 0) || strings.Contains(number, "_") {
+		return errors.New("rate must be positive, e.g. 1m or 1000pps")
 	}
 
-	// Immediate floods also accept bare seconds, including 0 for unlimited.
-	if seconds, err := strconv.ParseFloat(spec.Duration, 64); err == nil && seconds >= 0 && !math.IsInf(seconds, 0) {
-		return nil
+	duration, err := parseNetworkDuration(spec.Duration)
+	if err != nil {
+		return err
 	}
-	return validateNonNegativeDuration("duration", spec.Duration)
+	// iperf 2 stores the duration in whole centiseconds.
+	if duration < 10*time.Millisecond {
+		return errors.New("duration must be at least 10ms")
+	}
+	return nil
 }
 
 func validateNetworkDownAction(spec *NetworkDownSpec) error {
 	if len(spec.Device) == 0 {
 		return errors.New("device is required")
 	}
-	if len(spec.Duration) == 0 {
-		return errors.New("duration is required")
-	}
-
 	_, err := spec.DownDuration()
 	return err
 }
@@ -720,6 +730,13 @@ func validateRedisExpirationAction(spec *RedisExpirationSpec) error {
 	return nil
 }
 
+// Redis uses decimal multiples for k/m/g and binary multiples for kb/mb/gb.
+var redisSizeUnits = map[string]uint64{
+	"": 1, "b": 1,
+	"k": 1_000, "m": 1_000_000, "g": 1_000_000_000,
+	"kb": 1 << 10, "mb": 1 << 20, "gb": 1 << 30,
+}
+
 func validateRedisCacheLimitAction(spec *RedisCacheLimitSpec) error {
 	if err := validateRedisCommonAction(&spec.RedisCommonSpec); err != nil {
 		return err
@@ -729,8 +746,15 @@ func validateRedisCacheLimitAction(spec *RedisCacheLimitSpec) error {
 		return errors.New("exactly one of cacheSize and percent is required")
 	}
 	if spec.Size != nil {
-		if strings.TrimSpace(*spec.Size) == "" {
-			return errors.New("cacheSize must not be empty")
+		size := *spec.Size
+		if size == "0" {
+			return nil
+		}
+		suffix := strings.TrimLeft(size, "0123456789")
+		unit, ok := redisSizeUnits[strings.ToLower(suffix)]
+		n, err := strconv.ParseUint(strings.TrimSuffix(size, suffix), 10, 64)
+		if !ok || err != nil || n == 0 || n > math.MaxUint64/unit {
+			return errors.New("cacheSize must be a positive Redis size such as 100mb, or 0 to remove the limit")
 		}
 		return nil
 	}

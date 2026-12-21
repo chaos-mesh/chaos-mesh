@@ -149,6 +149,16 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		}}}}
 	})
 
+	It("rejects indefinite network shutdown before creating a scheduled experiment", func() {
+		spec.Action = PMNetworkDownAction
+		spec.ExpInfo = ExpInfo{NetworkDown: &NetworkDownSpec{Device: "eth0", Duration: "-1"}}
+		Expect(schedule.ValidateCreate(ctx, schedule)).Error().To(MatchError(ContainSubstring("duration must be")))
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("duration must be")))
+		spec.NetworkDown.Duration = "30s"
+		Expect(schedule.ValidateCreate(ctx, schedule)).Error().NotTo(HaveOccurred())
+		Expect(workflow.ValidateCreate(ctx, workflow)).Error().NotTo(HaveOccurred())
+	})
+
 	It("validates a supplied workflow deadline before a node is created", func() {
 		for _, invalid := range []string{"", "0s", "-1s"} {
 			workflow.Spec.Templates[0].Deadline = new(invalid)

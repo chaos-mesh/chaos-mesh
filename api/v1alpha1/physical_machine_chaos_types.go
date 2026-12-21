@@ -16,7 +16,7 @@
 package v1alpha1
 
 import (
-	"fmt"
+	"errors"
 	"math"
 	"strconv"
 	"time"
@@ -114,9 +114,9 @@ type PhysicalMachineChaosSpec struct {
 	// ExpInfo string `json:"expInfo"`
 	ExpInfo `json:",inline"`
 
-	// Duration represents the duration of the chaos action
+	// Optional experiment duration. If set, use a positive duration such as 30s.
 	// +optional
-	Duration *string `json:"duration,omitempty" webhook:"Duration"`
+	Duration *string `json:"duration,omitempty"`
 
 	// RemoteCluster represents the remote cluster where the chaos will be deployed
 	// +optional
@@ -517,7 +517,7 @@ type NetworkBandwidthSpec struct {
 }
 
 type NetworkFloodSpec struct {
-	// iperf rate, e.g. 10M for 10 Mbit/s.
+	// Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.
 	Rate string `json:"rate"`
 	// Generate traffic to this IP address
 	IPAddress string `json:"ip-address,omitempty"`
@@ -526,31 +526,36 @@ type NetworkFloodSpec struct {
 	// Parallel iperf streams. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
 	Parallel *int32 `json:"parallel,omitempty"`
-	// Test duration, e.g. 30s or 30. Use 0 for unlimited.
+	// Traffic duration, at least 10ms. A bare number means seconds.
 	Duration string `json:"duration"`
 }
 
 type NetworkDownSpec struct {
 	// The network interface to impact
-	Device string `json:"device,omitempty"`
-	// Time to keep the interface down. Use a duration, seconds, or -1 for manual recovery.
-	Duration string `json:"duration,omitempty"`
+	Device string `json:"device"`
+	// Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.
+	Duration string `json:"duration"`
 }
 
-// DownDuration accepts the duration and bare seconds supported by chaosd.
-// A non-positive result requires no additional wait for automatic recovery.
+// DownDuration returns the time until chaosd restores the interface.
 func (in *NetworkDownSpec) DownDuration() (time.Duration, error) {
-	if in.Duration == "-1" {
-		return 0, nil
+	return parseNetworkDuration(in.Duration)
+}
+
+// Both network-down and network-flood accept Go durations and bare seconds.
+func parseNetworkDuration(value string) (time.Duration, error) {
+	if value == "" {
+		return 0, errors.New("duration is required")
 	}
-	if d, err := time.ParseDuration(in.Duration); err == nil && d >= 0 {
+	if d, err := time.ParseDuration(value); err == nil && d > 0 {
 		return d, nil
 	}
-	seconds, err := strconv.ParseFloat(in.Duration, 64)
-	if err != nil || math.IsNaN(seconds) || seconds < 0 || seconds >= float64(math.MaxInt64)/float64(time.Second) {
-		return 0, fmt.Errorf("invalid network down duration %q, use a duration such as 6s, seconds, or -1", in.Duration)
+	seconds, err := strconv.ParseFloat(value, 64)
+	nanos := seconds * float64(time.Second)
+	if err != nil || !(nanos >= 1 && nanos < float64(math.MaxInt64)) {
+		return 0, errors.New("duration must be a positive duration or seconds, e.g. 30s or 30")
 	}
-	return time.Duration(seconds * float64(time.Second)), nil
+	return time.Duration(nanos), nil
 }
 
 type ProcessSpec struct {
@@ -669,7 +674,7 @@ type RedisPenetrationSpec struct {
 
 type RedisCacheLimitSpec struct {
 	RedisCommonSpec `json:",inline"`
-	// The size of `maxmemory`
+	// Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
 	// +kubebuilder:validation:MinLength=1
 	Size *string `json:"cacheSize,omitempty"`
 	// Specifies maxmemory as a percentage of the original value
