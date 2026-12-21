@@ -182,7 +182,12 @@ func (in *{{.Type}}) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 		return nil, ErrCanNotUpdateChaos
 	}
 	{{- end}}
+	{{- $createOnly := and (not .EnableUpdate) (eq .Type "PhysicalMachineChaos")}}
+	{{- if $createOnly}}
+	return nil, nil
+	{{- else}}
 	return typedNewObj.Validate()
+	{{- end}}
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -206,7 +211,12 @@ func (in *{{.Type}}) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &{{.Type}}{}
 
-func (in *{{.Type}}) Default(_ context.Context, obj runtime.Object) error {
+func (in *{{.Type}}) Default({{if $createOnly}}ctx{{else}}_{{end}} context.Context, obj runtime.Object) error {
+	{{- if $createOnly}}
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == "UPDATE" {
+		return nil
+	}
+	{{- end}}
 	gw.Default(obj)
 	return nil
 }

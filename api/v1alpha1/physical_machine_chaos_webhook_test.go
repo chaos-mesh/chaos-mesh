@@ -23,6 +23,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
 var _ = Describe("PhysicalMachineChaos action admission", func() {
@@ -82,15 +83,16 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 	},
 		Entry("at the iperf time resolution", "1m", "10ms", ""),
 		Entry("packets per second", "1000pps", "0.5", ""),
-		Entry("variable rate", "10M,1M", "1m30s", ""),
 		Entry("leaves nonstandard units to iperf", "1mbps", "30", ""),
 		Entry("negative rate", "-1M", "5s", "rate"),
 		Entry("zero rate", "0pps", "5s", "rate"),
 		Entry("zero mean rate", "0M,1M", "5s", "rate"),
+		Entry("not a number", "NaN", "5s", "rate"),
+		Entry("infinite rate", "+Inf", "5s", "rate"),
+		Entry("rate overflow", "1e999M", "5s", "rate"),
 		Entry("zero before a digit separator", "0_1M", "5s", "rate"),
 		Entry("space between number and unit", "10 m", "5s", "rate"),
-		Entry("leading whitespace in rate", " 1m", "5s", "rate"),
-		Entry("space in variable rate", "10M, 1M", "5s", "rate"),
+		Entry("space before the deviation unit", "10M, 1 M", "5s", "rate"),
 		Entry("missing duration", "1m", "", "duration"),
 		Entry("unlimited duration", "1m", "0", "duration"),
 		Entry("negative duration", "1m", "-1s", "duration"),
@@ -124,7 +126,7 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("memory shares the total and allows an immediate start", PMStressMemAction,
 			ExpInfo{StressMemory: &StressMemorySpec{Size: "2B", Workers: new(2), Time: new("0s")}}, ""),
 		Entry("memory accepts a ramp duration", PMStressMemAction,
-			ExpInfo{StressMemory: &StressMemorySpec{Size: "100MiB", Workers: new(2), Time: new("5s")}}, ""),
+			ExpInfo{StressMemory: &StressMemorySpec{Size: " 100MiB ", Workers: new(2), Time: new(" 5s ")}}, ""),
 		Entry("memory rejects percentages", PMStressMemAction,
 			ExpInfo{StressMemory: &StressMemorySpec{Size: "25%"}}, "fixed byte size"),
 		Entry("memory rejects split units", PMStressMemAction,
@@ -154,6 +156,10 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("network accepts port ranges and multiple targets", PMNetworkDelayAction,
 			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "0s", Jitter: new("0s"),
 				IPAddress: "192.0.2.1,192.0.2.2/32", IPProtocol: "tcp", SourcePort: "0:65535", EgressPort: "80,8080:8088"}}, ""),
+		Entry("network delay rejects a blank IP filter", PMNetworkDelayAction,
+			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s", IPAddress: " "}}, "ip-address"),
+		Entry("network delay rejects blank correlation", PMNetworkDelayAction,
+			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s", Correlation: new(" ")}}, "correlation"),
 		Entry("network delay rejects negative jitter", PMNetworkDelayAction,
 			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "100ms", Jitter: new("-1ms")}}, "jitter"),
 		Entry("network DNS requires a server or mapping", PMNetworkDNSAction,
@@ -165,19 +171,27 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("bandwidth requires a device", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{}}, "device is required"),
 		Entry("bandwidth requires all limits", PMNetworkBandwidthAction,
-			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 128}}, "rate, limit and buffer"),
+			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 128}}, "limit and buffer"),
 		Entry("partition accepts both directions", PMNetworkPartitionAction,
 			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: "eth0", IPAddress: "192.0.2.1", Direction: "both"}}, ""),
 		Entry("bandwidth accepts a complete configuration", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 128, Buffer: 64}}, ""),
+		Entry("bandwidth requires a rate", PMNetworkBandwidthAction,
+			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Limit: 128, Buffer: 64}}, "rate is required"),
 		Entry("bandwidth requires a byte rate", PMNetworkBandwidthAction,
-			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbit", Limit: 1, Buffer: 1}}, "rate must be positive"),
+			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbit", Limit: 1, Buffer: 1}},
+			"rate must be positive"),
+		Entry("unused bandwidth still requires a rate", PMStressCPUAction,
+			ExpInfo{StressCPU: &StressCPUSpec{Load: 50, Workers: 1}, NetworkBandwidth: &NetworkBandwidthSpec{Limit: 1, Buffer: 1}},
+			"rate is required"),
+		Entry("unused bandwidth does not validate the rate format", PMStressCPUAction,
+			ExpInfo{StressCPU: &StressCPUSpec{Load: 50, Workers: 1}, NetworkBandwidth: &NetworkBandwidthSpec{Rate: "1mbit", Limit: 1, Buffer: 1}}, ""),
 		Entry("bandwidth rejects overflow during unit conversion", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "16777216tbps", Limit: 1, Buffer: 1}}, "rate must be positive"),
 		Entry("bandwidth rejects a space before the unit", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "10 Mbps", Limit: 1, Buffer: 1}}, "10mbps"),
 		Entry("bandwidth allows both positive peak settings", PMNetworkBandwidthAction,
-			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "10Mbps", Limit: 1, Buffer: 1,
+			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: " 10Mbps ", Limit: 1, Buffer: 1,
 				Minburst: new(uint32(1)), Peakrate: new(uint64(1))}}, ""),
 		Entry("bandwidth requires both peak settings", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 1, Buffer: 1,
@@ -185,6 +199,8 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("bandwidth rejects a zero peak rate", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 1, Buffer: 1,
 				Minburst: new(uint32(1)), Peakrate: new(uint64(0))}}, "must be positive"),
+		Entry("flood accepts spaces around the rate and comma", PMNetworkFloodAction,
+			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "5001", Rate: " 10M , 1M ", Duration: " 1m30s "}}, ""),
 		Entry("flood rejects out-of-range ports", PMNetworkFloodAction,
 			ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "65536", Rate: "1m", Duration: "5"}}, "port"),
 		Entry("network down requires an interface", PMNetworkDownAction,
@@ -301,30 +317,38 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			}
 		})
 
-		It("Default", func() {
-			physicalMachineChaos := &PhysicalMachineChaos{
-				Spec: PhysicalMachineChaosSpec{
-					Action: "stress-cpu",
-					PhysicalMachineSelector: PhysicalMachineSelector{
-						Address: []string{
-							"123.123.123.123:123",
-							"234.234.234.234:234",
-						},
-					},
-					ExpInfo: ExpInfo{
-						StressCPU: &StressCPUSpec{
-							Load:    10,
-							Workers: 1,
-						},
-					},
+		It("trims address, value and duration before adding the address scheme", func() {
+			chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+				Action: PMStressCPUAction, Duration: new(" 30s "),
+				PhysicalMachineSelector: PhysicalMachineSelector{
+					Address: []string{" 123.123.123.123:123 ", " http://234.234.234.234:234 "},
+					Mode:    FixedMode, Value: " 1 ",
 				},
-			}
-			physicalMachineChaos.Default(context.Background(), physicalMachineChaos)
-			Expect(physicalMachineChaos.Spec.UID).To(HaveValue(Not(BeEmpty())))
-			Expect(physicalMachineChaos.Spec.Address).To(BeEquivalentTo([]string{
-				"http://123.123.123.123:123",
-				"http://234.234.234.234:234",
-			}))
+				ExpInfo: ExpInfo{StressCPU: &StressCPUSpec{Load: 10, Workers: 1}},
+			}}
+			Expect(chaos.Default(context.Background(), chaos)).To(Succeed())
+			Expect(chaos.Spec.UID).To(HaveValue(Not(BeEmpty())))
+			Expect(chaos.Spec.Duration).To(HaveValue(Equal("30s")))
+			Expect(chaos.Spec.Value).To(Equal("1"))
+			Expect(chaos.Spec.Address).To(Equal([]string{"http://123.123.123.123:123", "http://234.234.234.234:234"}))
+		})
+
+		It("allows finalizer removal on an existing experiment with an untrimmed address", func() {
+			ctx := context.Background()
+			old := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+				PhysicalMachineSelector: PhysicalMachineSelector{Address: []string{"http://agent:31767 "}},
+				Action:                  PMNetworkDelayAction,
+				ExpInfo:                 ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s"}},
+			}}
+			old.Finalizers = []string{"chaos-mesh.org/finalizer"}
+			next := old.DeepCopy()
+			next.Finalizers = nil
+			req := admission.Request{}
+			req.Operation = "UPDATE"
+			Expect(next.Default(admission.NewContextWithRequest(ctx, req), next)).To(Succeed())
+			Expect(next.ValidateUpdate(ctx, old, next)).Error().NotTo(HaveOccurred())
+			next.Spec.NetworkDelay.Hostname = "db"
+			Expect(next.ValidateUpdate(ctx, old, next)).Error().To(MatchError(ErrCanNotUpdateChaos))
 		})
 	})
 	Context("webhook.Validator of physicalmachinechaos", func() {
@@ -831,11 +855,11 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 					PMNetworkPartitionAction,
 					ExpInfo{
 						NetworkPartition: &NetworkPartitionSpec{
-							Device:         "eth0",
-							Hostname:       "chaos-mesh.org",
-							Direction:      "to",
-							AcceptTCPFlags: "SYN,ACK SYN,ACK",
-							IPProtocol:     "tcp",
+							Device:         " eth0 ",
+							Hostname:       " db, cache ",
+							Direction:      " to ",
+							AcceptTCPFlags: " SYN,ACK SYN,ACK ",
+							IPProtocol:     " tcp ",
 						},
 					},
 					"",
@@ -1205,41 +1229,6 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			}
 		})
 	})
-	Context("webhook.Validator of bandwidth physicalmachinechaos", func() {
-		It("Validate", func() {
-			testCases := []struct {
-				chaos PhysicalMachineChaos
-				err   string
-			}{
-				{
-					PhysicalMachineChaos{
-						Spec: PhysicalMachineChaosSpec{
-							PhysicalMachineSelector: PhysicalMachineSelector{
-								Address: []string{
-									"123.123.123.123:123",
-									"234.234.234.234:234",
-								},
-							},
-							Action: "network",
-							ExpInfo: ExpInfo{
-								NetworkBandwidth: &NetworkBandwidthSpec{
-									Rate:   "",
-									Limit:  0,
-									Buffer: 0,
-								},
-							},
-						},
-					},
-					"rate is required",
-				},
-			}
-
-			for _, testCase := range testCases {
-				_, err := testCase.chaos.ValidateCreate(context.Background(), &testCase.chaos)
-				Expect(strings.Contains(err.Error(), testCase.err)).To(BeTrue())
-			}
-		})
-	})
 })
 
 func TestPhysicalMachineRedisExpirationValidation(t *testing.T) {
@@ -1250,7 +1239,8 @@ func TestPhysicalMachineRedisExpirationValidation(t *testing.T) {
 	}{
 		{name: "omitted option"},
 		{name: "XX", option: "XX"},
-		{name: "NX", option: "NX"},
+		{name: "NX", option: " NX "},
+		{name: "blank option", option: " ", wantErr: true},
 		{name: "GT", option: "GT"},
 		{name: "LT", option: "LT"},
 		{name: "unknown option", option: "invalid", wantErr: true},
