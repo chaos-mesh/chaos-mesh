@@ -471,9 +471,9 @@ func validateNetworkFlood(spec *NetworkFloodSpec) error {
 
 	// Check only the mean rate. Pass the unit and optional deviation through to iperf.
 	mean, _, _ := strings.Cut(spec.Rate, ",")
-	number := strings.TrimRightFunc(strings.TrimSpace(mean), unicode.IsLetter)
-	rate, err := strconv.ParseFloat(strings.TrimSpace(number), 64)
-	if err != nil || !(rate > 0) || math.IsInf(rate, 0) || strings.Contains(number, "_") {
+	number := strings.TrimRightFunc(mean, unicode.IsLetter)
+	rate, err := strconv.ParseFloat(number, 64)
+	if err != nil || !(rate > 0) || math.IsInf(rate, 0) || strings.Contains(number, "_") || strings.IndexFunc(spec.Rate, unicode.IsSpace) != -1 {
 		return errors.New("rate must be positive, e.g. 1m or 1000pps")
 	}
 
