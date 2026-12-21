@@ -182,6 +182,19 @@ var _ = Describe("background process manager", func() {
 			Expect(err).To(BeNil())
 			WaitProcess(m, p4, time.Second*3)
 		})
+
+		It("returns ErrProcessNotFound for unknown or already exited processes", func() {
+			err := m.KillBackgroundProcess(context.Background(), "missing-uid")
+			Expect(errors.Is(err, ErrProcessNotFound)).To(BeTrue())
+
+			cmd := DefaultProcessBuilder("true").Build(context.Background())
+			p, err := m.StartProcess(context.Background(), cmd)
+			Expect(err).To(BeNil())
+			WaitProcess(m, p, time.Second*3)
+
+			err = m.KillBackgroundProcess(context.Background(), p.UID)
+			Expect(errors.Is(err, ErrProcessNotFound)).To(BeTrue())
+		})
 	})
 
 	Context("get identifiers", func() {

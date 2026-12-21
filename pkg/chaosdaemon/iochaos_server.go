@@ -140,6 +140,10 @@ func (s *DaemonServer) killIOChaos(ctx context.Context, uid string) error {
 
 	err := s.backgroundProcessManager.KillBackgroundProcess(ctx, uid)
 	if err != nil {
+		if errors.Is(err, bpm.ErrProcessNotFound) {
+			log.Info("toda process already stopped", "uid", uid)
+			return nil
+		}
 		return errors.Wrapf(err, "kill toda %s", uid)
 	}
 	log.Info("kill toda successfully", "uid", uid)

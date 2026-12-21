@@ -101,14 +101,22 @@ func (s *DaemonServer) CancelStressors(ctx context.Context,
 	if req.CpuInstanceUid != "" {
 		err = s.backgroundProcessManager.KillBackgroundProcess(ctx, req.CpuInstanceUid)
 		if err != nil {
-			return nil, err
+			if errors.Is(err, bpm.ErrProcessNotFound) {
+				log.Info("CPU stressor process already stopped", "uid", req.CpuInstanceUid)
+			} else {
+				return nil, err
+			}
 		}
 	}
 
 	if req.MemoryInstanceUid != "" {
 		err = s.backgroundProcessManager.KillBackgroundProcess(ctx, req.MemoryInstanceUid)
 		if err != nil {
-			return nil, err
+			if errors.Is(err, bpm.ErrProcessNotFound) {
+				log.Info("memory stressor process already stopped", "uid", req.MemoryInstanceUid)
+			} else {
+				return nil, err
+			}
 		}
 	}
 

@@ -169,18 +169,78 @@ wait "$worker"
 		Expect(server.backgroundProcessManager.GetUID(memory.Pair)).To(BeEmpty())
 	}, SpecTimeout(5*time.Second))
 
-	It("rejects invalid legacy PIDs and reports stale explicit process identifiers", func(ctx SpecContext) {
+	It("rejects invalid legacy PIDs and treats missing process UIDs as already stopped", func(ctx SpecContext) {
 		for _, req := range []*pb.CancelStressRequest{
 			{CpuInstance: "invalid"},
 			{MemoryInstance: "invalid"},
-			{CpuInstanceUid: "unknown-cpu"},
-			{MemoryInstanceUid: "unknown-memory"},
 		} {
 			response, err := server.CancelStressors(ctx, req)
 			Expect(err).To(HaveOccurred())
 			Expect(response).To(BeNil())
 		}
+
+		for _, req := range []*pb.CancelStressRequest{
+			{CpuInstanceUid: "unknown-cpu"},
+			{MemoryInstanceUid: "unknown-memory"},
+			{CpuInstanceUid: "unknown-cpu", MemoryInstanceUid: "unknown-memory"},
+		} {
+			response, err := server.CancelStressors(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(response).NotTo(BeNil())
+		}
 	})
+
+	It("continues stopping the remaining stressor when one stressor already exited", func(ctx SpecContext) {
+		exitedCPU, err := server.backgroundProcessManager.StartProcess(ctx, &bpm.ManagedCommand{Cmd: exec.CommandContext(ctx, "true")})
+		Expect(err).NotTo(HaveOccurred())
+		Eventually(exitedCPU.Stopped()).Should(BeClosed())
+
+		runningMemory, err := server.backgroundProcessManager.StartProcess(ctx, &bpm.ManagedCommand{Cmd: exec.CommandContext(ctx, "sleep", "60")})
+		Expect(err).NotTo(HaveOccurred())
+
+		_, err = server.CancelStressors(ctx, &pb.CancelStressRequest{
+			CpuInstanceUid: exitedCPU.UID, MemoryInstanceUid: runningMemory.UID,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(runningMemory.Stopped()).To(BeClosed())
+
+		runningCPU, err := server.backgroundProcessManager.StartProcess(ctx, &bpm.ManagedCommand{Cmd: exec.CommandContext(ctx, "sleep", "60")})
+		Expect(err).NotTo(HaveOccurred())
+
+		exitedMemory, err := server.backgroundProcessManager.StartProcess(ctx, &bpm.ManagedCommand{Cmd: exec.CommandContext(ctx, "true")})
+		Expect(err).NotTo(HaveOccurred())
+		Eventually(exitedMemory.Stopped()).Should(BeClosed())
+
+		_, err = server.CancelStressors(ctx, &pb.CancelStressRequest{
+			CpuInstanceUid: runningCPU.UID, MemoryInstanceUid: exitedMemory.UID,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(runningCPU.Stopped()).To(BeClosed())
+	}, SpecTimeout(10*time.Second))
+
+	It("still returns real kill errors when canceling stressors or replacing an I/O helper", func(ctx SpecContext) {
+		stubborn, err := server.backgroundProcessManager.StartProcess(ctx, &bpm.ManagedCommand{
+			Cmd: exec.CommandContext(ctx, "sh", "-c", `trap "" TERM; printf ok; exec sleep 60`),
+		})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() {
+			_ = stubborn.Cmd.Process.Kill()
+			Eventually(stubborn.Stopped()).Should(BeClosed())
+		})
+		ready := make([]byte, 2)
+		_, err = io.ReadFull(stubborn.Pipes.Stdout, ready)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(ready)).To(Equal("ok"))
+
+		canceledCtx, cancel := context.WithCancel(ctx)
+		cancel()
+
+		_, err = server.CancelStressors(canceledCtx, &pb.CancelStressRequest{CpuInstanceUid: stubborn.UID})
+		Expect(err).To(MatchError(context.Canceled))
+
+		_, err = server.ApplyIOChaos(canceledCtx, &pb.ApplyIOChaosRequest{InstanceUid: stubborn.UID, Actions: "[]"})
+		Expect(err).To(MatchError(context.Canceled))
+	}, SpecTimeout(10*time.Second))
 
 	It("validates I/O rules before looking up a container PID", func(ctx SpecContext) {
 		Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{Actions: "malformed"})).Error().To(MatchError(ContainSubstring("unmarshal json bytes")))
@@ -242,10 +302,28 @@ wait "$worker"
 			Expect(second.GetInstanceUid()).NotTo(Equal(first.GetInstanceUid()))
 			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(first.Instance), CreateTime: first.StartTime})).To(BeEmpty())
 
-			// Applying an empty rule set removes the existing helper without starting another.
-			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: second.InstanceUid, Actions: "[]"})).
-				To(Equal(&pb.ApplyIOChaosResponse{}))
+			// Simulate a transient failure after killing the previous helper: retrying with the stale UID must still succeed.
+			runtimeClient.containerErr = errors.New("temporary runtime error")
+			_, err = server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{
+				ContainerId: req.ContainerId, Volume: req.Volume, Actions: req.Actions, InstanceUid: second.InstanceUid,
+			})
+			Expect(err).To(MatchError(ContainSubstring("temporary runtime error")))
 			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(second.Instance), CreateTime: second.StartTime})).To(BeEmpty())
+
+			runtimeClient.containerErr = nil
+			third, err := server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{
+				ContainerId: req.ContainerId, Volume: req.Volume, Actions: req.Actions, InstanceUid: second.InstanceUid,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(third.GetInstanceUid()).NotTo(BeEmpty())
+			Expect(third.GetInstanceUid()).NotTo(Equal(second.InstanceUid))
+
+			// Applying an empty rule set removes the existing helper without starting another, and repeating with the stale UID stays idempotent.
+			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: third.InstanceUid, Actions: "[]"})).
+				To(Equal(&pb.ApplyIOChaosResponse{}))
+			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: third.InstanceUid, Actions: "[]"})).
+				To(Equal(&pb.ApplyIOChaosResponse{}))
+			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(third.Instance), CreateTime: third.StartTime})).To(BeEmpty())
 			uid, found := server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(other.Instance), CreateTime: other.StartTime})
 			Expect(found).To(BeTrue())
 			Expect(uid).To(Equal(other.InstanceUid))
