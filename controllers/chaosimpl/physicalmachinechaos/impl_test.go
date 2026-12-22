@@ -497,6 +497,7 @@ func TestRequestContext(t *testing.T) {
 
 func TestChaosdOptionalParameters(t *testing.T) {
 	for _, tc := range []struct{ action, parameters, expected string }{
+		{"jvm-mysql", `{"mysqlConnectorVersion":"8","sqlType":"select"}`, `{"action":"mysql","mysql-connector-version":"8","sql-type":"select"}`},
 		{"redis-stop", `{}`, `{"action":"stop"}`},
 		{"redis-stop", `{"flushConfig":false}`, `{"action":"stop","flushConfig":false}`},
 		{"redis-restart", `{"flushConfig":true}`, `{"action":"restart","flushConfig":true}`},
@@ -512,4 +513,21 @@ func TestChaosdOptionalParameters(t *testing.T) {
 			require.JSONEq(t, tc.expected, string(body))
 		})
 	}
+}
+
+func TestChaosdSelectedActionPayload(t *testing.T) {
+	obj := &v1alpha1.PhysicalMachineChaos{Spec: v1alpha1.PhysicalMachineChaosSpec{
+		Action: v1alpha1.PMKafkaFillAction,
+		ExpInfo: v1alpha1.ExpInfo{
+			KafkaFill:         &v1alpha1.KafkaFillSpec{Host: " broker ", Topic: " events ", MaxBytes: 9007199254740993},
+			RedisSentinelStop: &v1alpha1.RedisSentinelStopSpec{Password: "unused-secret"},
+		},
+	}}
+	require.NoError(t, obj.Default(context.Background(), obj))
+	_, body, err := buildChaosdAttackRequest(obj.Spec)
+	require.NoError(t, err)
+	var payload map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body, &payload))
+	require.Equal(t, "9007199254740993", string(payload["maxBytes"]))
+	require.JSONEq(t, fmt.Sprintf(`{"uid":%q,"action":"fill","host":"broker","topic":"events","maxBytes":9007199254740993}`, *obj.Spec.UID), string(body))
 }

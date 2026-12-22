@@ -95,6 +95,9 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Allow finalizer removal on older immutable experiments even when their specs no longer pass create validation. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
+- Trim structured PhysicalMachineChaos inputs on creation, send only the selected action's settings to chaosd, and allow an empty `jvm-return` value for void methods. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
+- Apply the default Schedule concurrency policy to the submitted object. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Allow surrounding whitespace in structured `PhysicalMachineChaos` action parameters and spaces around the comma in flood rates. [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
 - Preserve `flushConfig: false` when stopping or restarting Redis Sentinel. Physical machine network partitions accept `direction: both`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - The Dashboard drops the original physical machine UID when copying an experiment and requests a node deadline for scheduled PodChaos kills. Workflow creation rejects malformed deadlines. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)

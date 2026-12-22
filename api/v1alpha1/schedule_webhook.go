@@ -33,9 +33,13 @@ var schedulelog = logf.Log.WithName("schedule-resource")
 var _ webhook.CustomDefaulter = &Schedule{}
 
 // Default implements webhook.Defaulter so a webhook will be registered for the type
-func (in *Schedule) Default(_ context.Context, _ runtime.Object) error {
-	schedulelog.Info("default", "name", in.Name)
-	in.Spec.ConcurrencyPolicy.Default()
+func (*Schedule) Default(_ context.Context, obj runtime.Object) error {
+	schedule, ok := obj.(*Schedule)
+	if !ok {
+		return errors.Errorf("expected type *Schedule, got %T", obj)
+	}
+	schedulelog.Info("default", "name", schedule.Name)
+	schedule.Spec.ConcurrencyPolicy.Default()
 	return nil
 }
 
