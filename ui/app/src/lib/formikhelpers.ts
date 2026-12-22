@@ -120,6 +120,10 @@ export function parseSubmit<K extends ExperimentKind>(
     }
   }
 
+  if (kind === 'StressChaos' && 'stressngStressors' in spec && typeof spec.stressngStressors === 'string') {
+    spec.stressngStressors = spec.stressngStressors.trim()
+  }
+
   if (kind === 'IOChaos' && (spec as any).action === 'attrOverride') {
     ;(spec as any).attr = arrToObjBySep((spec as any).attr, ':', { updateVal: (s: string) => parseInt(s, 10) })
   }
@@ -285,7 +289,7 @@ export function parseYAML(yamlObj: any) {
     })
   }
 
-  if (kind === 'StressChaos') {
+  if (kind === 'StressChaos' && spec.stressors) {
     spec.stressors.cpu = {
       workers: 0,
       load: 0,

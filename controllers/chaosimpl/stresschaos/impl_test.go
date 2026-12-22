@@ -106,12 +106,22 @@ func newStressTestImpl(daemon pb.ChaosDaemonServer, objects ...client.Object) (c
 
 type execStressDaemon struct {
 	pb.UnimplementedChaosDaemonServer
-	requests chan *pb.ExecStressRequest
+	requests      chan *pb.ExecStressRequest
+	emptyResponse bool
 }
 
 func (d *execStressDaemon) ExecStressors(_ context.Context, req *pb.ExecStressRequest) (*pb.ExecStressResponse, error) {
 	d.requests <- req
-	return &pb.ExecStressResponse{}, nil
+	resp := &pb.ExecStressResponse{}
+	if !d.emptyResponse {
+		if req.CpuStressors != "" {
+			resp.CpuInstance = "42"
+		}
+		if req.MemoryStressors != "" {
+			resp.MemoryInstance = "43"
+		}
+	}
+	return resp, nil
 }
 
 var _ = DescribeTable("StressChaos arguments sent to the daemon",
@@ -142,6 +152,19 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
 		Expect(req.MemoryStressors).To(Equal(memory))
 		Expect(req.OomScoreAdj).To(Equal(oomScoreAdj))
 	},
+	Entry("raw stress-ng arguments without structured stressors",
+		`stressngStressors: "--cpu 1"`, "--cpu 1", "", int32(0), ""),
+	Entry("raw arguments override both structured stressors and their OOM adjustment",
+		`stressngStressors: "  --vm 1 --vm-bytes 16M  "
+stressors:
+  cpu: {workers: 2}
+  memory: {workers: 1, size: 32MiB, oomScoreAdj: -10}
+`, "--vm 1 --vm-bytes 16M", "", int32(0), ""),
+	Entry("blank arguments fall back to structured stressors",
+		`stressngStressors: "   "
+stressors:
+  memory: {workers: 1, size: 16MiB}
+`, "", "--workers 1 --size 16MiB", int32(0), ""),
 	Entry("CPU load zero, memory ramp-up and ordered overrides",
 		`stressors:
   cpu:
@@ -172,6 +195,28 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
     size: 32MiB
     options: ["--size=64MiB", "--size=0%"]
 `, "", "", int32(0), "stressors.memory.options"),
+)
+
+var _ = DescribeTable("StressChaos without a running stressor",
+	func(ctx SpecContext, spec string, expectRPC bool) {
+		daemon := &execStressDaemon{requests: make(chan *pb.ExecStressRequest, 1), emptyResponse: true}
+		_, impl := newStressTestImpl(daemon)
+		chaos := &v1alpha1.StressChaos{}
+		Expect(yaml.UnmarshalStrict([]byte(spec), &chaos.Spec)).To(Succeed())
+
+		phase, err := impl.Impl.Apply(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, chaos)
+		Expect(err).To(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(chaos.Status.Instances).To(BeEmpty())
+		if expectRPC {
+			Expect(daemon.requests).To(Receive())
+		} else {
+			Expect(daemon.requests).To(BeEmpty())
+		}
+	},
+	Entry("missing arguments", `stressngStressors: "  "`, false),
+	Entry("no active workers", `stressors: {cpu: {workers: 0}}`, false),
+	Entry("empty daemon response", `stressngStressors: "--cpu 1"`, true),
 )
 
 var _ = Describe("StressChaos recovery", func() {
