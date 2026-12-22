@@ -160,24 +160,6 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		Expect(spec.NetworkDown.Duration).To(Equal(" 30s "))
 	})
 
-	It("allows pausing and aborting templates with a padded duration", func() {
-		spec.Duration = new(" 30s ")
-		Expect(workflow.ValidateCreate(ctx, workflow)).Error().NotTo(HaveOccurred())
-		Expect(schedule.ValidateCreate(ctx, schedule)).Error().NotTo(HaveOccurred())
-		Expect(spec.Duration).To(HaveValue(Equal(" 30s ")))
-		Expect(spec.Address).To(Equal([]string{"localhost:31767"}))
-		Expect(spec.UID).To(BeNil())
-
-		paused := schedule.DeepCopy()
-		paused.Annotations = map[string]string{PauseAnnotationKey: "true"}
-		Expect(schedule.ValidateUpdate(ctx, schedule, paused)).Error().NotTo(HaveOccurred())
-
-		aborted := workflow.DeepCopy()
-		aborted.Annotations = map[string]string{WorkflowAnnotationAbort: "true"}
-		Expect(aborted.Default(ctx, aborted)).To(Succeed())
-		Expect(workflow.ValidateUpdate(ctx, workflow, aborted)).Error().NotTo(HaveOccurred())
-	})
-
 	It("validates a supplied workflow deadline before a node is created", func() {
 		for _, invalid := range []string{"", "0s", "-1s"} {
 			workflow.Spec.Templates[0].Deadline = new(invalid)

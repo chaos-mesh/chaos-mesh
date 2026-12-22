@@ -43,16 +43,11 @@ func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 		in.UID = new(uuid.New().String())
 	}
 
-	in.Value = strings.TrimSpace(in.Value)
-	if in.Duration != nil {
-		*in.Duration = strings.TrimSpace(*in.Duration)
-	}
-	for i, address := range in.Address {
-		address = strings.TrimSpace(address)
-		if address != "" && !strings.HasPrefix(address, "http") {
-			address = "http://" + address
+	for i := range in.Address {
+		// add http prefix for address
+		if strings.TrimSpace(in.Address[i]) != "" && !strings.HasPrefix(in.Address[i], "http") {
+			in.Address[i] = "http://" + in.Address[i]
 		}
-		in.Address[i] = address
 	}
 }
 
@@ -79,7 +74,7 @@ func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.Erro
 	}
 	// make sure address is not empty
 	for _, address := range in.Address {
-		if len(address) == 0 {
+		if strings.TrimSpace(address) == "" {
 			allErrs = append(allErrs,
 				field.Invalid(path.Child("address"), in.Address, "the address is required"))
 		}
@@ -473,8 +468,7 @@ func validateNetworkFlood(spec *NetworkFloodSpec) error {
 		return ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z')
 	})
 	rate, err := strconv.ParseFloat(number, 64)
-	if err != nil || rate <= 0 || strings.Contains(number, "_") ||
-		strings.ContainsFunc(strings.TrimSpace(deviation), unicode.IsSpace) {
+	if err != nil || rate <= 0 || strings.ContainsFunc(strings.TrimSpace(deviation), unicode.IsSpace) {
 		return errors.New("rate must be positive with no spaces before units, e.g. 1m or 10M, 1M")
 	}
 

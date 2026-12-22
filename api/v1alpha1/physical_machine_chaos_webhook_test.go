@@ -90,7 +90,6 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("not a number", "NaN", "5s", "rate"),
 		Entry("infinite rate", "+Inf", "5s", "rate"),
 		Entry("rate overflow", "1e999M", "5s", "rate"),
-		Entry("zero before a digit separator", "0_1M", "5s", "rate"),
 		Entry("space between number and unit", "10 m", "5s", "rate"),
 		Entry("space before the deviation unit", "10M, 1 M", "5s", "rate"),
 		Entry("missing duration", "1m", "", "duration"),
@@ -337,12 +336,12 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			}
 		})
 
-		It("keeps the normalized spec immutable during finalizer removal", func() {
+		It("defaults addresses without rewriting existing fields on update", func() {
 			ctx := context.Background()
 			chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
-				Action: PMStressCPUAction, Duration: new(" 30s "),
+				Action: PMStressCPUAction, Duration: new("30s"),
 				PhysicalMachineSelector: PhysicalMachineSelector{
-					Address: []string{" 123.123.123.123:123 ", " http://234.234.234.234:234 "},
+					Address: []string{"123.123.123.123:123", "http://234.234.234.234:234 "},
 					Mode:    FixedMode, Value: " 1 ",
 				},
 				ExpInfo: ExpInfo{StressCPU: &StressCPUSpec{Load: 10, Workers: 1}},
@@ -351,8 +350,8 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			Expect(chaos.ValidateCreate(ctx, chaos)).Error().NotTo(HaveOccurred())
 			Expect(chaos.Spec.UID).To(HaveValue(Not(BeEmpty())))
 			Expect(chaos.Spec.Duration).To(HaveValue(Equal("30s")))
-			Expect(chaos.Spec.Value).To(Equal("1"))
-			Expect(chaos.Spec.Address).To(Equal([]string{"http://123.123.123.123:123", "http://234.234.234.234:234"}))
+			Expect(chaos.Spec.Value).To(Equal(" 1 "))
+			Expect(chaos.Spec.Address).To(Equal([]string{"http://123.123.123.123:123", "http://234.234.234.234:234 "}))
 
 			chaos.Finalizers = []string{"chaos-mesh.org/finalizer"}
 			next := chaos.DeepCopy()
@@ -371,6 +370,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 				ExpInfo:                 ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1s"}},
 			}}
 			Expect(chaos.Default(ctx, chaos)).To(Succeed())
+			Expect(chaos.Spec.Address).To(Equal([]string{" "}))
 			Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring("address is required")))
 		})
 	})

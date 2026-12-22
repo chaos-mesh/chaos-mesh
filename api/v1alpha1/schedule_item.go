@@ -55,7 +55,6 @@ func (in EmbedChaos) Validate(path *field.Path, chaosType string) field.ErrorLis
 		if pm.Spec.UID != nil {
 			return field.ErrorList{field.Forbidden(specPath.Child("uid"), "omit uid so each experiment gets a new UUID")}
 		}
-		pm.Spec.Default(&pm.Spec, nil)
 		gw.Default(&pm.Spec)
 	} else {
 		gw.Default(root)
