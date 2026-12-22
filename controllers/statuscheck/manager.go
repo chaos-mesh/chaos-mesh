@@ -136,6 +136,31 @@ type Result struct {
 	Count   int64
 	// recordsHistoryLimit defines the number of record to retain.
 	recordsHistoryLimit uint
+	// lastOutcome and consecutiveCount track the trailing run of identical
+	// outcomes. They are kept apart from Records, so trimming the records to
+	// recordsHistoryLimit doesn't affect the threshold checks.
+	lastOutcome      v1alpha1.StatusCheckOutcome
+	consecutiveCount int
+}
+
+// thresholdExceeded reports whether the latest outcomes are at least
+// threshold consecutive results of the given outcome.
+func (r Result) thresholdExceeded(outcome v1alpha1.StatusCheckOutcome, threshold int) bool {
+	return r.consecutiveCount > 0 && r.lastOutcome == outcome && r.consecutiveCount >= threshold
+}
+
+// trailingRun returns the outcome of the last record and how many records in
+// a row at the end have it.
+func trailingRun(records []v1alpha1.StatusCheckRecord) (v1alpha1.StatusCheckOutcome, int) {
+	if len(records) == 0 {
+		return "", 0
+	}
+	outcome := records[len(records)-1].Outcome
+	count := 0
+	for i := len(records) - 1; i >= 0 && records[i].Outcome == outcome; i-- {
+		count++
+	}
+	return outcome, count
 }
 
 // init should only be called when adding a new worker.
@@ -150,16 +175,21 @@ func (c *resultCache) init(key types.NamespacedName, obj []v1alpha1.StatusCheckR
 		obj = make([]v1alpha1.StatusCheckRecord, 0)
 		count = 0
 	}
+	// The run before a restart isn't persisted, so seed it from the
+	// retained records.
+	outcome, consecutive := trailingRun(obj)
 	c.results[key] = Result{
 		Records:             limitRecords(obj, limit),
 		Count:               count,
 		recordsHistoryLimit: limit,
+		lastOutcome:         outcome,
+		consecutiveCount:    consecutive,
 	}
 }
 
-// append will append the record to the cache.
+// append will append the record to the cache and return the updated result.
 // It should be only called by worker
-func (c *resultCache) append(key types.NamespacedName, obj v1alpha1.StatusCheckRecord) {
+func (c *resultCache) append(key types.NamespacedName, obj v1alpha1.StatusCheckRecord) Result {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 
@@ -167,7 +197,14 @@ func (c *resultCache) append(key types.NamespacedName, obj v1alpha1.StatusCheckR
 	result.Records = append(result.Records, obj)
 	result.Records = limitRecords(result.Records, result.recordsHistoryLimit)
 	result.Count++
+	if result.consecutiveCount > 0 && result.lastOutcome == obj.Outcome {
+		result.consecutiveCount++
+	} else {
+		result.lastOutcome = obj.Outcome
+		result.consecutiveCount = 1
+	}
 	c.results[key] = result
+	return result
 }
 
 func (c *resultCache) delete(key types.NamespacedName) {
