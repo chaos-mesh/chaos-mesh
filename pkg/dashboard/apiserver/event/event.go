@@ -26,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"gorm.io/gorm"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -63,11 +64,12 @@ func NewService(
 // Register events RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
 	endpoint := r.Group("/events")
-	auth := func(c *gin.Context) { u.AuthMiddleware(c, s.conf) }
+
 	endpoint.GET("", s.list)
 	endpoint.GET("/page", s.listPage)
-	endpoint.GET("/:id", auth, s.get)
-	endpoint.GET("/workflow/:uid", auth, s.cascadeFetchEventsForWorkflow)
+	authenticate := u.AuthenticateRecordRead(s.conf)
+	endpoint.GET("/:id", authenticate, s.get)
+	endpoint.GET("/workflow/:uid", authenticate, s.cascadeFetchEventsForWorkflow)
 }
 
 const layout = "2006-01-02 15:04:05"
@@ -151,7 +153,7 @@ func (s *Service) queryList(c *gin.Context, paged bool) (*listRequest, core.Even
 		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
 		return nil, core.EventResult{}
 	}
-	if !u.AuthorizeNamespaces(c, request.Query.Namespaces) {
+	if !s.authorizeEvents(c, &request) {
 		return nil, core.EventResult{}
 	}
 	var result core.EventResult
@@ -167,6 +169,88 @@ func (s *Service) queryList(c *gin.Context, paged bool) (*listRequest, core.Even
 	return &request, result
 }
 
+func (s *Service) authorizeEvents(c *gin.Context, req *listRequest) bool {
+	q := &req.Query
+	namespaces := q.Namespaces
+	if len(namespaces) == 0 {
+		namespaces = []string{""}
+	}
+	kinds := q.Kinds
+	if len(kinds) == 0 {
+		kinds = u.EventKinds
+	}
+	if len(q.ObjectIDs) == 1 && len(namespaces) == 1 {
+		scopes, ok := s.timelineScopes(c, namespaces[0], q.ObjectIDs[0])
+		if !ok {
+			return false
+		}
+		q.Scopes = scopes
+	} else {
+		for _, ns := range namespaces {
+			allowed, ok := u.AuthorizeList(c, ns, kinds)
+			if !ok {
+				return false
+			}
+			if allowed == nil && len(namespaces) == 1 {
+				return true
+			}
+			if allowed == nil {
+				allowed = kinds
+			}
+			q.Scopes = append(q.Scopes, core.EventScope{Namespace: ns, Kinds: allowed})
+		}
+	}
+	if req.Legacy != nil {
+		req.Legacy.Scopes = q.Scopes
+	}
+	return true
+}
+
+// A single UID can also be read with a named get. Bind the final query to
+// the stored identity, and return an empty timeline for both missing and hidden UIDs.
+func (s *Service) timelineScopes(c *gin.Context, ns, uid string) ([]core.EventScope, bool) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return nil, false
+	}
+	ctx := c.Request.Context()
+	all, err := u.ReviewNamespaceAccess(ctx, auth, ns, "list")
+	if err != nil {
+		u.SetAPImachineryError(c, err)
+		return nil, false
+	}
+	if all {
+		return nil, true
+	}
+	rows, err := s.eventStore.Query(ctx, core.EventQuery{ObjectIDs: []string{uid}, Window: &core.EventWindow{Limit: 1}})
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return nil, false
+	}
+	if len(rows.Events) == 0 {
+		return []core.EventScope{}, true
+	}
+	row := rows.Events[0]
+	if ns != "" && row.Namespace != ns {
+		return []core.EventScope{}, true
+	}
+	if !u.CanGetRecord(c, s.conf, row.Namespace, row.Kind, row.Name) {
+		if c.IsAborted() {
+			return nil, false
+		}
+		allowed, err := u.CanListKind(ctx, auth, ns, row.Kind)
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil, false
+		}
+		if !allowed {
+			return []core.EventScope{}, true
+		}
+	}
+	return []core.EventScope{{Namespace: row.Namespace, Kinds: []string{row.Kind}, Name: row.Name}}, true
+}
+
 // @Summary cascadeFetchEventsForWorkflow list all events for Workflow and related WorkflowNode.
 // @Description list all events for Workflow and related WorkflowNode.
 // @Tags events
@@ -179,7 +263,6 @@ func (s *Service) queryList(c *gin.Context, paged bool) (*listRequest, core.Even
 // @Router /events/workflow/{uid} [get]
 func (s *Service) cascadeFetchEventsForWorkflow(c *gin.Context) {
 	ctx := c.Request.Context()
-	ns := c.Query("namespace")
 	uid := c.Param("uid")
 	start, _ := time.Parse(time.RFC3339, c.Query("start"))
 	end, _ := time.Parse(time.RFC3339, c.Query("end"))
@@ -194,62 +277,56 @@ func (s *Service) cascadeFetchEventsForWorkflow(c *gin.Context) {
 		limit = parsedLimit
 	}
 
-	if ns == "" && !s.conf.ClusterScoped && s.conf.TargetNamespace != "" {
-		ns = s.conf.TargetNamespace
-
-		s.logger.V(1).Info("Replace query namespace", "ns", ns)
-	}
-
-	// we should fetch the events for Workflow and related WorkflowNode, so we need namespaced name at first
+	// Resolve the workflow before using its name to select nodes in its namespace.
 	workflowEntity, err := s.workflowStore.FindByUID(ctx, uid)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			u.SetAPIError(c, u.ErrNotFound.Wrap(err, "this requested workflow is not found, uid: %s", uid))
+			u.SetAPIError(c, u.ErrNotFound.New("this requested workflow is not found, uid: %s", uid))
 		} else {
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		}
 		return
 	}
 
-	// if workflow has been archived, the Workflow CR and WorkflowNode CR also has been deleted from kubernetes, it's
-	// no way to "cascade fetch" anymore
-	if workflowEntity.Archived {
-		u.SetAPIError(c, u.ErrBadRequest.New("this requested workflow already been archived, can not list events for it"))
+	ns := workflowEntity.Namespace
+	if !u.AuthorizeRecordRead(c, s.conf, ns, v1alpha1.KindWorkflow, workflowEntity.Name, "this requested workflow is not found, uid: %s", uid) {
 		return
 	}
+	objectIDs := []string{uid}
+	scopes := []core.EventScope{{Namespace: ns, Kinds: []string{v1alpha1.KindWorkflow}, Name: workflowEntity.Name}}
+	if !workflowEntity.Archived {
+		kubeClient, err := extractTokenAndGetClient(c.Request.Header)
+		if err != nil {
+			u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+			return
+		}
 
-	kubeClient, err := extractTokenAndGetClient(c.Request.Header)
-	if err != nil {
-		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
-		return
+		// fetch all related WorkflowNodes
+		workflowNodeList := v1alpha1.WorkflowNodeList{}
+		controlledByThisWorkflow, err := metav1.LabelSelectorAsSelector(&metav1.LabelSelector{MatchLabels: map[string]string{
+			v1alpha1.LabelWorkflow: workflowEntity.Name,
+		}})
+		if err != nil {
+			u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+			return
+		}
+		err = kubeClient.List(ctx, &workflowNodeList, &client.ListOptions{
+			Namespace:     ns,
+			LabelSelector: controlledByThisWorkflow,
+		})
+		if err != nil && !apierrors.IsForbidden(err) {
+			u.SetAPImachineryError(c, err)
+			return
+		}
+		if err == nil {
+			scopes = append(scopes, core.EventScope{Namespace: ns, Kinds: []string{v1alpha1.KindWorkflowNode}})
+			for _, node := range workflowNodeList.Items {
+				objectIDs = append(objectIDs, string(node.GetUID()))
+			}
+		}
 	}
-
-	// fetch all related WorkflowNodes
-	workflowNodeList := v1alpha1.WorkflowNodeList{}
-	controlledByThisWorkflow, err := metav1.LabelSelectorAsSelector(&metav1.LabelSelector{MatchLabels: map[string]string{
-		v1alpha1.LabelWorkflow: workflowEntity.Name,
-	}})
-	if err != nil {
-		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
-		return
-	}
-	err = kubeClient.List(ctx, &workflowNodeList, &client.ListOptions{
-		Namespace:     ns,
-		LabelSelector: controlledByThisWorkflow,
-	})
-	if err != nil {
-		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-		return
-	}
-
-	result := make([]*core.Event, 0)
-	objectIDs := make([]string, 0, len(workflowNodeList.Items)+1)
-	objectIDs = append(objectIDs, uid)
-	for _, workflowNode := range workflowNodeList.Items {
-		objectIDs = append(objectIDs, string(workflowNode.GetUID()))
-	}
-
-	result, err = s.eventStore.ListByUIDListWithFilter(ctx, objectIDs, core.Filter{
+	result, err := s.eventStore.ListByUIDListWithFilter(ctx, objectIDs, core.Filter{
+		Scopes:    scopes,
 		Namespace: ns,
 		Start:     start.UTC().Format(layout),
 		End:       end.UTC().Format(layout),
@@ -282,7 +359,7 @@ func (s *Service) cascadeFetchEventsForWorkflow(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /events/{id} [get]
 func (s *Service) get(c *gin.Context) {
-	id, ns := c.Param("id"), c.Query("namespace")
+	id := c.Param("id")
 
 	if id == "" {
 		u.SetAPIError(c, u.ErrBadRequest.New("ID cannot be empty"))
@@ -297,12 +374,6 @@ func (s *Service) get(c *gin.Context) {
 		return
 	}
 
-	if ns == "" && !s.conf.ClusterScoped && s.conf.TargetNamespace != "" {
-		ns = s.conf.TargetNamespace
-
-		s.logger.V(1).Info("Replace query namespace", "ns", ns)
-	}
-
 	event, err := s.eventStore.Find(c.Request.Context(), uint(intID))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -314,11 +385,8 @@ func (s *Service) get(c *gin.Context) {
 		return
 	}
 
-	if len(ns) != 0 && event.Namespace != ns {
-		u.SetAPIError(c, u.ErrInternalServer.New("The namespace of event %s is %s instead of the %s in the request", id, event.Namespace, ns))
-
+	if !u.AuthorizeRecordRead(c, s.conf, event.Namespace, event.Kind, event.Name, "Event %s not found", id) {
 		return
 	}
-
 	c.JSON(http.StatusOK, event)
 }

@@ -15,7 +15,7 @@
  *
  */
 import { type Alert } from '@/zustand/component'
-import type { AxiosError } from 'axios'
+import { type AxiosError, isAxiosError } from 'axios'
 
 import http from './http'
 
@@ -25,6 +25,19 @@ interface ErrorData {
   message: string
   full_text: string
 }
+
+export const isPrivilegeError = (error: unknown) => {
+  if (!isAxiosError<ErrorData>(error)) return false
+  const type = error.response?.data?.type
+  return (
+    error.response?.status === 403 ||
+    type === 'error.api.no_namespace_privilege' ||
+    type === 'error.api.no_cluster_privilege'
+  )
+}
+
+export const retryRead = (attempt: number, error: unknown) =>
+  attempt < 1 && !isPrivilegeError(error) && !(isAxiosError(error) && error.response?.status === 404)
 
 export const applyErrorHandling = ({
   openAlert,
@@ -37,15 +50,14 @@ export const applyErrorHandling = ({
     (response) => response,
     (error: AxiosError<ErrorData>) => {
       const data = error.response?.data
-      const type = data?.type.slice(10) // slice(10): error.api.xxx => xxx
+      const type = data?.type?.slice(10) // slice(10): error.api.xxx => xxx
       const message = data?.message ?? ''
-      const isPrivilegeError = type === 'no_cluster_privilege' || type === 'no_namespace_privilege'
       const isTokenError =
         error.response?.status === 401 ||
         (type === 'bad_request' && (message.includes('token') || message.includes('Unauthorized'))) ||
         (type === 'internal_server_error' && message.includes('Unauthorized'))
 
-      if (isPrivilegeError) {
+      if (isPrivilegeError(error)) {
         return Promise.reject(error)
       }
 
@@ -108,6 +120,17 @@ export const resetAPIAuthentication = () => http.interceptors.request.eject(toke
 export const isNamespacedRequest = (url: string) =>
   /^\/(archives|events|experiments|schedules|workflows)(\/|$)/.test(url)
 
+const needsDefaultNamespace = (method: string | undefined, url: string) => {
+  if (!isNamespacedRequest(url)) return false
+  if (method !== 'get' && !url.startsWith('/archives')) return false
+  // Event lists supply repeated namespace parameters through their query hooks.
+  if (url === '/events' || url === '/events/page') return false
+  // Single experiment archives (and schedule/workflow archive reads) are authorized by their stored UID namespace.
+  if (/^\/archives\/[^/]+$/.test(url) && url !== '/archives/schedules' && url !== '/archives/workflows') return false
+  if (method === 'get' && /^\/archives\/(workflows|schedules)\/[^/]+$/.test(url)) return false
+  return true
+}
+
 let nsInterceptorId: number
 
 export const applyNSParam = (ns: string) => {
@@ -119,18 +142,7 @@ export const applyNSParam = (ns: string) => {
 
   nsInterceptorId = http.interceptors.request.use((config) => {
     const url = config.url ?? ''
-    // Single experiment archives are authorized in the namespace stored with the UID.
-    const experimentArchive =
-      /^\/archives\/[^/]+$/.test(url) && url !== '/archives/schedules' && url !== '/archives/workflows'
-    // Event lists supply repeated namespace parameters through their query hooks.
-    if (
-      isNamespacedRequest(url) &&
-      !experimentArchive &&
-      url !== '/events' &&
-      url !== '/events/page' &&
-      (config.method === 'get' || url.startsWith('/archives')) &&
-      config.params?.namespace == null
-    ) {
+    if (needsDefaultNamespace(config.method, url) && config.params?.namespace == null) {
       config.params = { ...config.params, namespace: ns }
     }
 

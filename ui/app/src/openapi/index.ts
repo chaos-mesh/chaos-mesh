@@ -43,6 +43,7 @@ import type {
   GetCommonLabelsParams,
   GetCommonPhysicalmachineAnnotationsParams,
   GetCommonPhysicalmachineLabelsParams,
+  GetCommonQueryKindsParams,
   GetCommonRbacConfig200,
   GetCommonRbacConfigParams,
   GetEventsPageParams,
@@ -2020,6 +2021,94 @@ export const usePostCommonPods = <TError = UtilsAPIError, TContext = unknown>(
   queryClient?: QueryClient,
 ): UseMutationResult<Awaited<ReturnType<typeof postCommonPods>>, TError, PostCommonPodsMutationVariables, TContext> => {
   return useMutation(getPostCommonPodsMutationOptions(options), queryClient)
+}
+
+/**
+ * @summary List resource kinds the current user can list in the selected scope.
+ */
+export const getCommonQueryKinds = (params?: GetCommonQueryKindsParams, signal?: AbortSignal) => {
+  return customInstance<string[]>({ url: `/common/query-kinds`, method: 'GET', params, signal })
+}
+
+export const getGetCommonQueryKindsQueryKey = (params?: GetCommonQueryKindsParams) => {
+  return [`/common/query-kinds`, ...(params ? [params] : [])] as const
+}
+
+export const getGetCommonQueryKindsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCommonQueryKinds>>,
+  TError = UtilsAPIError,
+>(
+  params?: GetCommonQueryKindsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetCommonQueryKindsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommonQueryKinds>>> = ({ signal }) =>
+    getCommonQueryKinds(params, signal)
+
+  return { queryKey, queryFn, retry: 1, retryDelay: 3000, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCommonQueryKinds>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommonQueryKindsQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryKinds>>>
+export type GetCommonQueryKindsQueryError = UtilsAPIError
+
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params: undefined | GetCommonQueryKindsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryKinds>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryKinds>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params?: GetCommonQueryKindsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryKinds>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryKinds>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params?: GetCommonQueryKindsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List resource kinds the current user can list in the selected scope.
+ */
+
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params?: GetCommonQueryKindsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCommonQueryKindsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+
+  return withQueryKey(query, queryOptions.queryKey)
 }
 
 /**

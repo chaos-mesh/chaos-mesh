@@ -53,7 +53,7 @@ func TestEvent(t *testing.T) {
 	RunSpecs(t, "types.Archive Suite")
 }
 
-func (m *MockExperimentStore) ListMeta(_ context.Context, kind, _, _ string, _ bool) ([]*core.ExperimentMeta, error) {
+func (m *MockExperimentStore) ListMeta(_ context.Context, kind, _, _ string, _ bool, _ ...string) ([]*core.ExperimentMeta, error) {
 	var res []*core.ExperimentMeta
 	var err error
 	if kind == "testKind" {
@@ -312,7 +312,7 @@ var _ = Describe("event", func() {
 	var router *gin.Engine
 	BeforeEach(func() {
 		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
-			return attrs.Verb == "list"
+			return attrs.Verb == "list" || attrs.Verb == "get"
 		})
 
 		mockExpStore := new(MockExperimentStore)

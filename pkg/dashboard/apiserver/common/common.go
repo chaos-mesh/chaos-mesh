@@ -31,7 +31,6 @@ import (
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
 	v1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -147,6 +146,7 @@ func Register(r *gin.RouterGroup, s *Service) {
 	endpoint.GET("/chaos-available-namespaces", s.getChaosAvailableNamespaces)
 	endpoint.POST("/validate-token", s.validateToken)
 	endpoint.GET("/query-namespaces", s.getQueryNamespaces)
+	endpoint.GET("/query-kinds", s.queryKinds)
 	endpoint.GET("/kinds", s.getKinds)
 	endpoint.GET("/labels", s.getLabels)
 	endpoint.GET("/annotations", s.getAnnotations)
@@ -271,18 +271,10 @@ func (s *Service) validateToken(c *gin.Context) {
 
 	// A completed review authenticates the token even if the user cannot list resources.
 	if _, err := u.ReviewNamespaceAccess(c.Request.Context(), auth, "", "list"); err != nil {
-		setReviewError(c, err)
+		u.SetAuthError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
-}
-
-func setReviewError(c *gin.Context, err error) {
-	if apierrors.IsUnauthorized(err) {
-		u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
-	} else {
-		u.SetAPImachineryError(c, err)
-	}
 }
 
 type QueryNamespaces struct {
@@ -313,7 +305,7 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 	if s.conf.ClusterScoped {
 		all, err := u.CanListDashboardResource(ctx, auth, "")
 		if err != nil {
-			setReviewError(c, err)
+			u.SetAuthError(c, err)
 			return
 		}
 		if all {
@@ -343,7 +335,7 @@ func (s *Service) getQueryNamespaces(c *gin.Context) {
 		})
 	}
 	if err := reviews.Wait(); err != nil {
-		setReviewError(c, err)
+		u.SetAuthError(c, err)
 		return
 	}
 	allowed = slices.DeleteFunc(allowed, func(ns string) bool { return ns == "" })
@@ -692,4 +684,33 @@ func randomStringWithCharset(length int, charset string) string {
 		b[i] = charset[num.Int64()]
 	}
 	return string(b)
+}
+
+// @Summary List resource kinds the current user can list in the selected scope.
+// @Tags common
+// @Produce json
+// @Param namespace query string false "Selected namespace, omitted for cluster-wide queries"
+// @Success 200 {array} string
+// @Failure 400 {object} u.APIError
+// @Failure 500 {object} u.APIError
+// @Router /common/query-kinds [get]
+func (s *Service) queryKinds(c *gin.Context) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
+	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
+	kinds, err := u.ListKinds(c.Request.Context(), auth, ns, u.EventKinds)
+	if err != nil {
+		u.SetAuthError(c, err)
+		return
+	}
+	if kinds == nil {
+		kinds = u.EventKinds
+	}
+	c.JSON(http.StatusOK, kinds)
 }
