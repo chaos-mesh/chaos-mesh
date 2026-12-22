@@ -102,6 +102,14 @@ type apiArchiveExperiments struct {
 	deleted   []string
 }
 
+func (s *apiArchiveExperiments) FindByUID(ctx context.Context, uid string) (*core.Experiment, error) {
+	exp, err := s.apiExperimentStore.FindByUID(ctx, uid)
+	if err == nil {
+		exp.Archived = true
+	}
+	return exp, err
+}
+
 func (s *apiArchiveExperiments) Delete(_ context.Context, exp *core.Experiment) error {
 	if s.deleteErr != nil {
 		return s.deleteErr
@@ -223,8 +231,8 @@ func (s apiArchivedRecord) FindByUID(context.Context, string) (*core.Experiment,
 
 func TestArchiveRejectsUnreadableSnapshot(t *testing.T) {
 	for _, record := range []*core.Experiment{
-		{UID: "uid", Kind: "PodChaos", Experiment: `{"spec":`},
-		{UID: "uid", Kind: "Unknown", Experiment: `{}`},
+		{UID: "uid", Namespace: "target", Kind: "PodChaos", Experiment: `{"spec":`},
+		{UID: "uid", Namespace: "target", Kind: "Unknown", Experiment: `{}`},
 	} {
 		t.Run(record.Kind, func(t *testing.T) {
 			router, kube := apiRouter(t, nil, interceptor.Funcs{}, nil)

@@ -9,7 +9,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       field: 'text',
       label: 'class',
       value: '',
-      helperText: 'Optional. Java class',
+      helperText: 'Target class. Required for exception, latency and return.',
     },
     {
       field: 'label',
@@ -55,7 +55,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       field: 'text',
       label: 'method',
       value: '',
-      helperText: 'Optional. the method in Java class',
+      helperText: 'Target method. Required for exception, latency and return.',
     },
     {
       field: 'text',

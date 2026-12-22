@@ -70,14 +70,37 @@ export function isDeepEmpty(value: any): boolean {
   return false
 }
 
-/**
- * Remove empty values from nested object.
- *
- * @export
- * @param {*} obj
- */
-export function sanitize(obj: any) {
-  return JSON.parse(JSON.stringify(obj, (_, value: any) => (isDeepEmpty(value) ? undefined : value)) ?? '{}')
+// A blank form control means unset. An empty string loaded from YAML is an
+// explicit value and must reach validation, just like a typed 0 or false.
+export function physicalMachineParams(values: Record<string, unknown>, original?: Record<string, unknown>) {
+  return _.omitBy(values, (value, key) => {
+    if (Array.isArray(value)) return !value.length && !original?.[key]
+    return value === '' && original?.[key] !== ''
+  })
+}
+
+// Both JSON and YAML replacers receive the containing object as `this`.
+// Only skip cleanup for the selected physical machine action and its UID.
+export function formFieldIsEmpty(physicalSpecs: object[]) {
+  const specs = new Set(physicalSpecs)
+  const params = new Set<object>()
+  return (parent: Record<string, unknown>, key: string, value: unknown) => {
+    if (key === 'startingDeadlineSeconds' && value === 0) return false
+    if (params.has(parent) || (specs.has(parent) && (key === 'uid' || key === parent.action))) {
+      if (_.isObject(value)) params.add(value)
+      return false
+    }
+    return isDeepEmpty(value)
+  }
+}
+
+export function sanitize(obj: unknown, physicalSpecs: object[] = []) {
+  const isEmpty = formFieldIsEmpty(physicalSpecs)
+  return JSON.parse(
+    JSON.stringify(obj, function (key, value) {
+      return isEmpty(this, key, value) ? undefined : value
+    }) ?? '{}',
+  )
 }
 
 export function concatKindAction(kind: string, action?: string) {

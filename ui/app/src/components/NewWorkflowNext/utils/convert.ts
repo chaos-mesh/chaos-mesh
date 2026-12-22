@@ -22,8 +22,8 @@ import { v4 as uuidv4 } from 'uuid'
 
 import { Schedule, scheduleInitialValues } from '@/components/AutoForm/data'
 
-import { parsePodsOrPhysicalMachines } from '@/lib/formikhelpers'
-import { arrToObjBySep, isDeepEmpty, objToArrBySep } from '@/lib/utils'
+import { parsePodsOrPhysicalMachines, selectorToForm } from '@/lib/formikhelpers'
+import { arrToObjBySep, formFieldIsEmpty } from '@/lib/utils'
 
 export enum ExperimentKind {
   AWSChaos = 'AWSChaos',
@@ -82,18 +82,32 @@ export interface Template {
 export function nodeExperimentToTemplate(node: NodeExperiment): Template {
   const { id, kind, name, templateType, deadline, scheduled, ...rest } = JSON.parse(JSON.stringify(node))
 
+  if (templateType === ExperimentKind.JVMChaos) {
+    rest.name = rest.ruleName
+    delete rest.ruleName
+  }
+
+  if (templateType === ExperimentKind.HTTPChaos && rest.patch) {
+    for (const field of ['headers', 'queries']) {
+      const entries: Record<string, { key: string; value: string[] }> = rest.patch[field]
+      if (entries) {
+        rest.patch[field] = _.values(entries).flatMap(({ key, value }) => value.map((item) => [key, item]))
+      }
+    }
+  }
+
   if (scheduled) {
     const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...restrest } = rest
 
     return {
       name,
       templateType: 'Schedule',
-      deadline,
+      ...(deadline && { deadline }),
       schedule: {
         schedule,
         historyLimit,
         concurrencyPolicy,
-        startingDeadlineSeconds,
+        ...(startingDeadlineSeconds != null && startingDeadlineSeconds !== '' && { startingDeadlineSeconds }),
         type: templateType,
         [templateTypeToFieldName(templateType)!]: restrest,
       },
@@ -105,7 +119,7 @@ export function nodeExperimentToTemplate(node: NodeExperiment): Template {
   return {
     name,
     templateType,
-    deadline,
+    ...(deadline && { deadline }),
     ...(fieldName && { [fieldName]: rest }),
   }
 }
@@ -175,6 +189,8 @@ export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Rec
     ...templates.map((t) => _.omit(t, 'level')),
   ]
 
+  const isEmpty = formFieldIsEmpty(templates.map((t) => _.get(t.schedule ?? t, 'physicalmachineChaos')).filter(Boolean))
+
   return yaml.dump(
     {
       apiVersion: 'chaos-mesh.org/v1alpha1',
@@ -186,22 +202,18 @@ export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Rec
       },
     },
     {
-      replacer: (key, value) => {
-        if (isDeepEmpty(value)) {
+      replacer(this: Record<string, unknown>, key, value) {
+        if (isEmpty(this, key, value)) {
           return undefined
         }
 
-        // field === 'text-text'/'text-label'
-        if (_.has(value, 'key0')) {
-          if (_.isString(value['key0'].value)) {
-            return _.values(value).reduce((acc, { key, value: val }) => {
-              acc[key] = val
+        // field === 'text-text'
+        if (_.has(value, 'key0') && _.isString(value['key0'].value)) {
+          return _.values(value).reduce((acc, { key, value: val }) => {
+            acc[key] = val
 
-              return acc
-            }, {})
-          } else {
-            return _.values(value).map(({ key, value: val }) => _.zip(_.times(val.length, _.constant(key)), val))
-          }
+            return acc
+          }, {})
         }
 
         // Parse labels, annotations, labelSelectors, and annotationSelectors to object.
@@ -209,7 +221,7 @@ export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Rec
           return arrToObjBySep(value, ':', { removeAllSpaces: true })
         }
 
-        if (key === 'physicalMachines') {
+        if ((key === 'pods' || key === 'physicalMachines') && Array.isArray(value)) {
           return parsePodsOrPhysicalMachines(value)
         }
 
@@ -220,49 +232,40 @@ export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Rec
 }
 
 export function templateToNodeExperiment(t: Template, scheduled?: boolean): NodeExperiment {
-  let result
+  const type = scheduled ? t.schedule!.type : t.templateType
+  const fieldName = templateTypeToFieldName(type as ExperimentKind)
+  const source = scheduled ? t.schedule : t
+  const spec = fieldName && _.cloneDeep((source as any)[fieldName])
+  const result = {
+    ...spec,
+    kind: type,
+    name: t.name,
+    templateType: type,
+    deadline: t.deadline,
+  }
 
   if (scheduled) {
-    const { type, schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...rest } = t['schedule']!
-    const fieldName = templateTypeToFieldName(type as ExperimentKind)!
-    const chaos = rest[fieldName]
+    const schedule = _.pick(t.schedule, Object.keys(scheduleInitialValues))
+    Object.assign(result, { scheduled: true }, _.defaults(schedule, scheduleInitialValues))
+  }
 
-    result = {
-      kind: type,
-      name: t.name,
-      templateType: type,
-      deadline: t.deadline,
-      scheduled: true,
-      ..._.defaults(
-        {
-          schedule,
-          historyLimit,
-          concurrencyPolicy,
-          startingDeadlineSeconds,
-        },
-        scheduleInitialValues,
-      ),
-      ...chaos,
-    }
-  } else {
-    const fieldName = templateTypeToFieldName(t.templateType as ExperimentKind)
+  if (type === ExperimentKind.JVMChaos) {
+    result.ruleName = spec?.name ?? ''
+  }
 
-    result = {
-      kind: t.templateType,
-      name: t.name,
-      templateType: t.templateType,
-      deadline: t.deadline,
-      ...(fieldName && (t as any)[fieldName]),
+  if (type === ExperimentKind.HTTPChaos && result.patch) {
+    for (const field of ['headers', 'queries']) {
+      const pairs = result.patch[field]
+      if (pairs) {
+        result.patch[field] = Object.fromEntries(
+          pairs.map(([key, value]: string[], i: number) => [`key${i}`, { key, value: [value] }]),
+        )
+      }
     }
   }
 
-  // Parse labelSelectors, and annotationSelectors to array.
-  if (_.has(result, 'selector.labelSelectors')) {
-    _.update(result, 'selector.labelSelectors', (obj) => objToArrBySep(obj, ': '))
-  }
-  if (_.has(result, 'selector.annotationSelectors')) {
-    _.update(result, 'selector.annotationSelectors', (obj) => objToArrBySep(obj, ': '))
-  }
+  if (result.selector) result.selector = selectorToForm(result.selector)
+  if (result.target?.selector) result.target.selector = selectorToForm(result.target.selector)
 
   return result
 }

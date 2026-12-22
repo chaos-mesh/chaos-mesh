@@ -94,7 +94,16 @@ type EventWindow struct {
 	Limit  int
 }
 
+// EventScope binds each allowed kind to its namespace. An empty namespace
+// denotes a cluster-wide grant. Name restricts a single-object timeline.
+type EventScope struct {
+	Namespace string
+	Kinds     []string
+	Name      string
+}
+
 type EventQuery struct {
+	Scopes       []EventScope
 	Namespaces   []string
 	Names        []string
 	Kinds        []string

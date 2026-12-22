@@ -56,13 +56,16 @@ func NewController(
 	}
 }
 
-// Register periodically calls function runWorker to delete the data.
-func Register(ctx context.Context, c *Controller) {
-	defer utilruntime.HandleCrash()
-
-	c.logger.Info("Starting database TTL controller")
-
-	go wait.UntilWithContext(ctx, c.runWorker, c.ttlconfig.ResyncPeriod)
+// Register starts periodic cleanup and closes the returned channel when it stops.
+func Register(ctx context.Context, c *Controller) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer utilruntime.HandleCrash()
+		c.logger.Info("Starting database TTL controller")
+		wait.UntilWithContext(ctx, c.runWorker, c.ttlconfig.ResyncPeriod)
+	}()
+	return done
 }
 
 // runWorker is a long-running function that will be called in order to delete the events, archives, schedule, and workflow.

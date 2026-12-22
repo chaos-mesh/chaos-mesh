@@ -15,18 +15,18 @@
  *
  */
 import { templateTypeToFieldName } from '@/api/zz_generated.frontend.chaos-mesh'
+import type { V1alpha1PhysicalMachineSelectorSpec, V1alpha1PodSelectorSpec } from '@/openapi/index.schemas'
 import type { Env } from '@/zustand/experiment'
 import { Template } from '@/zustand/workflow'
 import yaml from 'js-yaml'
 import _ from 'lodash'
 
-import { podPhases } from '@/components/AutoForm/data'
 import { Experiment, ExperimentKind, Frame, Scope } from '@/components/NewExperiment/types'
 import basicData from '@/components/NewExperimentNext/data/basic'
 import type { WorkflowBasic } from '@/components/NewWorkflowNext/SubmitWorkflow'
 import { ScheduleSpecific } from '@/components/Schedule/types'
 
-import { arrToObjBySep, sanitize } from './utils'
+import { arrToObjBySep, objToArrBySep, sanitize } from './utils'
 
 export function parsePodsOrPhysicalMachines(data: string[]) {
   return data.reduce(
@@ -50,7 +50,6 @@ export function parseSubmit<K extends ExperimentKind>(
   _kind: K,
   e: Experiment<Exclude<K, 'Schedule'>>,
   options: {
-    useNewPhysicalMachine: boolean
     inSchedule?: boolean
   },
 ) {
@@ -103,14 +102,12 @@ export function parseSubmit<K extends ExperimentKind>(
     }
   }
 
-  parseSelector(spec.selector)
-
-  if (env === 'k8s') {
-    delete (spec as any).address // Remove the address field because it's only used in PhysicalMachineChaos.
+  if (spec.selector) {
+    parseSelector(spec.selector)
   }
 
   if (env === 'k8s' && kind === 'NetworkChaos') {
-    if (!(spec as any).externalTargets.length) {
+    if (!(spec as any).externalTargets?.length) {
       delete (spec as any).externalTargets
     }
 
@@ -128,69 +125,23 @@ export function parseSubmit<K extends ExperimentKind>(
   }
 
   if (kind === 'HTTPChaos') {
-    // Parse http headers to object
-    function helperHTTPHeaders(selectors: string[]) {
-      return selectors.reduce((acc: Record<string, any>, d) => {
-        const [k, v] = d.split(':')
-
-        acc[k.trim()] = v.trim()
-
-        return acc
-      }, {})
+    // The form uses key-value strings. Patch entries may repeat the same key.
+    const http = spec as any
+    function pair(entry: string) {
+      const [key, ...value] = entry.split(':')
+      return [key.trim(), value.join(':').trim()]
     }
 
-    // Parse http queries to patch object
-    function helperHTTPPatchQueries(selectors: string[]) {
-      return selectors.map((d) => {
-        return d.replace(/\s/g, '').split(':')
-      })
+    for (const field of ['request_headers', 'response_headers']) {
+      if (http[field]) http[field] = Object.fromEntries(http[field].map(pair))
     }
-
-    // Parse http headers to patch object
-    function helperHTTPPatchHeaders(selectors: string[]) {
-      return selectors.map((d) => {
-        return d.split(':').map((s) => s.trim())
-      })
-    }
-
-    ;(spec as any).request_headers = helperHTTPHeaders((spec as any).request_headers)
-    if ((spec as any).response_headers) {
-      ;(spec as any).response_headers = helperHTTPHeaders((spec as any).response_headers)
-    }
-    if ((spec as any).replace && (spec as any).replace.headers) {
-      ;(spec as any).replace.headers = helperHTTPHeaders((spec as any).replace.headers)
-    }
-    if ((spec as any).replace && (spec as any).replace.queries) {
-      ;(spec as any).replace.queries = arrToObjBySep((spec as any).replace.queries, ':', { removeAllSpaces: true })
-    }
-    if ((spec as any).patch && (spec as any).patch.headers) {
-      ;(spec as any).patch.headers = helperHTTPPatchHeaders((spec as any).patch.headers)
-    }
-    if ((spec as any).patch && (spec as any).patch.queries) {
-      ;(spec as any).patch.queries = helperHTTPPatchQueries((spec as any).patch.queries)
+    for (const field of ['headers', 'queries']) {
+      if (http.replace?.[field]) http.replace[field] = Object.fromEntries(http.replace[field].map(pair))
+      if (http.patch?.[field]) http.patch[field] = http.patch[field].map(pair)
     }
   }
 
-  function parsePhysicalMachineChaos(spec: any) {
-    const { action, address, selector, duration, mode, uid } = spec as any
-
-    delete spec.action
-    delete spec.selector
-    delete spec.address
-    delete spec.duration
-    delete spec.mode
-    delete spec.uid
-
-    return {
-      ...(options.useNewPhysicalMachine ? { selector } : { address }),
-      action,
-      mode,
-      [action]: spec,
-      duration,
-      uid,
-    }
-  }
-
+  let experimentSpec: object = spec
   if (options.inSchedule) {
     const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...rest } =
       spec as unknown as ScheduleSpecific
@@ -200,27 +151,32 @@ export function parseSubmit<K extends ExperimentKind>(
       concurrencyPolicy,
       startingDeadlineSeconds,
       type: kind,
-      [templateTypeToFieldName(kind)]: kind === 'PhysicalMachineChaos' ? parsePhysicalMachineChaos(rest) : rest,
+      [templateTypeToFieldName(kind)]: rest,
     }
+    experimentSpec = rest
     spec = scheduleSpec as any
   }
 
-  if (!options.inSchedule && kind === 'PhysicalMachineChaos') {
-    spec = parsePhysicalMachineChaos(spec) as any
-  }
-
-  return sanitize({
-    apiVersion: 'chaos-mesh.org/v1alpha1',
-    kind: options?.inSchedule ? 'Schedule' : kind,
-    metadata,
-    spec,
-  })
+  return sanitize(
+    {
+      apiVersion: 'chaos-mesh.org/v1alpha1',
+      kind: options?.inSchedule ? 'Schedule' : kind,
+      metadata,
+      spec,
+    },
+    env === 'physic' ? [experimentSpec] : [],
+  )
 }
 
-function podSelectorsToArr(selector: object) {
-  return Object.entries(selector)
-    .map(([ns, pods]) => pods.map((p: string) => `${ns}: ${p}`))
-    .flat()
+export function selectorToForm(selector: V1alpha1PodSelectorSpec & V1alpha1PhysicalMachineSelectorSpec = {}) {
+  return {
+    ...basicData.spec.selector,
+    ...selector,
+    labelSelectors: selectorsToArr(selector.labelSelectors ?? {}, ': '),
+    annotationSelectors: selectorsToArr(selector.annotationSelectors ?? {}, ': '),
+    pods: objToArrBySep(selector.pods ?? {}, ':'),
+    physicalMachines: objToArrBySep(selector.physicalMachines ?? {}, ':'),
+  }
 }
 
 function selectorsToArr(selectors: object, separator: string) {
@@ -243,7 +199,6 @@ function shouldHasSelector(kind: ExperimentKind | 'Schedule') {
 
 export function parseYAML(yamlObj: any) {
   let { kind, metadata, spec }: { kind: ExperimentKind; metadata: any; spec: any } = yamlObj
-  const env: Env = kind === 'PhysicalMachineChaos' ? 'physic' : 'k8s'
 
   if (!kind || !metadata || !spec) {
     throw new Error('Fail to parse the YAML file. Please check the kind, metadata, and spec fields.')
@@ -262,7 +217,7 @@ export function parseYAML(yamlObj: any) {
     spec: {},
   }
 
-  function parseBasicSpec(kind: ExperimentKind, spec: typeof basicData.spec & { uid?: string }) {
+  function parseBasicSpec(kind: ExperimentKind, spec: Record<string, any>) {
     if (kind === 'AWSChaos' || kind === 'GCPChaos' || kind === 'AzureChaos') {
       return {
         duration: spec.duration ?? '',
@@ -270,20 +225,8 @@ export function parseYAML(yamlObj: any) {
     }
 
     return {
-      selector: {
-        ...basicData.spec.selector,
-        ...(kind !== 'PhysicalMachineChaos'
-          ? {
-              namespaces: spec.selector.namespaces ?? [],
-              labelSelectors: spec.selector.labelSelectors ? selectorsToArr(spec.selector.labelSelectors, ': ') : [],
-              annotation_selectors: spec.selector.annotationSelectors
-                ? selectorsToArr(spec.selector.annotationSelectors, ': ')
-                : [],
-            }
-          : undefined),
-      },
-
-      ...(kind === 'PhysicalMachineChaos' ? { uid: spec.uid } : {}),
+      selector: selectorToForm(spec.selector),
+      ...(kind === 'PhysicalMachineChaos' ? { uid: spec.uid, remoteCluster: spec.remoteCluster } : {}),
       mode: spec.mode ?? 'one',
       value: spec.value,
       address: spec.address ?? [],
@@ -307,16 +250,20 @@ export function parseYAML(yamlObj: any) {
     basic.spec = parseBasicSpec(kind, spec)
   }
 
-  if (kind === 'NetworkChaos') {
-    if (spec.target) {
-      spec.target.selector.labelSelectors = spec.target.selector.labelSelectors
-        ? selectorsToArr(spec.target.selector.labelSelectors, ': ')
-        : []
-      spec.target.selector.annotationSelectors = spec.target.selector.annotationSelectors
-        ? selectorsToArr(spec.target.selector.annotationSelectors, ': ')
-        : []
-      spec.target.selector.podPhaseSelectors = spec.target.selector.podPhaseSelectors || podPhases
-      spec.target.selector.pods = spec.target.selector.pods ? podSelectorsToArr(spec.target.selector.pods) : []
+  const env: Env = kind === 'PhysicalMachineChaos' ? 'physic' : 'k8s'
+
+  if (kind === 'NetworkChaos' && spec.target) {
+    spec = { ...spec, target: { ...spec.target, selector: selectorToForm(spec.target.selector) } }
+  }
+
+  if (kind === 'HTTPChaos') {
+    spec = _.cloneDeep(spec)
+    for (const field of ['request_headers', 'response_headers']) {
+      if (spec[field]) spec[field] = selectorsToArr(spec[field], ': ')
+    }
+    for (const field of ['headers', 'queries']) {
+      if (spec.replace?.[field]) spec.replace[field] = selectorsToArr(spec.replace[field], ': ')
+      if (spec.patch?.[field]) spec.patch[field] = spec.patch[field].map((pair: string[]) => pair.join(': '))
     }
   }
 
@@ -391,11 +338,7 @@ export function parseYAML(yamlObj: any) {
 
   return {
     env,
-    data: sanitize({
-      kind,
-      basic,
-      spec,
-    }),
+    data: { kind, basic, spec },
   }
 }
 

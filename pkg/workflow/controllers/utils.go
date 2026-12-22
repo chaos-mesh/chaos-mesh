@@ -77,6 +77,15 @@ func WorkflowAborted(workflow v1alpha1.Workflow) bool {
 	return workflow.Annotations[v1alpha1.WorkflowAnnotationAbort] == "true"
 }
 
+func findAbortedChildNode(nodes []v1alpha1.WorkflowNode) *v1alpha1.WorkflowNode {
+	for i := range nodes {
+		if ConditionEqualsTo(nodes[i].Status, v1alpha1.ConditionAborted, corev1.ConditionTrue) {
+			return &nodes[i]
+		}
+	}
+	return nil
+}
+
 func SetWorkflowCondition(status *v1alpha1.WorkflowStatus, condition v1alpha1.WorkflowCondition) {
 	currentCond := GetWorkflowCondition(*status, condition.Type)
 	if currentCond != nil && currentCond.Status == condition.Status && currentCond.Reason == condition.Reason {

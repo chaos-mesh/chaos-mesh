@@ -110,7 +110,7 @@ func (it *ParallelNodeReconciler) Reconcile(ctx context.Context, request reconci
 		}
 
 		missing, stale := missingChildTemplates(nodeNeedUpdate.Spec.Children, finishedChildren)
-		if len(missing) == 0 && len(stale) == 0 && len(activeChildren) == 0 {
+		if len(missing) == 0 && len(stale) == 0 && len(activeChildren) == 0 && findAbortedChildNode(finishedChildren) == nil {
 			if !WorkflowNodeFinished(nodeNeedUpdate.Status) {
 				it.eventRecorder.Event(&nodeNeedUpdate, recorder.NodeAccomplished{})
 			}
@@ -146,6 +146,12 @@ func (it *ParallelNodeReconciler) syncChildNodes(ctx context.Context, node v1alp
 	if err != nil {
 		return false, err
 	}
+	if abortedChild := findAbortedChildNode(finished); abortedChild != nil {
+		it.logger.Info("not spawning new child because a child node is aborted",
+			"node", fmt.Sprintf("%s/%s", node.Namespace, node.Name),
+			"abortedChild", fmt.Sprintf("%s/%s", abortedChild.Namespace, abortedChild.Name))
+		return false, nil
+	}
 
 	tasksToStartup, stale := missingChildTemplates(node.Spec.Children, append(finished, active...))
 	if len(stale) > 0 {
@@ -167,6 +173,12 @@ func (it *ParallelNodeReconciler) syncChildNodes(ctx context.Context, node v1alp
 			"node", fmt.Sprintf("%s/%s", node.Namespace, node.Name),
 			"workflow name", node.Spec.WorkflowName)
 		return false, err
+	}
+	if WorkflowAborted(parentWorkflow) {
+		it.logger.Info("not spawning new child because parent workflow is aborted",
+			"node", fmt.Sprintf("%s/%s", node.Namespace, node.Name),
+			"workflow", fmt.Sprintf("%s/%s", parentWorkflow.Namespace, parentWorkflow.Name))
+		return false, nil
 	}
 
 	childNodes, err := renderNodesByTemplates(&parentWorkflow, &node, tasksToStartup...)

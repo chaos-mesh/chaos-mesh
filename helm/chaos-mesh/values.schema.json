@@ -87,6 +87,12 @@
                     "properties": {
                         "enabled": {
                             "type": "boolean"
+                        },
+                        "existingClientSecret": {
+                            "type": "string"
+                        },
+                        "existingServerSecret": {
+                            "type": "string"
                         }
                     }
                 },
@@ -137,6 +143,9 @@
                     "type": "object"
                 },
                 "socketPath": {
+                    "type": "string"
+                },
+                "todaStartupTimeout": {
                     "type": "string"
                 },
                 "tolerations": {
@@ -964,6 +973,9 @@
                     "type": "object"
                 }
             }
+        },
+        "skipCheckForRevision": {
+            "type": "integer"
         },
         "timezone": {
             "type": "string"

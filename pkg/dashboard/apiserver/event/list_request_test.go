@@ -25,13 +25,17 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"gorm.io/gorm"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	authclient "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	clienttesting "k8s.io/client-go/testing"
+
+	eventstore "github.com/chaos-mesh/chaos-mesh/pkg/dashboard/store/event"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	"github.com/chaos-mesh/chaos-mesh/pkg/config"
@@ -51,11 +55,16 @@ func installEventAuth(review func(string) bool) {
 	previous := clientpool.K8sClients
 	DeferCleanup(func() { clientpool.K8sClients = previous })
 	kube := fake.NewClientset()
+	kube.PrependReactor("create", "selfsubjectrulesreviews", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, &authorizationv1.SelfSubjectRulesReview{}, nil
+	})
 	kube.PrependReactor("create", "selfsubjectaccessreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
 		attrs := action.(clienttesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview).Spec.ResourceAttributes
-		Expect(attrs.Verb).To(Equal("list"))
+		Expect(attrs.Verb).To(BeElementOf("list", "get"))
 		Expect(attrs.Group).To(Equal("chaos-mesh.org"))
-		Expect(attrs.Resource).To(Equal("*"))
+		if attrs.Verb == "list" {
+			Expect(attrs.Resource).To(Equal("*"))
+		}
 		return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: review(attrs.Namespace)}}, nil
 	})
 	clientpool.K8sClients = &eventAuthClients{auth: kube.AuthorizationV1()}
@@ -145,14 +154,49 @@ var _ = Describe("Event list requests", func() {
 		}
 	})
 
-	It("retains authorization for ID and workflow routes", func() {
-		for _, path := range []string{"/api/events/1?namespace=denied", "/api/events/workflow/uid?namespace=denied"} {
-			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
-			Expect(response.Code).To(Equal(http.StatusUnauthorized))
+	It("filters namespace-kind pairs before counting, sorting and paging, even with incomplete rules", func() {
+		db, err := gorm.Open(sqlite.Open(":memory:"))
+		Expect(err).NotTo(HaveOccurred())
+		sqlDB, err := db.DB()
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(sqlDB.Close)
+		events, err := eventstore.NewStore(db)
+		Expect(err).NotTo(HaveOccurred())
+		for _, ns := range []string{"a", "b"} {
+			for _, kind := range []string{"PodChaos", "Schedule"} {
+				Expect(events.Create(context.Background(), &core.Event{Namespace: ns, Kind: kind, Name: "saved", ObjectID: ns + kind})).To(Succeed())
+			}
 		}
-		Expect(reviews).To(Equal([]string{"denied", "denied"}))
-		Expect(calls).To(BeZero())
+		auth := fake.NewClientset()
+		auth.PrependReactor("create", "selfsubjectrulesreviews", func(clienttesting.Action) (bool, runtime.Object, error) {
+			review := &authorizationv1.SelfSubjectRulesReview{}
+			review.Status.Incomplete = true
+			return true, review, nil
+		})
+		auth.PrependReactor("create", "selfsubjectaccessreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
+			attrs := action.(clienttesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview).Spec.ResourceAttributes
+			allowed := attrs.Verb == "list" && ((attrs.Namespace == "a" && attrs.Resource == "podchaos") || (attrs.Namespace == "b" && attrs.Resource == "schedules"))
+			return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: allowed}}, nil
+		})
+		clientpool.K8sClients = &eventAuthClients{auth: auth.AuthorizationV1()}
+		router = gin.New()
+		Register(router.Group("/api"), &Service{conf: conf, eventStore: events})
+		response := request("/page?namespace=a&namespace=b&kind=PodChaos&kind=Schedule&page=2&limit=1&order=asc&include_total=true")
+		Expect(response.Code).To(Equal(http.StatusOK))
+		var page PageResponse
+		Expect(json.Unmarshal(response.Body.Bytes(), &page)).To(Succeed())
+		Expect(page.Total).To(HaveValue(Equal(int64(2))))
+		Expect(page.NextPage).To(BeNil())
+		Expect(page.Events).To(HaveLen(1))
+		Expect(page.Events[0].ObjectID).To(Equal("bSchedule"))
+		response = request("?namespace=a&limit=1")
+		var legacy []core.Event
+		Expect(json.Unmarshal(response.Body.Bytes(), &legacy)).To(Succeed())
+		Expect(legacy).To(HaveLen(1))
+		Expect(legacy[0].ObjectID).To(Equal("aPodChaos"))
+		// A list grant does not imply get, even when the caller supplies a namespace.
+		Expect(request("/1?namespace=a").Code).To(Equal(http.StatusNotFound))
+		Expect(request("/4?namespace=a").Code).To(Equal(http.StatusNotFound))
 	})
 
 	It("uses the same target namespace or cluster scope for authorization and filtering", func() {

@@ -79,23 +79,44 @@ func main() {
 		os.Exit(1)
 	}
 
-	controllerRuntimeSignalHandlerContext := ctrl.SetupSignalHandler()
 	app := fx.New(
 		fx.WithLogger(fxlogr.WithLogr(&fxLogger)),
-		fx.Supply(rootLogger),
+		fx.Supply(rootLogger, dashboardConfig, persistTTLConfigParsed),
 		fx.Provide(
-			func() (context.Context, *config.ChaosDashboardConfig, *config.TTLConfig) {
-				return controllerRuntimeSignalHandlerContext, dashboardConfig, persistTTLConfigParsed
-			},
 			store.Bootstrap,
 			collector.Bootstrap,
 			ttlcontroller.Bootstrap,
 		),
+		// Fx stops hooks in reverse order. Drain HTTP, stop workers, then close the database.
 		store.Module,
+		fx.Invoke(registerWorkers),
 		apiserver.Module,
-		fx.Invoke(collector.Register),
-		fx.Invoke(ttlcontroller.Register),
 	)
 
 	app.Run()
+}
+
+func registerWorkers(lc fx.Lifecycle, s *collector.Server, ttl *ttlcontroller.Controller) {
+	var cancel context.CancelFunc
+	var collectorDone, ttlDone <-chan struct{}
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			ctx, stop := context.WithCancel(context.Background())
+			cancel = stop
+			collectorDone = collector.Register(ctx, s)
+			ttlDone = ttlcontroller.Register(ctx, ttl)
+			return nil
+		},
+		OnStop: func(ctx context.Context) error {
+			cancel()
+			for _, done := range []<-chan struct{}{collectorDone, ttlDone} {
+				select {
+				case <-done:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			return nil
+		},
+	})
 }

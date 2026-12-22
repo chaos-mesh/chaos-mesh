@@ -114,11 +114,11 @@ Define the secret's name of certs
 {{- end -}}
 
 {{- define "chaos-mesh.daemon.certs" -}}
-{{- printf "chaos-mesh-daemon-certs" -}}
+{{- .Values.chaosDaemon.mtls.existingServerSecret | default "chaos-mesh-daemon-certs" -}}
 {{- end -}}
 
 {{- define "chaos-mesh.daemon-client.certs" -}}
-{{- printf "chaos-mesh-daemon-client-certs" -}}
+{{- .Values.chaosDaemon.mtls.existingClientSecret | default "chaos-mesh-daemon-client-certs" -}}
 {{- end -}}
 
 {{- define "chaos-mesh.chaosd-client.certs" -}}

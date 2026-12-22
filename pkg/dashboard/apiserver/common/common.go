@@ -16,17 +16,20 @@
 package common
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"math/big"
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
+	"golang.org/x/sync/errgroup"
 	v1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -74,6 +77,15 @@ rules:
 - apiGroups: ["chaos-mesh.org"]
   resources: [ "*" ]
   verbs: [%s]
+`
+	physicalMachineUseRoleTemplate = `kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: %s
+rules:
+- apiGroups: ["chaos-mesh.org"]
+  resources: ["physicalmachinechaos"]
+  verbs: ["use"]
 `
 	roleBindingTemplate = `apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -132,6 +144,9 @@ func Register(r *gin.RouterGroup, s *Service) {
 	endpoint.POST("/pods", s.listPods)
 	endpoint.GET("/namespaces", s.listNamespaces)
 	endpoint.GET("/chaos-available-namespaces", s.getChaosAvailableNamespaces)
+	endpoint.POST("/validate-token", s.validateToken)
+	endpoint.GET("/query-namespaces", s.getQueryNamespaces)
+	endpoint.GET("/query-kinds", s.queryKinds)
 	endpoint.GET("/kinds", s.getKinds)
 	endpoint.GET("/labels", s.getLabels)
 	endpoint.GET("/annotations", s.getAnnotations)
@@ -214,27 +229,117 @@ func (s *Service) listNamespaces(c *gin.Context) {
 // @Router /common/chaos-available-namespaces [get]
 // @Failure 500 {object} u.APIError
 func (s *Service) getChaosAvailableNamespaces(c *gin.Context) {
-	var namespaces sort.StringSlice
+	namespaces, err := s.availableNamespaces(c.Request.Context())
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+	c.JSON(http.StatusOK, namespaces)
+}
 
-	if s.conf.ClusterScoped {
-		var nsList v1.NamespaceList
-		if err := s.kubeCli.List(c.Request.Context(), &nsList); err != nil {
-			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-			return
+func (s *Service) availableNamespaces(ctx context.Context) ([]string, error) {
+	if !s.conf.ClusterScoped {
+		return []string{s.conf.TargetNamespace}, nil
+	}
+	var nsList v1.NamespaceList
+	if err := s.kubeCli.List(ctx, &nsList); err != nil {
+		return nil, err
+	}
+	namespaces := make([]string, 0, len(nsList.Items))
+	for _, ns := range nsList.Items {
+		if s.conf.EnableFilterNamespace && !namespace.CheckNamespace(ctx, s.kubeCli, ns.Name, s.logger) {
+			continue
 		}
-		namespaces = make(sort.StringSlice, 0, len(nsList.Items))
-		for _, ns := range nsList.Items {
-			if s.conf.EnableFilterNamespace && !namespace.CheckNamespace(c.Request.Context(), s.kubeCli, ns.Name, s.logger) {
-				continue
-			}
-			namespaces = append(namespaces, ns.Name)
-		}
-	} else {
-		namespaces = append(namespaces, s.conf.TargetNamespace)
+		namespaces = append(namespaces, ns.Name)
+	}
+	slices.Sort(namespaces)
+	return namespaces, nil
+}
+
+// @Summary Validate a Dashboard token without enumerating namespaces.
+// @Tags common
+// @Success 204
+// @Failure 400 {object} u.APIError
+// @Failure 500 {object} u.APIError
+// @Router /common/validate-token [post]
+func (s *Service) validateToken(c *gin.Context) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
 	}
 
-	sort.Sort(namespaces)
-	c.JSON(http.StatusOK, namespaces)
+	// A completed review authenticates the token even if the user cannot list resources.
+	if _, err := u.ReviewNamespaceAccess(c.Request.Context(), auth, "", "list"); err != nil {
+		u.SetAuthError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+type QueryNamespaces struct {
+	All        bool     `json:"all" binding:"required"`
+	Namespaces []string `json:"namespaces" binding:"required"`
+}
+
+// @Summary Get the namespaces the current user can query in the Dashboard.
+// @Tags common
+// @Produce json
+// @Success 200 {object} QueryNamespaces
+// @Failure 400 {object} u.APIError
+// @Failure 500 {object} u.APIError
+// @Router /common/query-namespaces [get]
+func (s *Service) getQueryNamespaces(c *gin.Context) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
+	ctx := c.Request.Context()
+	namespaces, err := s.availableNamespaces(ctx)
+	if err != nil {
+		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		return
+	}
+
+	if s.conf.ClusterScoped {
+		all, err := u.CanListDashboardResource(ctx, auth, "")
+		if err != nil {
+			u.SetAuthError(c, err)
+			return
+		}
+		if all {
+			// An unscoped list would include namespaces excluded by the deployment filter.
+			c.JSON(http.StatusOK, QueryNamespaces{All: !s.conf.EnableFilterNamespace, Namespaces: namespaces})
+			return
+		}
+	}
+
+	// Keep the sorted order regardless of when each review completes.
+	allowed := make([]string, len(namespaces))
+	reviews, reviewCtx := errgroup.WithContext(ctx)
+	reviews.SetLimit(8)
+	for i, ns := range namespaces {
+		if reviewCtx.Err() != nil {
+			break
+		}
+		if ns == "" {
+			continue
+		}
+		reviews.Go(func() error {
+			ok, err := u.CanListDashboardResource(reviewCtx, auth, ns)
+			if ok {
+				allowed[i] = ns
+			}
+			return err
+		})
+	}
+	if err := reviews.Wait(); err != nil {
+		u.SetAuthError(c, err)
+		return
+	}
+	allowed = slices.DeleteFunc(allowed, func(ns string) bool { return ns == "" })
+	c.JSON(http.StatusOK, QueryNamespaces{Namespaces: allowed})
 }
 
 // @Summary Get all chaos kinds from Kubernetes cluster.
@@ -371,12 +476,19 @@ func (s *Service) getConfig(c *gin.Context) {
 // @Produce json
 // @Param namespace query string false "The namespace of RBAC"
 // @Param role query string false "The role of RBAC"
+// @Param allowPhysicalMachine query bool false "Include cluster-wide physical-machine use permission for managers"
 // @Success 200 {object} map[string]string
 // @Router /common/rbac-config [get]
+// @Failure 400 {object} u.APIError
 // @Failure 500 {object} u.APIError
 func (s *Service) getRbacConfig(c *gin.Context) {
 	namespace := c.Query("namespace")
 	roleType := c.Query("role")
+	allowPhysicalMachine, err := strconv.ParseBool(c.DefaultQuery("allowPhysicalMachine", "false"))
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
 
 	var serviceAccount, role, roleBinding, verbs string
 	randomStr := randomStringWithCharset(5, charset)
@@ -410,10 +522,15 @@ func (s *Service) getRbacConfig(c *gin.Context) {
 		roleBinding = fmt.Sprintf(roleBindingTemplate, roleBindingName, namespace, serviceAccountName, namespace, roleName)
 	}
 
-	rbacMap := make(map[string]string)
-	rbacMap[serviceAccountName] = serviceAccount + "\n---\n" + role + "\n---\n" + roleBinding
+	manifest := serviceAccount + "\n---\n" + role + "\n---\n" + roleBinding
+	if roleType == roleManager && allowPhysicalMachine {
+		physicalRoleName := roleName + "-physical-machine"
+		physicalRole := fmt.Sprintf(physicalMachineUseRoleTemplate, physicalRoleName)
+		physicalBinding := fmt.Sprintf(clusterRoleBindingTemplate, roleBindingName+"-physical-machine", serviceAccountName, namespace, physicalRoleName)
+		manifest += "\n---\n" + physicalRole + "\n---\n" + physicalBinding
+	}
 
-	c.JSON(http.StatusOK, rbacMap)
+	c.JSON(http.StatusOK, map[string]string{serviceAccountName: manifest})
 }
 
 // @Summary Get physicalMachines from Kubernetes cluster.
@@ -567,4 +684,33 @@ func randomStringWithCharset(length int, charset string) string {
 		b[i] = charset[num.Int64()]
 	}
 	return string(b)
+}
+
+// @Summary List resource kinds the current user can list in the selected scope.
+// @Tags common
+// @Produce json
+// @Param namespace query string false "Selected namespace, omitted for cluster-wide queries"
+// @Success 200 {array} string
+// @Failure 400 {object} u.APIError
+// @Failure 500 {object} u.APIError
+// @Router /common/query-kinds [get]
+func (s *Service) queryKinds(c *gin.Context) {
+	auth, err := clientpool.ExtractTokenAndGetAuthClient(c.Request.Header)
+	if err != nil {
+		u.SetAPIError(c, u.ErrBadRequest.WrapWithNoMessage(err))
+		return
+	}
+	ns := c.Query("namespace")
+	if ns == "" && !s.conf.ClusterScoped {
+		ns = s.conf.TargetNamespace
+	}
+	kinds, err := u.ListKinds(c.Request.Context(), auth, ns, u.EventKinds)
+	if err != nil {
+		u.SetAuthError(c, err)
+		return
+	}
+	if kinds == nil {
+		kinds = u.EventKinds
+	}
+	c.JSON(http.StatusOK, kinds)
 }

@@ -29,7 +29,7 @@ type HTTPChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   HTTPChaosSpec   `json:"spec,omitempty"`
+	Spec   HTTPChaosSpec   `json:"spec"`
 	Status HTTPChaosStatus `json:"status,omitempty"`
 }
 

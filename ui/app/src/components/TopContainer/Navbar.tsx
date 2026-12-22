@@ -24,21 +24,24 @@ import Search from '@/components/Search'
 import Namespace from './Namespace'
 
 interface HeaderProps {
+  namespaces: string[]
   openDrawer: boolean
   handleDrawerToggle: () => void
 }
 
-const Navbar: ReactFCWithChildren<HeaderProps> = ({ openDrawer, handleDrawerToggle }) => (
+const Navbar: ReactFCWithChildren<HeaderProps> = ({ openDrawer, handleDrawerToggle, namespaces }) => (
   <AppBar position="static" color="transparent" elevation={0} sx={{ pl: 5, pr: 8 }}>
     <Toolbar disableGutters>
       <Box display="flex" justifyContent="space-between" alignItems="center" width="100%">
         <IconButton size="large" onClick={handleDrawerToggle} sx={{ color: 'onSurfaceVariant.main' }}>
           {openDrawer ? <MenuOpenIcon fontSize="medium" /> : <MenuIcon fontSize="medium" />}
         </IconButton>
-        <Space direction="row">
-          <Search />
-          <Namespace />
-        </Space>
+        {namespaces.length > 0 && (
+          <Space direction="row">
+            <Search />
+            <Namespace options={namespaces} />
+          </Space>
+        )}
       </Box>
     </Toolbar>
   </AppBar>

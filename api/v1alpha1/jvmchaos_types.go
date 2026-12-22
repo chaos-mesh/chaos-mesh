@@ -125,12 +125,12 @@ type JVMCommonSpec struct {
 
 // JVMClassMethodSpec is the specification for class and method
 type JVMClassMethodSpec struct {
-	// Java class
-	// +optional
+	// Target class. Required for exception, latency and return.
+	// +kubebuilder:validation:Optional
 	Class string `json:"class,omitempty"`
 
-	// the method in Java class
-	// +optional
+	// Target method. Required for exception, latency and return.
+	// +kubebuilder:validation:Optional
 	Method string `json:"method,omitempty"`
 }
 
@@ -185,7 +185,7 @@ type JVMChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   JVMChaosSpec   `json:"spec,omitempty"`
+	Spec   JVMChaosSpec   `json:"spec"`
 	Status JVMChaosStatus `json:"status,omitempty"`
 }
 

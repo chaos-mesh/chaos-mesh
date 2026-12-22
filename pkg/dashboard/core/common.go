@@ -48,13 +48,14 @@ type KubeObjectMeta struct {
 }
 
 type Filter struct {
-	ObjectID  string `json:"object_id"`
-	Start     string `json:"start"`
-	End       string `json:"end"`
-	Namespace string `json:"namespace"`
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Limit     string `json:"limit"`
+	Scopes    []EventScope `json:"-"`
+	ObjectID  string       `json:"object_id"`
+	Start     string       `json:"start"`
+	End       string       `json:"end"`
+	Namespace string       `json:"namespace"`
+	Name      string       `json:"name"`
+	Kind      string       `json:"kind"`
+	Limit     string       `json:"limit"`
 }
 
 func (f *Filter) toMap() map[string]any {
