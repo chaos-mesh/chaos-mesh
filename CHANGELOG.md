@@ -94,6 +94,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Fix NetworkChaos experiments getting stuck during pause or deletion after a failed injection or a failed cleanup status update. [#4392](https://github.com/chaos-mesh/chaos-mesh/issues/4392)
 - Allow finalizer removal on older immutable experiments even when their specs no longer pass create validation, and apply default `Schedule` concurrency policies to the submitted object. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Trim structured `PhysicalMachineChaos` inputs on creation, send only the selected action's settings to chaosd, allow empty `jvm-return` values, preserve `flushConfig: false` and large integer parameters (`kafka-fill.maxBytes`), forward `jvm-mysql` fields (`mysqlConnectorVersion`, `sqlType`), and accept `direction: both` in network partitions. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359), [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Preserve explicit experiment parameters, selectors, and Workflow form bindings in the Dashboard; drop physical machine UIDs when copying experiments, require node deadlines for scheduled `PodChaos` kills, and reject malformed Workflow deadlines. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354), [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)

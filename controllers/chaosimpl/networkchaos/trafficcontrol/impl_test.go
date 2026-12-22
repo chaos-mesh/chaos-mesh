@@ -156,4 +156,42 @@ var _ = Describe("Traffic control rules", func() {
 		Expect(phase).To(Equal(v1alpha1.NotInjected))
 		Expect(apierrors.IsNotFound(kube.Get(ctx, sourceKey, &v1alpha1.PodNetworkChaos{}))).To(BeTrue())
 	})
+
+	It("withdraws a failed injection on pause and waits for cleanup acknowledgement", func() {
+		other := v1alpha1.RawTrafficControl{Source: "test/other", Device: "eth0"}
+		child := &v1alpha1.PodNetworkChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: sourceKey.Name, Generation: 5},
+			Spec:       v1alpha1.PodNetworkChaosSpec{TrafficControls: []v1alpha1.RawTrafficControl{other}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.RunningPhase
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		records[0].Phase = waitForApplySync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.TrafficControls).To(HaveLen(2))
+		child.Status.ObservedGeneration = child.Generation
+		child.Status.FailedMessage = "daemon could not install rules"
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(child.Status.FailedMessage))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		phase, err = impl.Apply(ctx, 0, records, chaos)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(phase).To(Equal(waitForRecoverSync))
+		records[0].Phase = phase
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.TrafficControls).To(Equal([]v1alpha1.RawTrafficControl{other}))
+		Expect(child.Spec.IPSets).To(BeEmpty())
+		Expect(chaos.Status.Instances[records[0].Id]).To(Equal(child.Generation))
+
+		child.Status.FailedMessage = ""
+		child.Status.ObservedGeneration = child.Generation - 1
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		child.Status.ObservedGeneration = child.Generation
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	})
 })
