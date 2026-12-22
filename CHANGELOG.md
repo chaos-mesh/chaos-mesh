@@ -95,7 +95,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Preserve `flushConfig: false` when stopping or restarting Redis Sentinel. Physical machine network partitions accept `direction: both`. Specify `network-bandwidth.rate` without spaces, e.g. `10mbps`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Allow surrounding whitespace in structured `PhysicalMachineChaos` action parameters and spaces around the comma in flood rates. [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
+- Preserve `flushConfig: false` when stopping or restarting Redis Sentinel. Physical machine network partitions accept `direction: both`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - The Dashboard drops the original physical machine UID when copying an experiment and requests a node deadline for scheduled PodChaos kills. Workflow creation rejects malformed deadlines. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Preserve explicit PhysicalMachineChaos inputs in the Dashboard and reject invalid JVM and HTTP ports, nonpositive parallelism and append counts, and empty strings for fields that require a value. Omit the JVM port to use the chaosd default of 9288. Update the CRDs when upgrading. The affected optional Go fields now use pointers. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355)
 - Forward `mysqlConnectorVersion` and `sqlType` to chaosd for PhysicalMachineChaos `jvm-mysql` experiments. Preserve large integer parameters such as `kafka-fill.maxBytes`. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
