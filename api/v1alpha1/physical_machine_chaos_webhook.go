@@ -16,7 +16,6 @@
 package v1alpha1
 
 import (
-	"encoding/json"
 	"math"
 	"net"
 	"reflect"
@@ -38,6 +37,8 @@ func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 		return
 	}
 
+	in.trim()
+
 	// A template may be used for many runs. Assign an ID only to a concrete experiment.
 	if _, actual := root.(*PhysicalMachineChaos); actual && in.UID == nil {
 		in.UID = new(uuid.New().String())
@@ -45,9 +46,121 @@ func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 
 	for i := range in.Address {
 		// add http prefix for address
-		if strings.TrimSpace(in.Address[i]) != "" && !strings.HasPrefix(in.Address[i], "http") {
+		if in.Address[i] != "" && !strings.HasPrefix(in.Address[i], "http") {
 			in.Address[i] = "http://" + in.Address[i]
 		}
+	}
+}
+
+func (in *PhysicalMachineChaosSpec) trim() {
+	trim := func(fields ...*string) {
+		for _, field := range fields {
+			if field != nil {
+				*field = strings.TrimSpace(*field)
+			}
+		}
+	}
+	trim(in.Duration, in.UID, &in.Value)
+	for i := range in.Address {
+		trim(&in.Address[i])
+	}
+
+	trimNetwork := func(n *NetworkCommonSpec) {
+		trim(n.Correlation, &n.Device, &n.SourcePort, &n.EgressPort, &n.IPAddress, &n.IPProtocol, &n.Hostname)
+	}
+	trimRedis := func(r *RedisCommonSpec) {
+		if !strings.HasPrefix(r.Addr, "/") {
+			trim(&r.Addr)
+		}
+	}
+	switch {
+	case in.Action == PMStressMemAction && in.StressMemory != nil:
+		s := in.StressMemory
+		trim(&s.Size, s.Time)
+	case in.Action == PMDiskWritePayloadAction && in.DiskWritePayload != nil:
+		trim(&in.DiskWritePayload.Size)
+	case in.Action == PMDiskReadPayloadAction && in.DiskReadPayload != nil:
+		trim(&in.DiskReadPayload.Size)
+	case in.Action == PMDiskFillAction && in.DiskFill != nil:
+		trim(&in.DiskFill.Size)
+	case in.Action == PMNetworkCorruptAction && in.NetworkCorrupt != nil:
+		trimNetwork(&in.NetworkCorrupt.NetworkCommonSpec)
+		trim(&in.NetworkCorrupt.Percent)
+	case in.Action == PMNetworkDuplicateAction && in.NetworkDuplicate != nil:
+		trimNetwork(&in.NetworkDuplicate.NetworkCommonSpec)
+		trim(&in.NetworkDuplicate.Percent)
+	case in.Action == PMNetworkLossAction && in.NetworkLoss != nil:
+		trimNetwork(&in.NetworkLoss.NetworkCommonSpec)
+		trim(&in.NetworkLoss.Percent)
+	case in.Action == PMNetworkDelayAction && in.NetworkDelay != nil:
+		s := in.NetworkDelay
+		trimNetwork(&s.NetworkCommonSpec)
+		trim(&s.Latency, s.Jitter, &s.AcceptTCPFlags)
+	case in.Action == PMNetworkPartitionAction && in.NetworkPartition != nil:
+		s := in.NetworkPartition
+		trim(&s.Device, &s.Hostname, &s.IPAddress, &s.Direction, &s.IPProtocol, &s.AcceptTCPFlags)
+	case in.Action == PMNetworkBandwidthAction && in.NetworkBandwidth != nil:
+		s := in.NetworkBandwidth
+		trim(&s.Device, &s.IPAddress, &s.Hostname, &s.Rate)
+	case in.Action == PMNetworkDNSAction && in.NetworkDNS != nil:
+		s := in.NetworkDNS
+		trim(&s.DNSServer, &s.DNSIp, &s.DNSDomainName)
+	case in.Action == PMNetworkFloodAction && in.NetworkFlood != nil:
+		s := in.NetworkFlood
+		trim(&s.IPAddress, &s.Port, &s.Rate, &s.Duration)
+	case in.Action == PMNetworkDownAction && in.NetworkDown != nil:
+		s := in.NetworkDown
+		trim(&s.Device, &s.Duration)
+	case in.Action == PMJVMExceptionAction && in.JVMException != nil:
+		s := in.JVMException
+		trim(&s.Class, &s.Method)
+	case in.Action == PMJVMLatencyAction && in.JVMLatency != nil:
+		s := in.JVMLatency
+		trim(&s.Class, &s.Method)
+	case in.Action == PMJVMReturnAction && in.JVMReturn != nil:
+		s := in.JVMReturn
+		trim(&s.Class, &s.Method)
+	case in.Action == PMJVMStressAction && in.JVMStress != nil:
+		trim(&in.JVMStress.MemoryType)
+	case in.Action == PMJVMMySQLAction && in.JVMMySQL != nil:
+		s := in.JVMMySQL
+		trim(&s.MySQLConnectorVersion, &s.SQLType)
+	case in.Action == PMClockAction && in.Clock != nil:
+		s := in.Clock
+		trim(&s.TimeOffset, s.ClockIdsSlice)
+	case in.Action == PMRedisExpirationAction && in.RedisExpiration != nil:
+		s := in.RedisExpiration
+		trimRedis(&s.RedisCommonSpec)
+		trim(&s.Expiration, &s.Option)
+	case in.Action == PMRedisCacheLimitAction && in.RedisCacheLimit != nil:
+		s := in.RedisCacheLimit
+		trimRedis(&s.RedisCommonSpec)
+		trim(s.Size, s.Percent)
+	case in.Action == PMRedisPenetrationAction && in.RedisPenetration != nil:
+		trimRedis(&in.RedisPenetration.RedisCommonSpec)
+	case in.Action == PMRedisSentinelStopAction && in.RedisSentinelStop != nil:
+		trimRedis(&in.RedisSentinelStop.RedisCommonSpec)
+	case in.Action == PMRedisSentinelRestartAction && in.RedisSentinelRestart != nil:
+		trimRedis(&in.RedisSentinelRestart.RedisCommonSpec)
+	case in.Action == PMKafkaFillAction && in.KafkaFill != nil:
+		s := in.KafkaFill
+		trim(&s.Host, &s.Topic, &s.AuthMechanism)
+	case in.Action == PMKafkaFloodAction && in.KafkaFlood != nil:
+		s := in.KafkaFlood
+		trim(&s.Host, &s.Topic, &s.AuthMechanism)
+	case in.Action == PMKafkaIOAction && in.KafkaIO != nil:
+		s := in.KafkaIO
+		trim(&s.Host, &s.Topic, &s.AuthMechanism)
+	case in.Action == PMHTTPAbortAction && in.HTTPAbort != nil:
+		s := in.HTTPAbort
+		trim(&s.Target, s.Method, s.Code)
+	case in.Action == PMHTTPDelayAction && in.HTTPDelay != nil:
+		s := in.HTTPDelay
+		trim(&s.Target, s.Method, s.Code, &s.Delay)
+	case in.Action == PMHTTPRequestAction && in.HTTPRequest != nil:
+		trim(&in.HTTPRequest.URL)
+	case in.Action == PMVMAction && in.VM != nil:
+		trim(&in.VM.VMName)
 	}
 }
 
@@ -74,126 +187,114 @@ func (in *PhysicalMachineChaosSpec) Validate(_ any, path *field.Path) field.Erro
 	}
 	// make sure address is not empty
 	for _, address := range in.Address {
-		if strings.TrimSpace(address) == "" {
+		if address == "" {
 			allErrs = append(allErrs,
 				field.Invalid(path.Child("address"), in.Address, "the address is required"))
 		}
 	}
 
-	// Verify that the selected action has a configuration before dereferencing it.
 	actionPath := path.Child(string(in.Action))
-	data, err := json.Marshal(in.ExpInfo)
-	if err != nil {
-		return append(allErrs, field.InternalError(actionPath, err))
-	}
-	var configured map[string]json.RawMessage
-	if err := json.Unmarshal(data, &configured); err != nil {
-		return append(allErrs, field.InternalError(actionPath, err))
-	}
-	if _, ok := configured[string(in.Action)]; !ok {
-		return append(allErrs, field.Required(actionPath, "the configuration corresponding to action is required"))
-	}
-
 	var validateConfigErr error
-	switch in.Action {
-	case PMStressCPUAction:
+	switch {
+	case in.Action == PMStressCPUAction && in.StressCPU != nil:
 		validateConfigErr = validateStressCPUAction(in.StressCPU)
-	case PMStressMemAction:
+	case in.Action == PMStressMemAction && in.StressMemory != nil:
 		validateConfigErr = validateStressMemAction(in.StressMemory)
-	case PMDiskWritePayloadAction:
+	case in.Action == PMDiskWritePayloadAction && in.DiskWritePayload != nil:
 		validateConfigErr = validateDiskPayloadAction(in.DiskWritePayload)
-	case PMDiskReadPayloadAction:
+	case in.Action == PMDiskReadPayloadAction && in.DiskReadPayload != nil:
 		validateConfigErr = validateDiskPayloadAction(in.DiskReadPayload)
-	case PMDiskFillAction:
+	case in.Action == PMDiskFillAction && in.DiskFill != nil:
 		_, validateConfigErr = ParseUnit(in.DiskFill.Size)
-	case PMNetworkCorruptAction:
+	case in.Action == PMNetworkCorruptAction && in.NetworkCorrupt != nil:
 		validateConfigErr = validateNetworkPercent(&in.NetworkCorrupt.NetworkCommonSpec, in.NetworkCorrupt.Percent)
-	case PMNetworkDuplicateAction:
+	case in.Action == PMNetworkDuplicateAction && in.NetworkDuplicate != nil:
 		validateConfigErr = validateNetworkPercent(&in.NetworkDuplicate.NetworkCommonSpec, in.NetworkDuplicate.Percent)
-	case PMNetworkLossAction:
+	case in.Action == PMNetworkLossAction && in.NetworkLoss != nil:
 		validateConfigErr = validateNetworkPercent(&in.NetworkLoss.NetworkCommonSpec, in.NetworkLoss.Percent)
-	case PMNetworkDelayAction:
+	case in.Action == PMNetworkDelayAction && in.NetworkDelay != nil:
 		validateConfigErr = validateNetworkDelayAction(in.NetworkDelay)
-	case PMNetworkPartitionAction:
+	case in.Action == PMNetworkPartitionAction && in.NetworkPartition != nil:
 		validateConfigErr = validateNetworkPartitionAction(in.NetworkPartition)
-	case PMNetworkBandwidthAction:
+	case in.Action == PMNetworkBandwidthAction && in.NetworkBandwidth != nil:
 		validateConfigErr = validateNetworkBandwidthAction(in.NetworkBandwidth)
-	case PMNetworkDNSAction:
+	case in.Action == PMNetworkDNSAction && in.NetworkDNS != nil:
 		validateConfigErr = validateNetworkDNSAction(in.NetworkDNS)
-	case PMNetworkFloodAction:
+	case in.Action == PMNetworkFloodAction && in.NetworkFlood != nil:
 		validateConfigErr = validateNetworkFlood(in.NetworkFlood)
-	case PMNetworkDownAction:
+	case in.Action == PMNetworkDownAction && in.NetworkDown != nil:
 		validateConfigErr = validateNetworkDownAction(in.NetworkDown)
-	case PMProcessAction:
+	case in.Action == PMProcessAction && in.Process != nil:
 		validateConfigErr = validateProcessAction(in.Process)
-	case PMJVMExceptionAction:
+	case in.Action == PMJVMExceptionAction && in.JVMException != nil:
 		validateConfigErr = validateJVMExceptionAction(in.JVMException)
-	case PMJVMGCAction:
+	case in.Action == PMJVMGCAction && in.JVMGC != nil:
 		validateConfigErr = CheckPid(in.JVMGC.Pid)
-	case PMJVMLatencyAction:
+	case in.Action == PMJVMLatencyAction && in.JVMLatency != nil:
 		validateConfigErr = validateJVMLatencyAction(in.JVMLatency)
-	case PMJVMReturnAction:
+	case in.Action == PMJVMReturnAction && in.JVMReturn != nil:
 		validateConfigErr = validateJVMReturnAction(in.JVMReturn)
-	case PMJVMStressAction:
+	case in.Action == PMJVMStressAction && in.JVMStress != nil:
 		validateConfigErr = validateJVMStressAction(in.JVMStress)
-	case PMJVMRuleDataAction:
+	case in.Action == PMJVMRuleDataAction && in.JVMRuleData != nil:
 		validateConfigErr = validateJVMRuleDataAction(in.JVMRuleData)
-	case PMJVMMySQLAction:
+	case in.Action == PMJVMMySQLAction && in.JVMMySQL != nil:
 		validateConfigErr = validateJVMMySQLAction(in.JVMMySQL)
-	case PMClockAction:
+	case in.Action == PMClockAction && in.Clock != nil:
 		validateConfigErr = validateClockAction(in.Clock)
-	case PMRedisExpirationAction:
+	case in.Action == PMRedisExpirationAction && in.RedisExpiration != nil:
 		validateConfigErr = validateRedisExpirationAction(in.RedisExpiration)
-	case PMRedisCacheLimitAction:
+	case in.Action == PMRedisCacheLimitAction && in.RedisCacheLimit != nil:
 		validateConfigErr = validateRedisCacheLimitAction(in.RedisCacheLimit)
-	case PMRedisPenetrationAction:
+	case in.Action == PMRedisPenetrationAction && in.RedisPenetration != nil:
 		validateConfigErr = validateRedisPenetrationAction(in.RedisPenetration)
-	case PMRedisSentinelStopAction:
+	case in.Action == PMRedisSentinelStopAction && in.RedisSentinelStop != nil:
 		validateConfigErr = validateRedisSentinelAction(&in.RedisSentinelStop.RedisCommonSpec, in.RedisSentinelStop.Conf)
-	case PMRedisSentinelRestartAction:
+	case in.Action == PMRedisSentinelRestartAction && in.RedisSentinelRestart != nil:
 		validateConfigErr = validateRedisSentinelAction(&in.RedisSentinelRestart.RedisCommonSpec, in.RedisSentinelRestart.Conf)
-	case PMKafkaFillAction:
+	case in.Action == PMKafkaFillAction && in.KafkaFill != nil:
 		validateConfigErr = validateKafkaFillAction(in.KafkaFill)
-	case PMKafkaFloodAction:
+	case in.Action == PMKafkaFloodAction && in.KafkaFlood != nil:
 		validateConfigErr = validateKafkaFloodAction(in.KafkaFlood)
-	case PMKafkaIOAction:
+	case in.Action == PMKafkaIOAction && in.KafkaIO != nil:
 		validateConfigErr = validateKafkaIOAction(in.KafkaIO)
-	case PMHTTPAbortAction:
+	case in.Action == PMHTTPAbortAction && in.HTTPAbort != nil:
 		validateConfigErr = validateHTTPProxy(&in.HTTPAbort.HTTPCommonSpec)
-	case PMHTTPDelayAction:
+	case in.Action == PMHTTPDelayAction && in.HTTPDelay != nil:
 		validateConfigErr = validateHTTPProxy(&in.HTTPDelay.HTTPCommonSpec)
 		if validateConfigErr == nil {
 			validateConfigErr = validateNonNegativeDuration("delay", in.HTTPDelay.Delay)
 		}
-	case PMHTTPConfigAction:
+	case in.Action == PMHTTPConfigAction && in.HTTPConfig != nil:
 		if !strings.HasSuffix(in.HTTPConfig.FilePath, ".json") {
 			validateConfigErr = errors.New("file_path must specify a .json file")
 		}
-	case PMHTTPRequestAction:
-		if strings.TrimSpace(in.HTTPRequest.URL) == "" {
+	case in.Action == PMHTTPRequestAction && in.HTTPRequest != nil:
+		if in.HTTPRequest.URL == "" {
 			validateConfigErr = errors.New("url is required")
 		} else if in.HTTPRequest.Count <= 0 {
 			validateConfigErr = errors.New("count must be positive")
 		}
-	case PMFileCreateAction:
+	case in.Action == PMFileCreateAction && in.FileCreate != nil:
 		validateConfigErr = validateFileTarget(in.FileCreate.FileName, in.FileCreate.DirName)
-	case PMFileModifyPrivilegeAction:
+	case in.Action == PMFileModifyPrivilegeAction && in.FileModifyPrivilege != nil:
 		validateConfigErr = validateFileModifyPrivilegeAction(in.FileModifyPrivilege)
-	case PMFileDeleteAction:
+	case in.Action == PMFileDeleteAction && in.FileDelete != nil:
 		validateConfigErr = validateFileTarget(in.FileDelete.FileName, in.FileDelete.DirName)
-	case PMFileRenameAction:
+	case in.Action == PMFileRenameAction && in.FileRename != nil:
 		validateConfigErr = validateFileRenameAction(in.FileRename)
-	case PMFileAppendAction:
+	case in.Action == PMFileAppendAction && in.FileAppend != nil:
 		validateConfigErr = validateFileAppendAction(in.FileAppend)
-	case PMFileReplaceAction:
+	case in.Action == PMFileReplaceAction && in.FileReplace != nil:
 		validateConfigErr = validateFileReplaceAction(in.FileReplace)
-	case PMVMAction:
-		if strings.TrimSpace(in.VM.VMName) == "" {
+	case in.Action == PMVMAction && in.VM != nil:
+		if in.VM.VMName == "" {
 			validateConfigErr = errors.New("vm-name is required")
 		}
-	case PMUserDefinedAction:
+	case in.Action == PMUserDefinedAction && in.UserDefined != nil:
 		validateConfigErr = validateUserDefinedAction(in.UserDefined)
 	default:
+		return append(allErrs, field.Required(actionPath, "the configuration corresponding to action is required"))
 	}
 
 	if validateConfigErr != nil {
@@ -217,18 +318,17 @@ func validateStressCPUAction(spec *StressCPUSpec) error {
 }
 
 func validateNonNegativeDuration(name, value string) error {
-	if d, err := time.ParseDuration(strings.TrimSpace(value)); err != nil || d < 0 {
+	if d, err := time.ParseDuration(value); err != nil || d < 0 {
 		return errors.Errorf("%s must be a non-negative duration", name)
 	}
 	return nil
 }
 
 func validateStressMemAction(spec *StressMemorySpec) error {
-	rawSize := strings.TrimSpace(spec.Size)
-	if spec.Options != nil {
+	if len(spec.Options) > 0 {
 		return errors.New("memory stress no longer accepts options. Use size, workers and time directly")
 	}
-	if rawSize == "" {
+	if spec.Size == "" {
 		return errors.New("size is required")
 	}
 
@@ -239,8 +339,8 @@ func validateStressMemAction(spec *StressMemorySpec) error {
 	if workers <= 0 {
 		return errors.New("workers must be positive")
 	}
-	size, err := humanize.ParseBytes(rawSize)
-	if err != nil || strings.ContainsFunc(rawSize, unicode.IsSpace) {
+	size, err := humanize.ParseBytes(spec.Size)
+	if err != nil || strings.ContainsFunc(spec.Size, unicode.IsSpace) {
 		return errors.New("size must be a fixed byte size without spaces, e.g. 100MiB")
 	}
 	if perWorker := size / uint64(workers); perWorker == 0 || perWorker > math.MaxInt {
@@ -269,17 +369,14 @@ func validateDiskPayloadAction(spec *DiskPayloadSpec) error {
 	return nil
 }
 
-func validateNetworkTargets(device, addresses, hostname string) error {
-	if strings.TrimSpace(device) == "" {
+func validateNetworkTargets(device, addresses string) error {
+	if device == "" {
 		return errors.New("device is required")
-	}
-	if hostname != "" && strings.TrimSpace(hostname) == "" {
-		return errors.New("hostname must not be blank")
 	}
 	if addresses == "" {
 		return nil
 	}
-	for address := range strings.SplitSeq(strings.TrimSpace(addresses), ",") {
+	for address := range strings.SplitSeq(addresses, ",") {
 		if net.ParseIP(address) != nil {
 			continue
 		}
@@ -290,16 +387,12 @@ func validateNetworkTargets(device, addresses, hostname string) error {
 	return nil
 }
 
-func validateNetworkProtocol(raw, flags string, portFilters ...string) error {
-	protocol := strings.TrimSpace(raw)
+func validateNetworkProtocol(protocol, flags string, portFilters ...string) error {
 	if flags != "" {
-		if strings.TrimSpace(flags) == "" {
-			return errors.New("accept-tcp-flags must not be blank")
-		}
 		if protocol != "tcp" {
 			return errors.New("protocol should be 'tcp' when set accept-tcp-flags")
 		}
-	} else if raw != "" && !slices.Contains([]string{"tcp", "udp", "icmp", "all"}, protocol) {
+	} else if protocol != "" && !slices.Contains([]string{"tcp", "udp", "icmp", "all"}, protocol) {
 		return errors.New("ip-protocol must be tcp, udp, icmp or all")
 	}
 	for _, ports := range portFilters {
@@ -309,7 +402,7 @@ func validateNetworkProtocol(raw, flags string, portFilters ...string) error {
 		if protocol != "tcp" && protocol != "udp" {
 			return errors.New("source-port and egress-port require ip-protocol tcp or udp")
 		}
-		for item := range strings.SplitSeq(strings.TrimSpace(ports), ",") {
+		for item := range strings.SplitSeq(ports, ",") {
 			start, end, isRange := strings.Cut(item, ":")
 			first, err := strconv.ParseUint(start, 10, 16)
 			if err != nil {
@@ -330,7 +423,7 @@ func validateNetworkCommon(spec *NetworkCommonSpec, flags string) error {
 		return errors.Errorf("correlation %s is invalid", *spec.Correlation)
 	}
 
-	if err := validateNetworkTargets(spec.Device, spec.IPAddress, spec.Hostname); err != nil {
+	if err := validateNetworkTargets(spec.Device, spec.IPAddress); err != nil {
 		return err
 	}
 	return validateNetworkProtocol(spec.IPProtocol, flags, spec.SourcePort, spec.EgressPort)
@@ -364,43 +457,48 @@ func validateNetworkDelayAction(spec *NetworkDelaySpec) error {
 }
 
 func validateNetworkPartitionAction(spec *NetworkPartitionSpec) error {
-	if err := validateNetworkTargets(spec.Device, spec.IPAddress, spec.Hostname); err != nil {
+	if err := validateNetworkTargets(spec.Device, spec.IPAddress); err != nil {
 		return err
 	}
 	if spec.IPAddress == "" && spec.Hostname == "" {
 		return errors.New("one of ip-address and hostname is required")
 	}
 
-	if !slices.Contains([]string{"to", "from", "both"}, strings.TrimSpace(spec.Direction)) {
+	if !slices.Contains([]string{"to", "from", "both"}, spec.Direction) {
 		return errors.New("direction must be 'to', 'from' or 'both'")
 	}
 
 	return validateNetworkProtocol(spec.IPProtocol, spec.AcceptTCPFlags)
 }
 
+func validScaledBytes(value string, units map[string]uint64) bool {
+	suffix := strings.TrimLeft(value, "0123456789")
+	if strings.ContainsFunc(suffix, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return false
+	}
+	unit, ok := units[strings.ToLower(suffix)]
+	n, err := strconv.ParseUint(strings.TrimSuffix(value, suffix), 10, 64)
+	return ok && err == nil && n > 0 && n <= math.MaxUint64/unit
+}
+
 // chaosd converts these byte rates to uint64 using powers of 1024.
 func validBandwidthRate(rate string) bool {
-	lower := strings.ToLower(rate)
-	for _, unit := range []struct {
-		suffix string
-		shift  uint
-	}{{"tbps", 40}, {"gbps", 30}, {"mbps", 20}, {"kbps", 10}, {"bps", 0}} {
-		if value, ok := strings.CutSuffix(lower, unit.suffix); ok && len(rate)-len(value) == len(unit.suffix) {
-			n, err := strconv.ParseUint(value, 10, 64)
-			return err == nil && n > 0 && n <= math.MaxUint64>>unit.shift
-		}
-	}
-	return false
+	return validScaledBytes(rate, map[string]uint64{
+		"bps": 1, "kbps": 1 << 10, "mbps": 1 << 20, "gbps": 1 << 30, "tbps": 1 << 40,
+	})
 }
 
 func validateNetworkBandwidthAction(spec *NetworkBandwidthSpec) error {
-	if err := validateNetworkTargets(spec.Device, spec.IPAddress, spec.Hostname); err != nil {
+	if err := validateNetworkTargets(spec.Device, spec.IPAddress); err != nil {
 		return err
 	}
 	if spec.Limit == 0 || spec.Buffer == 0 {
 		return errors.New("limit and buffer are required")
 	}
-	if spec.Rate != "" && !validBandwidthRate(strings.TrimSpace(spec.Rate)) {
+	if spec.Rate == "" {
+		return errors.New("rate is required")
+	}
+	if !validBandwidthRate(spec.Rate) {
 		return errors.New("rate must be positive with a bps, kbps, mbps, gbps or tbps suffix and no spaces, e.g. 10mbps")
 	}
 	if (spec.Peakrate == nil) != (spec.Minburst == nil) {
@@ -414,22 +512,21 @@ func validateNetworkBandwidthAction(spec *NetworkBandwidthSpec) error {
 }
 
 func validateNetworkDNSAction(spec *NetworkDNSSpec) error {
-	domain := strings.TrimSpace(spec.DNSDomainName)
 	if (spec.DNSDomainName == "") != (spec.DNSIp == "") {
 		return errors.New("dns-domain-name and dns-ip must be set together")
 	}
 	if spec.DNSServer == "" && spec.DNSIp == "" {
 		return errors.New("specify dns-server or both dns-domain-name and dns-ip")
 	}
-	if spec.DNSServer != "" && net.ParseIP(strings.TrimSpace(spec.DNSServer)) == nil {
+	if spec.DNSServer != "" && net.ParseIP(spec.DNSServer) == nil {
 		return errors.New("dns-server must be a single IP address")
 	}
-	if spec.DNSIp != "" && net.ParseIP(strings.TrimSpace(spec.DNSIp)) == nil {
+	if spec.DNSIp != "" && net.ParseIP(spec.DNSIp) == nil {
 		return errors.New("dns-ip must be a single IP address")
 	}
-	if spec.DNSDomainName != "" && (domain == "" || strings.ContainsFunc(domain, func(r rune) bool {
+	if strings.ContainsFunc(spec.DNSDomainName, func(r rune) bool {
 		return r == '#' || r == ',' || unicode.IsSpace(r) || unicode.IsControl(r)
-	})) {
+	}) {
 		return errors.New("dns-domain-name must be a single hostname")
 	}
 
@@ -438,7 +535,6 @@ func validateNetworkDNSAction(spec *NetworkDNSSpec) error {
 
 // Both network-down and network-flood accept Go durations and bare seconds.
 func parseNetworkDuration(value string) (time.Duration, error) {
-	value = strings.TrimSpace(value)
 	if value == "" {
 		return 0, errors.New("duration is required")
 	}
@@ -454,11 +550,11 @@ func parseNetworkDuration(value string) (time.Duration, error) {
 }
 
 func validateNetworkFlood(spec *NetworkFloodSpec) error {
-	if net.ParseIP(strings.TrimSpace(spec.IPAddress)) == nil {
+	if net.ParseIP(spec.IPAddress) == nil {
 		return errors.New("ip-address must be a single IP address")
 	}
 
-	if port, err := strconv.ParseUint(strings.TrimSpace(spec.Port), 10, 16); err != nil || port == 0 {
+	if port, err := strconv.ParseUint(spec.Port, 10, 16); err != nil || port == 0 {
 		return errors.New("port must be between 1 and 65535")
 	}
 
@@ -484,7 +580,7 @@ func validateNetworkFlood(spec *NetworkFloodSpec) error {
 }
 
 func validateNetworkDownAction(spec *NetworkDownSpec) error {
-	if strings.TrimSpace(spec.Device) == "" {
+	if spec.Device == "" {
 		return errors.New("device is required")
 	}
 	_, err := parseNetworkDuration(spec.Duration)
@@ -508,11 +604,11 @@ func validateJVMMethodTarget(pid int, spec *JVMClassMethodSpec) error {
 		return err
 	}
 
-	if strings.TrimSpace(spec.Class) == "" {
+	if spec.Class == "" {
 		return errors.New("class is required")
 	}
 
-	if strings.TrimSpace(spec.Method) == "" {
+	if spec.Method == "" {
 		return errors.New("method is required")
 	}
 
@@ -544,15 +640,7 @@ func validateJVMLatencyAction(spec *JVMLatencySpec) error {
 }
 
 func validateJVMReturnAction(spec *JVMReturnSpec) error {
-	if err := validateJVMMethodTarget(spec.Pid, &spec.JVMClassMethodSpec); err != nil {
-		return err
-	}
-
-	if len(spec.ReturnValue) == 0 {
-		return errors.New("value is required")
-	}
-
-	return nil
+	return validateJVMMethodTarget(spec.Pid, &spec.JVMClassMethodSpec)
 }
 
 func validateJVMStressAction(spec *JVMStressSpec) error {
@@ -563,7 +651,7 @@ func validateJVMStressAction(spec *JVMStressSpec) error {
 	if spec.CPUCount < 0 {
 		return errors.New("cpu-count cannot be negative")
 	}
-	if spec.MemoryType != "" && !slices.Contains([]string{"heap", "stack"}, strings.TrimSpace(spec.MemoryType)) {
+	if spec.MemoryType != "" && !slices.Contains([]string{"heap", "stack"}, spec.MemoryType) {
 		return errors.New("mem-type must be heap or stack")
 	}
 	if spec.CPUCount == 0 && spec.MemoryType == "" {
@@ -594,11 +682,8 @@ func validateJVMMySQLAction(spec *PMJVMMySQLSpec) error {
 		return err
 	}
 
-	if !slices.Contains([]string{"5", "8"}, strings.TrimSpace(spec.MySQLConnectorVersion)) {
+	if !slices.Contains([]string{"5", "8"}, spec.MySQLConnectorVersion) {
 		return errors.New("mysqlConnectorVersion must be 5 or 8")
-	}
-	if spec.SQLType != "" && strings.TrimSpace(spec.SQLType) == "" {
-		return errors.New("sqlType must not be blank")
 	}
 	if spec.LatencyDuration < 0 {
 		return errors.New("latency cannot be negative")
@@ -612,19 +697,18 @@ func validateJVMMySQLAction(spec *PMJVMMySQLSpec) error {
 }
 
 func validateClockAction(spec *ClockSpec) error {
-	timeOffset := strings.TrimSpace(spec.TimeOffset)
 	if err := CheckPid(spec.Pid); err != nil {
 		return err
 	}
 
-	if timeOffset == "" {
+	if spec.TimeOffset == "" {
 		return errors.New("time-offset is required")
 	}
-	if _, err := time.ParseDuration(timeOffset); err != nil {
+	if _, err := time.ParseDuration(spec.TimeOffset); err != nil {
 		return errors.New("time-offset must be a duration")
 	}
 	if spec.ClockIdsSlice != nil {
-		for id := range strings.SplitSeq(strings.TrimSpace(*spec.ClockIdsSlice), ",") {
+		for id := range strings.SplitSeq(*spec.ClockIdsSlice, ",") {
 			switch id {
 			case "CLOCK_REALTIME", "CLOCK_MONOTONIC", "CLOCK_PROCESS_CPUTIME_ID", "CLOCK_THREAD_CPUTIME_ID",
 				"CLOCK_MONOTONIC_RAW", "CLOCK_REALTIME_COARSE", "CLOCK_MONOTONIC_COARSE", "CLOCK_BOOTTIME",
@@ -651,10 +735,7 @@ func CheckPid(pid int) error {
 }
 
 func CheckPercent(p string, allowZero bool) bool {
-	if p == "" {
-		return allowZero
-	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(p), 32)
+	v, err := strconv.ParseFloat(p, 32)
 	return err == nil && v >= 0 && v <= 100 && (allowZero || v != 0)
 }
 
@@ -668,7 +749,6 @@ var (
 // ParseUnit checks the disk size against the positive signed byte range used by chaosd.
 // Bare integers are MiB.
 func ParseUnit(s string) (uint64, error) {
-	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, errors.New("size is required")
 	}
@@ -689,17 +769,10 @@ func ParseUnit(s string) (uint64, error) {
 	return 0, errors.Wrapf(errInvalidValue, "unknown unit %s", s)
 }
 
-func (in *NetworkBandwidthSpec) Validate(_ any, path *field.Path) field.ErrorList {
-	if in.Rate == "" {
-		return field.ErrorList{field.Invalid(path.Child("rate"), in.Rate, "rate is required")}
-	}
-	return nil
-}
-
 var ValidOptions = map[string]bool{"XX": true, "NX": true, "GT": true, "LT": true}
 
 func validateRedisCommonAction(spec *RedisCommonSpec) error {
-	if strings.TrimSpace(spec.Addr) == "" {
+	if spec.Addr == "" {
 		return errors.New("addr of redis server is required")
 	}
 
@@ -717,7 +790,7 @@ func validateRedisExpirationAction(spec *RedisExpirationSpec) error {
 	if err := validateNonNegativeDuration("expiration", spec.Expiration); err != nil {
 		return err
 	}
-	if spec.Option != "" && !ValidOptions[strings.TrimSpace(spec.Option)] {
+	if spec.Option != "" && !ValidOptions[spec.Option] {
 		return errors.New("option invalid")
 	}
 
@@ -740,22 +813,13 @@ func validateRedisCacheLimitAction(spec *RedisCacheLimitSpec) error {
 		return errors.New("exactly one of cacheSize and percent is required")
 	}
 	if spec.Size != nil {
-		size := strings.TrimSpace(*spec.Size)
-		if size == "0" {
-			return nil
-		}
-		suffix := strings.TrimLeft(size, "0123456789")
-		digits := strings.TrimSuffix(size, suffix)
-		unit, ok := redisSizeUnits[strings.ToLower(suffix)]
-		n, err := strconv.ParseUint(digits, 10, 64)
-		// Redis memtoull accepts up to 127 digits and units of at most two ASCII bytes.
-		if len(digits) > 127 || len(suffix) > 2 || !ok || err != nil || n == 0 || n > math.MaxUint64/unit {
+		if *spec.Size != "0" && !validScaledBytes(*spec.Size, redisSizeUnits) {
 			return errors.New("cacheSize must be a positive Redis size such as 100mb, or 0 to remove the limit")
 		}
 		return nil
 	}
 	// Redis scales the original limit and therefore allows percentages above 100.
-	number, ok := strings.CutSuffix(strings.TrimSpace(*spec.Percent), "%")
+	number, ok := strings.CutSuffix(*spec.Percent, "%")
 	percent, err := strconv.ParseFloat(number, 64)
 	if !ok || err != nil || !(percent > 0) || math.IsInf(percent, 0) {
 		return errors.New("percent must be a positive percentage such as 50% or 125%")
@@ -789,21 +853,21 @@ func validateRedisSentinelAction(spec *RedisCommonSpec, conf string) error {
 }
 
 func validateKafkaCommonAction(spec *KafkaCommonSpec) error {
-	if strings.TrimSpace(spec.Host) == "" {
+	if spec.Host == "" {
 		return errors.New("host is required")
 	}
 
 	if spec.Port == 0 {
 		return errors.New("port is required")
 	}
-	if strings.TrimSpace(spec.Topic) == "" {
+	if spec.Topic == "" {
 		return errors.New("topic is required")
 	}
 	if spec.AuthMechanism == "" && spec.Username != "" {
 		return errors.New("authMechanism is required when username is set")
 	}
 	mechanisms := []string{"sasl/plain", "sasl/scram-sha-256", "sasl/scram-sha-512"}
-	if spec.AuthMechanism != "" && !slices.Contains(mechanisms, strings.TrimSpace(spec.AuthMechanism)) {
+	if spec.AuthMechanism != "" && !slices.Contains(mechanisms, spec.AuthMechanism) {
 		return errors.New("authMechanism must be sasl/plain, sasl/scram-sha-256 or sasl/scram-sha-512")
 	}
 	return nil
@@ -868,7 +932,7 @@ func validateKafkaIOAction(spec *KafkaIOSpec) error {
 }
 
 func validateHTTPProxy(spec *HTTPCommonSpec) error {
-	if !slices.Contains([]string{"Request", "Response"}, strings.TrimSpace(spec.Target)) {
+	if !slices.Contains([]string{"Request", "Response"}, spec.Target) {
 		return errors.New("target must be Request or Response")
 	}
 	if len(spec.ProxyPorts) == 0 {
@@ -879,11 +943,11 @@ func validateHTTPProxy(spec *HTTPCommonSpec) error {
 			return errors.New("proxy_ports must be between 1 and 65535")
 		}
 	}
-	if spec.Method != nil && strings.TrimSpace(*spec.Method) == "" {
+	if spec.Method != nil && *spec.Method == "" {
 		return errors.New("method must not be blank")
 	}
 	if spec.Code != nil {
-		if code, err := strconv.Atoi(strings.TrimSpace(*spec.Code)); err != nil || code < 100 || code > 599 {
+		if code, err := strconv.Atoi(*spec.Code); err != nil || code < 100 || code > 599 {
 			return errors.New("code must be an HTTP status between 100 and 599")
 		}
 	}

@@ -110,17 +110,9 @@ var _ = Describe("schedule_webhook", func() {
 		})
 	})
 
-	Context("webhook.Default of schedule", func() {
-		s := Schedule{
-			Namespace: metav1.NamespaceDefault,
-			Name:      "foo3",
-			Spec: ScheduleSpec{
-				ScheduleItem: ScheduleItem{Workflow: &WorkflowSpec{}},
-				Type:         ScheduleTypeWorkflow,
-				Schedule:     "*/1 * * * * *",
-			},
-		}
-		s.Default(context.Background(), &s)
+	It("defaults the concurrency policy on the admitted schedule", func() {
+		s := &Schedule{}
+		Expect((&Schedule{}).Default(context.Background(), s)).To(Succeed())
 		Expect(s.Spec.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
 	})
 })
@@ -155,9 +147,11 @@ var _ = Describe("PhysicalMachineChaos scheduling", func() {
 		Expect(schedule.ValidateCreate(ctx, schedule)).Error().To(MatchError(ContainSubstring("duration must be")))
 		Expect(workflow.ValidateCreate(ctx, workflow)).Error().To(MatchError(ContainSubstring("duration must be")))
 		spec.NetworkDown.Duration = " 30s "
+		spec.Duration = new(" 1m ")
+		before := spec.DeepCopy()
 		Expect(schedule.ValidateCreate(ctx, schedule)).Error().NotTo(HaveOccurred())
 		Expect(workflow.ValidateCreate(ctx, workflow)).Error().NotTo(HaveOccurred())
-		Expect(spec.NetworkDown.Duration).To(Equal(" 30s "))
+		Expect(spec).To(Equal(before))
 	})
 
 	It("validates a supplied workflow deadline before a node is created", func() {

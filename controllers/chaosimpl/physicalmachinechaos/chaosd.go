@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -30,7 +29,6 @@ func buildChaosdAttackRequest(spec v1alpha1.PhysicalMachineChaosSpec) (path stri
 	// For example, disk-read-payload goes to /api/attack/disk with action "read-payload".
 	action := string(spec.Action)
 	kind, subAction, _ := strings.Cut(action, "-")
-	spec.ExpInfo.Action = subAction
 
 	data, err := json.Marshal(spec.ExpInfo)
 	if err != nil {
@@ -38,18 +36,22 @@ func buildChaosdAttackRequest(spec v1alpha1.PhysicalMachineChaosSpec) (path stri
 	}
 
 	// Preserve integer parameters such as kafka-fill.maxBytes when flattening the action.
-	var payload map[string]any
+	var info map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	if err := decoder.Decode(&payload); err != nil {
+	if err := decoder.Decode(&info); err != nil {
 		return "", nil, fmt.Errorf("decode experiment info: %w", err)
 	}
-	params, ok := payload[action].(map[string]any)
+	payload, ok := info[action].(map[string]any)
 	if !ok {
 		return "", nil, fmt.Errorf("missing configuration for action %q", action)
 	}
-	delete(payload, action)
-	maps.Copy(payload, params)
+	if spec.UID != nil {
+		payload["uid"] = *spec.UID
+	}
+	if subAction != "" {
+		payload["action"] = subAction
+	}
 
 	switch spec.Action {
 	case v1alpha1.PMDiskFillAction:
