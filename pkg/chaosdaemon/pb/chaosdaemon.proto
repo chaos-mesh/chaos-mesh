@@ -316,16 +316,27 @@ message ApplyBlockChaosRequest {
   string volume_path = 2;
   enum Action {
     Delay = 0;
+    Throttle = 1;
   }
   Action action = 3;
   BlockDelaySpec delay = 5;
   bool enterNS = 6;
+  BlockThrottleSpec throttle = 7;
+  bool volume_path_in_container = 8;
+  string throttle_id = 9;
 }
 
 message BlockDelaySpec {
   int64 delay = 1;
   double correlation = 2;
   int64 jitter = 3;
+}
+
+message BlockThrottleSpec {
+  uint64 read_bytes_per_second = 1;
+  uint64 write_bytes_per_second = 2;
+  uint64 read_iops = 3;
+  uint64 write_iops = 4;
 }
 
 message BlockLimitSpec {
@@ -335,8 +346,18 @@ message BlockLimitSpec {
 
 message ApplyBlockChaosResponse {
   int32 injection_id = 1;
+  string device = 2;
+  string original_rule = 3;
 }
 
 message RecoverBlockChaosRequest {
   int32 injection_id = 1;
+  ApplyBlockChaosRequest.Action action = 2;
+  string container_id = 3;
+  string volume_path = 4;
+  bool volume_path_in_container = 5;
+  string throttle_id = 6;
+  string device = 7;
+  string original_rule = 8;
+  bool has_original_rule = 9;
 }

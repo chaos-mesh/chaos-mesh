@@ -20,6 +20,7 @@ import (
 
 	"github.com/pkg/errors"
 	v1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -57,7 +58,9 @@ func (d *ContainerRecordDecoder) DecodeContainerRecord(ctx context.Context, reco
 	}
 	err = d.Client.Get(ctx, podID, &pod)
 	if err != nil {
-		err = errors.Wrapf(ErrContainerNotFound, "container with id %s not found", record.Id)
+		if apierrors.IsNotFound(err) {
+			err = errors.Wrapf(ErrContainerNotFound, "container with id %s not found", record.Id)
+		}
 		return
 	}
 	decoded.Pod = &pod

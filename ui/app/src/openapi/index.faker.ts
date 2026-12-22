@@ -569,6 +569,14 @@ export const getPostSchedulesResponseMock = (
             },
           },
         },
+        throttle: {
+          ...{
+            readBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            readIOPS: faker.number.int(),
+            writeBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            writeIOPS: faker.number.int(),
+          },
+        },
         value: faker.string.alpha({ length: { min: 10, max: 20 } }),
         volumeName: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
@@ -1786,6 +1794,14 @@ export const getPostSchedulesResponseMock = (
                   },
                 },
               },
+              throttle: {
+                ...{
+                  readBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  readIOPS: faker.number.int(),
+                  writeBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  writeIOPS: faker.number.int(),
+                },
+              },
               value: faker.string.alpha({ length: { min: 10, max: 20 } }),
               volumeName: faker.string.alpha({ length: { min: 10, max: 20 } }),
             },
@@ -2884,6 +2900,14 @@ export const getPostSchedulesResponseMock = (
                           (_, i) => i + 1,
                         ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
                       },
+                    },
+                  },
+                  throttle: {
+                    ...{
+                      readBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      readIOPS: faker.number.int(),
+                      writeBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      writeIOPS: faker.number.int(),
                     },
                   },
                   value: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5713,6 +5737,14 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
           },
         },
       },
+      throttle: {
+        ...{
+          readBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          readIOPS: faker.number.int(),
+          writeBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          writeIOPS: faker.number.int(),
+        },
+      },
       value: faker.string.alpha({ length: { min: 10, max: 20 } }),
       volumeName: faker.string.alpha({ length: { min: 10, max: 20 } }),
     },
@@ -6797,6 +6829,14 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
                   (_, i) => i + 1,
                 ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
               },
+            },
+          },
+          throttle: {
+            ...{
+              readBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              readIOPS: faker.number.int(),
+              writeBytesPerSecond: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              writeIOPS: faker.number.int(),
             },
           },
           value: faker.string.alpha({ length: { min: 10, max: 20 } }),

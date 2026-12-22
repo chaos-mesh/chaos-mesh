@@ -20,9 +20,22 @@ import "github.com/pkg/errors"
 
 // Errors for container runtime operations.
 var (
+	// ErrContainerNotFound indicates the target container does not exist in the runtime.
+	ErrContainerNotFound = errors.New("container not found")
+
 	// ErrSandboxNotFound indicates no sandbox/pause container found for the pod.
 	ErrSandboxNotFound = errors.New("sandbox container not found")
 
 	// ErrNotSupported indicates the operation is not supported by this runtime.
 	ErrNotSupported = errors.New("operation not supported")
 )
+
+// HTTPStatusError represents an unexpected non-200 HTTP status returned by a container runtime API.
+type HTTPStatusError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *HTTPStatusError) Error() string {
+	return e.Message
+}

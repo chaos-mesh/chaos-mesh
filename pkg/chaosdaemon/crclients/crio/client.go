@@ -20,8 +20,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"strings"
 	"syscall"
 	"time"
 
@@ -76,6 +78,16 @@ func (c Client) GetPidFromContainerID(ctx context.Context, containerID string) (
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, errors.Wrapf(crerrors.ErrContainerNotFound, "cri-o container %s not found", id)
+	}
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return 0, &crerrors.HTTPStatusError{
+			StatusCode: resp.StatusCode,
+			Message:    fmt.Sprintf("cri-o inspect container %s returned HTTP %d: %s", id, resp.StatusCode, strings.TrimSpace(string(body))),
+		}
+	}
 	cInfo := make(map[string]any)
 	if err := json.NewDecoder(resp.Body).Decode(&cInfo); err != nil {
 		return 0, err
