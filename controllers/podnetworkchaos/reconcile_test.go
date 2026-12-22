@@ -161,3 +161,46 @@ func TestPodNetworkReconcileRetriesAndClearsFailure(t *testing.T) {
 	g.Expect(daemon.calls).To(BeEmpty())
 	g.Expect(updates).To(Equal(5))
 }
+
+func TestPodNetworkRequeuesFailedStatusWrite(t *testing.T) {
+	g := NewWithT(t)
+	ctx := t.Context()
+	scheme := runtime.NewScheme()
+	g.Expect(corev1.AddToScheme(scheme)).To(Succeed())
+	g.Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "fixtures", Name: "target", UID: "fixture-uid"},
+		Status:     corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "app", ContainerID: "containerd://target"}}},
+	}
+	// Generation 2 removes the failed rule. The daemon succeeds, but the API
+	// server loses the first status write and no further spec change is coming.
+	child := &v1alpha1.PodNetworkChaos{
+		ObjectMeta: metav1.ObjectMeta{Namespace: pod.Namespace, Name: pod.Name, Generation: 2},
+		Status:     v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1, FailedMessage: "failed injection"},
+	}
+	failWrite := true
+	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(pod, child).WithStatusSubresource(child).
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+				if failWrite {
+					failWrite = false
+					return errors.New("status write failed")
+				}
+				return c.SubResource(sub).Update(ctx, obj, opts...)
+			},
+		}).Build()
+	cleanup := mock.With("MockChaosDaemonClient", &recordingNetworkClient{})
+	t.Cleanup(func() { g.Expect(cleanup()).To(Succeed()) })
+	r := &Reconciler{
+		Client: kube, Recorder: recorder.NewDebugRecorder(), Log: logr.Discard(),
+		ChaosDaemonClientBuilder: &chaosdaemon.ClientBuilder{Reader: kube},
+	}
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(child)}
+	g.Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{Requeue: true}))
+	g.Expect(kube.Get(ctx, req.NamespacedName, child)).To(Succeed())
+	g.Expect(child.Status.ObservedGeneration).To(Equal(int64(1)))
+	g.Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{}))
+	g.Expect(kube.Get(ctx, req.NamespacedName, child)).To(Succeed())
+	g.Expect(child.Status.ObservedGeneration).To(Equal(child.Generation))
+	g.Expect(child.Status.FailedMessage).To(BeEmpty())
+}

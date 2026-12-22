@@ -53,7 +53,7 @@ type Reconciler struct {
 	ChaosDaemonClientBuilder *chaosdaemon.ClientBuilder
 }
 
-func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (result ctrl.Result, reconcileErr error) {
 	obj := &v1alpha1.PodNetworkChaos{}
 
 	if err := r.Client.Get(ctx, req.NamespacedName, obj); err != nil {
@@ -111,6 +111,10 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 				Activity: "update status",
 				Err:      updateError.Error(),
 			})
+			// The child watches spec changes only. Without a retry the parent
+			// can wait indefinitely for this generation's acknowledgement.
+			result.Requeue = true
+			return
 		}
 
 		r.Recorder.Event(obj, recorder.Updated{

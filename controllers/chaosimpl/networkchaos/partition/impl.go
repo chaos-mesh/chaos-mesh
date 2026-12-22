@@ -92,6 +92,12 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			return waitForApplySync, err
 		}
 
+		// Stop can arrive before injection succeeds. Withdraw this source now,
+		// then wait for the cleanup generation without reporting an injection.
+		if networkchaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase {
+			return impl.requestRecovery(ctx, networkchaos, record, namespacedName)
+		}
+
 		if podnetworkchaos.Status.FailedMessage != "" {
 			return waitForApplySync, errors.New(podnetworkchaos.Status.FailedMessage)
 		}
@@ -294,11 +300,12 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		return v1alpha1.Injected, err
 	}
 
+	return impl.requestRecovery(ctx, networkchaos, record, namespacedName)
+}
+
+func (impl *Impl) requestRecovery(ctx context.Context, networkchaos *v1alpha1.NetworkChaos, record *v1alpha1.Record, key types.NamespacedName) (v1alpha1.Phase, error) {
 	source := networkchaos.Namespace + "/" + networkchaos.Name
-	m := impl.builder.WithInit(source, types.NamespacedName{
-		Namespace: pod.Namespace,
-		Name:      pod.Name,
-	})
+	m := impl.builder.WithInit(source, key)
 	generationNumber, err := m.Commit(ctx, networkchaos)
 	if err != nil {
 		if err == podnetworkchaosmanager.ErrPodNotFound || err == podnetworkchaosmanager.ErrPodNotRunning {
@@ -310,10 +317,9 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return record.Phase, err
 	}
 
-	// Now modify the custom status and phase
 	networkchaos.Status.Instances[record.Id] = generationNumber
 	return waitForRecoverSync, nil
 }
