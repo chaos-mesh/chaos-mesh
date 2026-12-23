@@ -94,6 +94,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Restore `stressngStressors` in StressChaos and allow raw stress-ng arguments in the Dashboard. Before upgrading, check existing Schedule and Workflow templates. Nonblank `stressngStressors` will take precedence over `stressors` on the next run. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Count StatusCheck success and failure thresholds independently of `recordsHistoryLimit`, so a history limit below a threshold no longer keeps the status check running after the threshold is hit [#5307](https://github.com/chaos-mesh/chaos-mesh/pull/5307)
 - Allow finalizer removal on older immutable experiments even when their specs no longer pass create validation, and apply default `Schedule` concurrency policies to the submitted object. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Trim structured `PhysicalMachineChaos` inputs on creation, send only the selected action's settings to chaosd, allow empty `jvm-return` values, preserve `flushConfig: false` and large integer parameters (`kafka-fill.maxBytes`), forward `jvm-mysql` fields (`mysqlConnectorVersion`, `sqlType`), and accept `direction: both` in network partitions. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359), [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)

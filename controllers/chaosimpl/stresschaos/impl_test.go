@@ -106,25 +106,41 @@ func newStressTestImpl(daemon pb.ChaosDaemonServer, objects ...client.Object) (c
 
 type execStressDaemon struct {
 	pb.UnimplementedChaosDaemonServer
-	requests chan *pb.ExecStressRequest
+	requests      chan *pb.ExecStressRequest
+	emptyResponse bool
 }
 
 func (d *execStressDaemon) ExecStressors(_ context.Context, req *pb.ExecStressRequest) (*pb.ExecStressResponse, error) {
 	d.requests <- req
-	return &pb.ExecStressResponse{}, nil
+	resp := &pb.ExecStressResponse{}
+	if !d.emptyResponse {
+		if req.CpuStressors != "" {
+			resp.CpuInstance = "42"
+		}
+		if req.MemoryStressors != "" {
+			resp.MemoryInstance = "43"
+		}
+	}
+	return resp, nil
+}
+
+func applyStress(ctx context.Context, spec string, daemon *execStressDaemon) (*v1alpha1.StressChaos, v1alpha1.Phase, error) {
+	GinkgoHelper()
+	daemon.requests = make(chan *pb.ExecStressRequest, 1)
+	_, impl := newStressTestImpl(daemon)
+	chaos := &v1alpha1.StressChaos{}
+	Expect(yaml.UnmarshalStrict([]byte(spec), &chaos.Spec)).To(Succeed())
+
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	phase, err := impl.Impl.Apply(ctx, 0, []*v1alpha1.Record{{Id: stressTarget}}, chaos)
+	return chaos, phase, err
 }
 
 var _ = DescribeTable("StressChaos arguments sent to the daemon",
 	func(ctx SpecContext, spec string, cpu string, memory string, oomScoreAdj int32, invalidField string) {
-		applyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-
-		daemon := &execStressDaemon{requests: make(chan *pb.ExecStressRequest, 1)}
-		_, impl := newStressTestImpl(daemon)
-		chaos := &v1alpha1.StressChaos{}
-		Expect(yaml.UnmarshalStrict([]byte(spec), &chaos.Spec)).To(Succeed())
-
-		phase, err := impl.Impl.Apply(applyCtx, 0, []*v1alpha1.Record{{Id: stressTarget}}, chaos)
+		daemon := &execStressDaemon{}
+		_, phase, err := applyStress(ctx, spec, daemon)
 		if invalidField != "" {
 			Expect(err).To(HaveField("Field", invalidField))
 			Expect(phase).To(Equal(v1alpha1.NotInjected))
@@ -142,6 +158,14 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
 		Expect(req.MemoryStressors).To(Equal(memory))
 		Expect(req.OomScoreAdj).To(Equal(oomScoreAdj))
 	},
+	Entry("raw stress-ng arguments without structured stressors",
+		`stressngStressors: "--cpu 1"`, "--cpu 1", "", int32(0), ""),
+	Entry("raw arguments override both structured stressors and their OOM adjustment",
+		`stressngStressors: "  --vm 1 --vm-bytes 16M  "
+stressors:
+  cpu: {workers: 2}
+  memory: {workers: 1, size: 32MiB, oomScoreAdj: -10}
+`, "--vm 1 --vm-bytes 16M", "", int32(0), ""),
 	Entry("CPU load zero, memory ramp-up and ordered overrides",
 		`stressors:
   cpu:
@@ -161,8 +185,9 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
   cpu: {workers: 1}
   memory: {workers: 0}
 `, " --cpu-load-slice 10 --cpu-method sqrt --cpu 1", "", int32(0), ""),
-	Entry("absolute memory size",
-		`stressors:
+	Entry("blank arguments fall back to a memory stressor with an absolute size",
+		`stressngStressors: "   "
+stressors:
   memory: {workers: 2, size: 64MiB}
 `, "", "--workers 2 --size 64MiB", int32(0), ""),
 	Entry("an invalid final size override prevents the RPC",
@@ -172,6 +197,24 @@ var _ = DescribeTable("StressChaos arguments sent to the daemon",
     size: 32MiB
     options: ["--size=64MiB", "--size=0%"]
 `, "", "", int32(0), "stressors.memory.options"),
+)
+
+var _ = DescribeTable("StressChaos without a running stressor",
+	func(ctx SpecContext, spec string, expectRPC bool) {
+		daemon := &execStressDaemon{emptyResponse: true}
+		chaos, phase, err := applyStress(ctx, spec, daemon)
+		Expect(err).To(HaveOccurred())
+		Expect(phase).To(Equal(v1alpha1.NotInjected))
+		Expect(chaos.Status.Instances).To(BeEmpty())
+		if expectRPC {
+			Expect(daemon.requests).To(Receive())
+		} else {
+			Expect(daemon.requests).To(BeEmpty())
+		}
+	},
+	Entry("missing arguments", `stressngStressors: "  "`, false),
+	Entry("no active workers", `stressors: {cpu: {workers: 0}}`, false),
+	Entry("empty daemon response", `stressngStressors: "--cpu 1"`, true),
 )
 
 var _ = Describe("StressChaos recovery", func() {
