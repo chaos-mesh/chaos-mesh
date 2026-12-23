@@ -82,6 +82,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 ### Fixed
 
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
+- Restore each GCPChaos `disk-loss` disk with its own settings and attach it only once. [#5363](https://github.com/chaos-mesh/chaos-mesh/pull/5363)
 - Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Trim structured PhysicalMachineChaos inputs and send only the selected action's settings to chaosd. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
 - Allow empty `jvm-return` values and bidirectional network partitions (`direction: both`) in PhysicalMachineChaos. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
