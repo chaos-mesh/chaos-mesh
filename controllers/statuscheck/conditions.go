@@ -103,22 +103,22 @@ func setDurationExceedCondition(statusCheck v1alpha1.StatusCheck, conditions con
 	return nil
 }
 
-// setFailureThresholdExceedCondition check if the failure threshold is exceeded, and then set the condition into conditionMap
-// Notice: the method `execute` of `worker` struct in `controllers/statuscheck/worker.go` checks the failure threshold,
-// so if you want to modify the logic here, don't forget to modify that function as well.
-func setFailureThresholdExceedCondition(statusCheck v1alpha1.StatusCheck, conditions conditionMap) {
-	if isThresholdExceed(statusCheck.Status.Records, v1alpha1.StatusCheckOutcomeFailure, statusCheck.Spec.FailureThreshold) {
+// setFailureThresholdExceedCondition check if the failure threshold is exceeded, and then set the condition into conditionMap.
+// It uses the consecutive count from the cached result, which the worker also checks, so
+// recordsHistoryLimit only bounds the records and doesn't affect the threshold.
+func setFailureThresholdExceedCondition(statusCheck v1alpha1.StatusCheck, result Result, conditions conditionMap) {
+	if result.thresholdExceeded(v1alpha1.StatusCheckOutcomeFailure, statusCheck.Spec.FailureThreshold) {
 		conditions.setCondition(v1alpha1.StatusCheckConditionFailureThresholdExceed, corev1.ConditionTrue, "")
 	} else {
 		conditions.setCondition(v1alpha1.StatusCheckConditionFailureThresholdExceed, corev1.ConditionFalse, "")
 	}
 }
 
-// setSuccessThresholdExceedCondition check if the success threshold is exceeded, and then set the condition into conditionMap
-// Notice: the method `execute` of `worker` struct in `controllers/statuscheck/worker.go` checks the success threshold,
-// so if you want to modify the logic here, don't forget to modify that function as well.
-func setSuccessThresholdExceedCondition(statusCheck v1alpha1.StatusCheck, conditions conditionMap) {
-	if isThresholdExceed(statusCheck.Status.Records, v1alpha1.StatusCheckOutcomeSuccess, statusCheck.Spec.SuccessThreshold) {
+// setSuccessThresholdExceedCondition check if the success threshold is exceeded, and then set the condition into conditionMap.
+// It uses the consecutive count from the cached result, which the worker also checks, so
+// recordsHistoryLimit only bounds the records and doesn't affect the threshold.
+func setSuccessThresholdExceedCondition(statusCheck v1alpha1.StatusCheck, result Result, conditions conditionMap) {
+	if result.thresholdExceeded(v1alpha1.StatusCheckOutcomeSuccess, statusCheck.Spec.SuccessThreshold) {
 		conditions.setCondition(v1alpha1.StatusCheckConditionSuccessThresholdExceed, corev1.ConditionTrue, "")
 	} else {
 		conditions.setCondition(v1alpha1.StatusCheckConditionSuccessThresholdExceed, corev1.ConditionFalse, "")
@@ -141,18 +141,4 @@ func setCompletedCondition(statusCheck v1alpha1.StatusCheck, conditions conditio
 		}
 	}
 	conditions.setCondition(v1alpha1.StatusCheckConditionCompleted, corev1.ConditionFalse, "")
-}
-
-func isThresholdExceed(records []v1alpha1.StatusCheckRecord, outcome v1alpha1.StatusCheckOutcome, threshold int) bool {
-	count := 0
-	for i := len(records) - 1; i >= 0; i-- {
-		if records[i].Outcome != outcome {
-			return false
-		}
-		count++
-		if count >= threshold {
-			return true
-		}
-	}
-	return false
 }
