@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -300,6 +301,9 @@ func (m *BackgroundProcessManager) GetPipes(uid string) (Pipes, bool) {
 	return proc.Pipes, true
 }
 
+// ErrProcessNotFound indicates that no managed background process matches the given UID.
+var ErrProcessNotFound = errors.New("process not found")
+
 // KillBackgroundProcess sends SIGTERM to process
 func (m *BackgroundProcessManager) KillBackgroundProcess(ctx context.Context, uid string) error {
 	log := m.getLoggerFromContext(ctx)
@@ -308,10 +312,10 @@ func (m *BackgroundProcessManager) KillBackgroundProcess(ctx context.Context, ui
 
 	proc, loaded := m.getProc(uid)
 	if !loaded {
-		return errors.Errorf("failed to find process with uid %s", uid)
+		return fmt.Errorf("%w: failed to find process with uid %s", ErrProcessNotFound, uid)
 	}
 
-	if err := proc.Cmd.Process.Signal(syscall.SIGTERM); err != nil {
+	if err := proc.Cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
 		return errors.Wrap(err, "send SIGTERM to process")
 	}
 

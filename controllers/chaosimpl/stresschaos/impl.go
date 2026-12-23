@@ -25,7 +25,6 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
 	"go.uber.org/fx"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -90,14 +89,8 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	}
 
 	stresschaos.Status.Instances[records[index].Id] = v1alpha1.StressInstance{
-		UID: res.CpuInstance,
-		StartTime: &metav1.Time{
-			Time: time.Unix(res.CpuStartTime/1000, (res.CpuStartTime%1000)*int64(time.Millisecond)),
-		},
-		MemoryUID: res.MemoryInstance,
-		MemoryStartTime: &metav1.Time{
-			Time: time.Unix(res.MemoryStartTime/1000, (res.MemoryStartTime%1000)*int64(time.Millisecond)),
-		},
+		CPUInstanceUID:    res.CpuInstanceUid,
+		MemoryInstanceUID: res.MemoryInstanceUid,
 	}
 
 	return v1alpha1.Injected, nil
@@ -171,15 +164,22 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		impl.Log.Info("Pod seems already recovered", "pod", decodedContainer.Pod.UID)
 		return v1alpha1.NotInjected, nil
 	}
-	req := &pb.CancelStressRequest{
-		CpuInstance:    instance.UID,
-		MemoryInstance: instance.MemoryUID,
+	req := &pb.CancelStressRequest{}
+	if instance.CPUInstanceUID != "" {
+		req.CpuInstanceUid = instance.CPUInstanceUID
+	} else if instance.UID != "" {
+		req.CpuInstance = instance.UID
+		if instance.StartTime != nil {
+			req.CpuStartTime = instance.StartTime.UnixNano() / int64(time.Millisecond)
+		}
 	}
-	if instance.StartTime != nil {
-		req.CpuStartTime = instance.StartTime.UnixNano() / int64(time.Millisecond)
-	}
-	if instance.MemoryStartTime != nil {
-		req.MemoryStartTime = instance.MemoryStartTime.UnixNano() / int64(time.Millisecond)
+	if instance.MemoryInstanceUID != "" {
+		req.MemoryInstanceUid = instance.MemoryInstanceUID
+	} else if instance.MemoryUID != "" {
+		req.MemoryInstance = instance.MemoryUID
+		if instance.MemoryStartTime != nil {
+			req.MemoryStartTime = instance.MemoryStartTime.UnixNano() / int64(time.Millisecond)
+		}
 	}
 	if _, err = pbClient.CancelStressors(ctx, req); err != nil {
 		impl.Log.Error(err, "cancel stressors")

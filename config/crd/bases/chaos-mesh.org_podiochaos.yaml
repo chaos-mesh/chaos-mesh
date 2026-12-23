@@ -208,11 +208,17 @@ spec:
                 format: int64
                 type: integer
               pid:
-                description: Pid represents a running toda process id
+                description: |-
+                  Pid represents a running toda process id.
+
+                  Deprecated: Pid is deprecated, please use Targets[].UID instead.
                 format: int64
                 type: integer
               startTime:
-                description: StartTime represents the start time of a toda process
+                description: |-
+                  StartTime represents the start time of a toda process.
+
+                  Deprecated: StartTime is deprecated, please use Targets[].UID instead.
                 format: int64
                 type: integer
               targets:
@@ -227,13 +233,25 @@ spec:
                     failedMessage:
                       type: string
                     pid:
+                      description: |-
+                        Pid represents a running toda process id.
+
+                        Deprecated: Pid is deprecated, please use UID instead.
                       format: int64
                       type: integer
                     rulesHash:
                       type: string
                     startTime:
+                      description: |-
+                        StartTime represents the start time of a toda process.
+
+                        Deprecated: StartTime is deprecated, please use UID instead.
                       format: int64
                       type: integer
+                    uid:
+                      description: UID represents the daemon-managed toda process
+                        identifier.
+                      type: string
                     volumeMountPath:
                       type: string
                   required:

@@ -349,19 +349,39 @@ spec:
                 additionalProperties:
                   description: StressInstance is an instance generates stresses
                   properties:
+                    cpuInstanceUid:
+                      description: CPUInstanceUID represents the daemon-managed stress-ng
+                        process identifier.
+                      type: string
+                    memoryInstanceUid:
+                      description: MemoryInstanceUID represents the daemon-managed
+                        memStress process identifier.
+                      type: string
                     memoryStartTime:
-                      description: MemoryStartTime specifies when the memStress starts
+                      description: |-
+                        MemoryStartTime specifies when the memStress starts.
+
+                        Deprecated: MemoryStartTime is deprecated, please use MemoryInstanceUID instead.
                       format: date-time
                       type: string
                     memoryUid:
-                      description: MemoryUID is the memStress identifier
+                      description: |-
+                        MemoryUID is the memStress identifier.
+
+                        Deprecated: MemoryUID is deprecated, please use MemoryInstanceUID instead.
                       type: string
                     startTime:
-                      description: StartTime specifies when the stress-ng starts
+                      description: |-
+                        StartTime specifies when the stress-ng starts.
+
+                        Deprecated: StartTime is deprecated, please use CPUInstanceUID instead.
                       format: date-time
                       type: string
                     uid:
-                      description: UID is the stress-ng identifier
+                      description: |-
+                        UID is the stress-ng identifier.
+
+                        Deprecated: UID is deprecated, please use CPUInstanceUID instead.
                       type: string
                   type: object
                 description: Instances always specifies stressing instances

@@ -87,16 +87,30 @@ type StressChaosStatus struct {
 
 // StressInstance is an instance generates stresses
 type StressInstance struct {
-	// UID is the stress-ng identifier
+	// CPUInstanceUID represents the daemon-managed stress-ng process identifier.
+	// +optional
+	CPUInstanceUID string `json:"cpuInstanceUid,omitempty"`
+	// MemoryInstanceUID represents the daemon-managed memStress process identifier.
+	// +optional
+	MemoryInstanceUID string `json:"memoryInstanceUid,omitempty"`
+	// UID is the stress-ng identifier.
+	//
+	// Deprecated: UID is deprecated, please use CPUInstanceUID instead.
 	// +optional
 	UID string `json:"uid,omitempty"`
-	// MemoryUID is the memStress identifier
+	// MemoryUID is the memStress identifier.
+	//
+	// Deprecated: MemoryUID is deprecated, please use MemoryInstanceUID instead.
 	// +optional
 	MemoryUID string `json:"memoryUid,omitempty"`
-	// StartTime specifies when the stress-ng starts
+	// StartTime specifies when the stress-ng starts.
+	//
+	// Deprecated: StartTime is deprecated, please use CPUInstanceUID instead.
 	// +optional
 	StartTime *metav1.Time `json:"startTime,omitempty"`
-	// MemoryStartTime specifies when the memStress starts
+	// MemoryStartTime specifies when the memStress starts.
+	//
+	// Deprecated: MemoryStartTime is deprecated, please use MemoryInstanceUID instead.
 	// +optional
 	MemoryStartTime *metav1.Time `json:"memoryStartTime,omitempty"`
 }

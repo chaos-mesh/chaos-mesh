@@ -90,8 +90,12 @@ func (s *DaemonServer) ApplyHttpChaos(ctx context.Context, in *pb.ApplyHttpChaos
 		if in.InstanceUid != "" {
 			// chaos daemon may restart, create another tproxy instance
 			if err := s.backgroundProcessManager.KillBackgroundProcess(ctx, in.InstanceUid); err != nil {
-				// ignore this error
-				log.Error(err, "kill background process", "uid", in.InstanceUid)
+				if errors.Is(err, bpm.ErrProcessNotFound) {
+					log.Info("tproxy process already stopped", "uid", in.InstanceUid)
+				} else {
+					// ignore this error
+					log.Error(err, "kill background process", "uid", in.InstanceUid)
+				}
 			}
 		}
 
@@ -104,7 +108,11 @@ func (s *DaemonServer) ApplyHttpChaos(ctx context.Context, in *pb.ApplyHttpChaos
 	resp, err := s.applyHTTPChaos(ctx, in)
 	if err != nil {
 		if killError := s.backgroundProcessManager.KillBackgroundProcess(ctx, in.InstanceUid); killError != nil {
-			log.Error(killError, "kill tproxy", "uid", in.InstanceUid)
+			if errors.Is(killError, bpm.ErrProcessNotFound) {
+				log.Info("tproxy process already stopped", "uid", in.InstanceUid)
+			} else {
+				log.Error(killError, "kill tproxy", "uid", in.InstanceUid)
+			}
 		}
 		return nil, errors.Wrap(err, "apply config")
 	}

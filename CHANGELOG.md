@@ -83,6 +83,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Deprecated
 
+- Track daemon-managed background processes by UID in `PodHttpChaos`, `PodIOChaos` (`targets[].uid`), and `StressChaos` (`cpuInstanceUid`/`memoryInstanceUid`) status and deprecate the legacy `pid`, `startTime`, `uid`, `memoryUid`, and `memoryStartTime` status fields, while preserving fallback recovery for existing experiments. Update the CRDs and `chaos-daemon` before upgrading `chaos-controller-manager`. [#5357](https://github.com/chaos-mesh/chaos-mesh/pull/5357)
 - Deprecate the `Stressors.Normalize()` Go method while preserving compatibility for existing callers [#5310](https://github.com/chaos-mesh/chaos-mesh/pull/5310)
 - Remove install.sh [#4853](https://github.com/chaos-mesh/chaos-mesh/pull/4853)
 

@@ -129,7 +129,7 @@ var _ = Describe("IO chaos synchronization", func() {
 
 		record.Phase = waitForApplySync
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
-		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: child.Spec.DefaultTarget(), Pid: 31}}
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: child.Spec.DefaultTarget(), UID: "toda-uid-31"}}
 		child.Status.ObservedGeneration = child.Generation
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
@@ -317,7 +317,7 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(kube.Create(ctx, child)).To(Succeed())
 		child.Status.ObservedGeneration = child.Generation
 		primary := child.Spec.DefaultTarget()
-		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: primary, Pid: 31}}
+		child.Status.Targets = []v1alpha1.PodIOTargetStatus{{PodIOTarget: primary, UID: "toda-uid-31"}}
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		chaos.Status.Instances = map[string]int64{target: child.Generation}
 		child.Spec.Actions = append(child.Spec.Actions, v1alpha1.IOChaosAction{Target: &primary, Source: source})

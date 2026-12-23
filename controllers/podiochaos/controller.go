@@ -158,9 +158,6 @@ func syncTargets(ctx context.Context, obj *v1alpha1.PodIOChaos, pod *v1.Pod, dae
 				status.FailedMessage = state.FailedMessage
 			}
 		}
-		if state.PodIOTarget == primary {
-			status.Pid, status.StartTime = state.Pid, state.StartTime
-		}
 		if len(rules) != 0 || err != nil {
 			status.Targets = append(status.Targets, state)
 		}
@@ -168,7 +165,7 @@ func syncTargets(ctx context.Context, obj *v1alpha1.PodIOChaos, pod *v1.Pod, dae
 }
 
 func syncTarget(ctx context.Context, daemon daemonclient.ChaosDaemonClientInterface, pod *v1.Pod, rules []v1alpha1.IOChaosAction, state *v1alpha1.PodIOTargetStatus) error {
-	if len(rules) == 0 && state.Pid == 0 {
+	if len(rules) == 0 && state.UID == "" && state.Pid == 0 {
 		return nil
 	}
 	containerID := ""
@@ -200,13 +197,22 @@ func syncTarget(ctx context.Context, daemon daemonclient.ChaosDaemonClientInterf
 	if state.RulesHash == hash && state.FailedMessage == "" {
 		return nil
 	}
-	res, err := daemon.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{
-		Actions: string(data), Volume: state.VolumeMountPath, ContainerId: containerID,
-		Instance: state.Pid, StartTime: state.StartTime, EnterNS: true,
-	})
+	req := &pb.ApplyIOChaosRequest{
+		Actions:     string(data),
+		Volume:      state.VolumeMountPath,
+		ContainerId: containerID,
+		EnterNS:     true,
+	}
+	if state.UID != "" {
+		req.InstanceUid = state.UID
+	} else if state.Pid != 0 {
+		req.Instance = state.Pid
+		req.StartTime = state.StartTime
+	}
+	res, err := daemon.ApplyIOChaos(ctx, req)
 	if err != nil {
 		return errors.Wrapf(err, "failed to apply for pod %s/%s, container %s, mount %s", pod.Namespace, pod.Name, state.Container, state.VolumeMountPath)
 	}
-	state.Pid, state.StartTime, state.RulesHash = res.Instance, res.StartTime, hash
+	state.UID, state.Pid, state.StartTime, state.RulesHash = res.InstanceUid, 0, 0, hash
 	return nil
 }

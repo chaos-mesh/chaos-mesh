@@ -32,12 +32,20 @@ type PodHttpChaosSpec struct {
 // PodHttpChaosStatus defines the actual state of PodHttpChaos.
 type PodHttpChaosStatus struct {
 	// Pid represents a running tproxy process id.
+	//
+	// Deprecated: Pid is deprecated, please use UID instead.
 	// +optional
 	Pid int64 `json:"pid,omitempty"`
 
 	// StartTime represents the start time of a tproxy process.
+	//
+	// Deprecated: StartTime is deprecated, please use UID instead.
 	// +optional
 	StartTime int64 `json:"startTime,omitempty"`
+
+	// UID represents the daemon-managed tproxy process identifier.
+	// +optional
+	UID string `json:"uid,omitempty"`
 
 	// +optional
 	FailedMessage string `json:"failedMessage,omitempty"`

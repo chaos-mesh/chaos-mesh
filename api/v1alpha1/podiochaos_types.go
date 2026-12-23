@@ -256,9 +256,24 @@ type PodIOChaos struct {
 
 // PodIOTargetStatus records the helper and rules applied to a single mount.
 type PodIOTargetStatus struct {
-	PodIOTarget   `json:",inline"`
-	Pid           int64  `json:"pid,omitempty"`
-	StartTime     int64  `json:"startTime,omitempty"`
+	PodIOTarget `json:",inline"`
+
+	// UID represents the daemon-managed toda process identifier.
+	// +optional
+	UID string `json:"uid,omitempty"`
+
+	// Pid represents a running toda process id.
+	//
+	// Deprecated: Pid is deprecated, please use UID instead.
+	// +optional
+	Pid int64 `json:"pid,omitempty"`
+
+	// StartTime represents the start time of a toda process.
+	//
+	// Deprecated: StartTime is deprecated, please use UID instead.
+	// +optional
+	StartTime int64 `json:"startTime,omitempty"`
+
 	RulesHash     string `json:"rulesHash,omitempty"`
 	FailedMessage string `json:"failedMessage,omitempty"`
 }
@@ -268,11 +283,15 @@ type PodIOChaosStatus struct {
 	// +optional
 	Targets []PodIOTargetStatus `json:"targets,omitempty"`
 
-	// Pid represents a running toda process id
+	// Pid represents a running toda process id.
+	//
+	// Deprecated: Pid is deprecated, please use Targets[].UID instead.
 	// +optional
 	Pid int64 `json:"pid,omitempty"`
 
-	// StartTime represents the start time of a toda process
+	// StartTime represents the start time of a toda process.
+	//
+	// Deprecated: StartTime is deprecated, please use Targets[].UID instead.
 	// +optional
 	StartTime int64 `json:"startTime,omitempty"`
 
