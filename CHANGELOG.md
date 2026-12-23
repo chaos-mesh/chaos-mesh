@@ -27,6 +27,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Restore `stressngStressors` in StressChaos and allow raw stress-ng arguments in the Dashboard. Before upgrading, check existing Schedule and Workflow templates. Nonblank `stressngStressors` will take precedence over `stressors` on the next run. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Count StatusCheck success and failure thresholds independently of `recordsHistoryLimit`, so a history limit below a threshold no longer keeps the status check running after the threshold is hit [#5307](https://github.com/chaos-mesh/chaos-mesh/pull/5307)
 - Forward `mysqlConnectorVersion` and `sqlType` to chaosd for PhysicalMachineChaos `jvm-mysql` experiments. Preserve large integer parameters such as `kafka-fill.maxBytes`. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Preserve target selectors, JVM return values and network source ports in Dashboard experiments and schedules. Fix Workflow form bindings for JVM rule names, file renames and HTTP patches. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)

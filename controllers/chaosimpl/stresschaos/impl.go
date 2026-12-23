@@ -17,6 +17,7 @@ package stresschaos
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -62,16 +63,9 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		return v1alpha1.Injected, nil
 	}
 
-	stressors := stresschaos.Spec.StressngStressors
-	cpuStressors := ""
-	memoryStressors := ""
-	if len(stressors) == 0 {
-		cpuStressors, memoryStressors, err = stresschaos.Spec.Stressors.Normalize()
-		if err != nil {
-			impl.Log.Info("fail to ")
-			// TODO: add an event here
-			return v1alpha1.NotInjected, err
-		}
+	cpuStressors, memoryStressors, err := buildStressArgs(&stresschaos.Spec)
+	if err != nil {
+		return v1alpha1.NotInjected, err
 	}
 
 	req := pb.ExecStressRequest{
@@ -81,15 +75,17 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		MemoryStressors: memoryStressors,
 		EnterNS:         true,
 	}
-	if stresschaos.Spec.Stressors != nil && stresschaos.Spec.Stressors.MemoryStressor != nil {
+	if memoryStressors != "" {
 		req.OomScoreAdj = int32(stresschaos.Spec.Stressors.MemoryStressor.OOMScoreAdj)
 	}
 	res, err := pbClient.ExecStressors(ctx, &req)
-
 	if err != nil {
 		return v1alpha1.NotInjected, err
 	}
-	// TODO: support custom status
+	if res.CpuInstance == "" && res.MemoryInstance == "" {
+		return v1alpha1.NotInjected, errors.New("chaos daemon returned no stressor instances")
+	}
+
 	stresschaos.Status.Instances[records[index].Id] = v1alpha1.StressInstance{
 		UID: res.CpuInstance,
 		StartTime: &metav1.Time{
@@ -102,6 +98,26 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	}
 
 	return v1alpha1.Injected, nil
+}
+
+func buildStressArgs(spec *v1alpha1.StressChaosSpec) (cpuArgs, memoryArgs string, err error) {
+	// The daemon runs stress-ng for CpuStressors and memStress for MemoryStressors.
+	if raw := strings.TrimSpace(spec.StressngStressors); raw != "" {
+		return raw, "", nil
+	}
+	stressors := spec.Stressors
+	if stressors == nil {
+		return "", "", errors.New("missing stressors")
+	}
+
+	cpuArgs, memoryArgs, err = stressors.Normalize()
+	if err != nil {
+		return "", "", err
+	}
+	if cpuArgs == "" && memoryArgs == "" {
+		return "", "", errors.New("missing stressors")
+	}
+	return cpuArgs, memoryArgs, nil
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
