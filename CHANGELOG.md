@@ -10,13 +10,21 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
-- Reuse daemon mTLS Secrets on Helm upgrades, support externally managed Secrets and reload renewed certificates without restarting chaos-daemon. The daemon warns when a reload fails and it keeps using the previous certificate. The first upgrade from an older chart can still roll the daemon. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
-- Make the IOChaos startup timeout configurable with `chaosDaemon.todaStartupTimeout` and increase the default from 2s to 10s [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
+- Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
+- Make the IOChaos startup timeout configurable via `chaosDaemon.todaStartupTimeout` and raise its default from 2s to 10s. [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
 
 ### Changed
 
-- Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Replace nonempty `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. Use positive durations for `spec.duration` when set and for `network-down` and `network-flood` (at least 10ms for flood). Use positive flood rates and a valid Redis `cacheSize` (`0` removes the limit). Recover incompatible experiments and update CRDs before upgrading. Go clients must use pointers for affected optional fields and `PMJVMCommonSpec` for physical machine JVM actions. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362)
-- Omit `uid` from PhysicalMachineChaos templates so each run gets a new UUID. The Dashboard also drops the UID when copying an experiment. Validate nested Schedules and Workflows on submission, default nested schedules to `Forbid`, and require positive deadlines when set. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Replace PhysicalMachineChaos `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- PhysicalMachineChaos requires positive `spec.duration` (if set) and `network-down` durations. `network-flood` requires at least 10ms and positive rates. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- PhysicalMachineChaos Redis `cacheSize` accepts positive sizes or `0` to remove the limit. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Omit `uid` from PhysicalMachineChaos Schedule and Workflow templates so each run gets a new UUID. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Validate nested Schedule and Workflow templates on submission. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- The API requires a positive duration for any supplied Workflow template `deadline`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- PhysicalMachineChaos Go clients must use pointers for affected optional fields and `PMJVMCommonSpec` for JVM actions. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355)
+- Require PhysicalMachineChaos `stress-cpu.load` to be between 1 and 100. [#5339](https://github.com/chaos-mesh/chaos-mesh/pull/5339)
 
 ### Deprecated
 
@@ -28,21 +36,22 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Preserve explicit values such as Redis Sentinel `flushConfig: false` in the Dashboard and chaosd requests. Trim structured inputs on creation, send only the selected action, and allow empty `jvm-return` values and `direction: both` for network partitions. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359), [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
-- Allow finalizer removal on immutable experiments whose unchanged specs no longer pass creation checks. Apply the default concurrency policy to the submitted Schedule. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
-- Restore `stressngStressors` in StressChaos and allow raw stress-ng arguments in the Dashboard. Before upgrading, check existing Schedule and Workflow templates. Nonblank `stressngStressors` will take precedence over `stressors` on the next run. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
-- Count StatusCheck success and failure thresholds independently of `recordsHistoryLimit`, so a history limit below a threshold no longer keeps the status check running after the threshold is hit [#5307](https://github.com/chaos-mesh/chaos-mesh/pull/5307)
-- Forward `mysqlConnectorVersion` and `sqlType` to chaosd for PhysicalMachineChaos `jvm-mysql` experiments. Preserve large integer parameters such as `kafka-fill.maxBytes`. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
-- Preserve target selectors, JVM return values and network source ports in Dashboard experiments and schedules. Fix Workflow form bindings for JVM rule names, file renames and HTTP patches. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
-- Respect resource-specific read permissions in Dashboard experiment counts, search, schedules, workflows, events and archives. Refresh permissions for the selected namespace when returning to the Dashboard tab and keep timeline legends in sync with visible events. Individual event and archive details require `get` on the owning resource. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347)
-- Limit the Dashboard namespace picker to namespaces the user can query. Keep direct experiment links available to users with only `get` permission and load archived events in the experiment's own namespace. [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
-- Show experiments in the Dashboard when a user can list only some experiment kinds. [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345)
-- Stop the Controller Manager and its control plane cache on a single termination signal [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
-- Wait for Dashboard HTTP requests and background workers to finish before closing the database on shutdown [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
-- Report Dashboard HTTP listener failures at startup and record request durations for Dashboard API routes [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
-- Allow Dashboard users with namespace-scoped permissions to view and delete archived experiments in their namespace. Archive deletion now preserves unarchived experiments and their events. [#5338](https://github.com/chaos-mesh/chaos-mesh/pull/5338)
-- Require `stress-cpu.load` to be between 1 and 100 in PhysicalMachineChaos and correct the field descriptions for stress, disk I/O, and network faults [#5339](https://github.com/chaos-mesh/chaos-mesh/pull/5339)
-- Requeue a Schedule with `concurrencyPolicy: Forbid` for its next run when a tick is skipped, so it doesn't stall until the next resync. [#5295](https://github.com/chaos-mesh/chaos-mesh/pull/5295)
+- Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
+- Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
+- Trim structured PhysicalMachineChaos inputs and send only the selected action's settings to chaosd. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
+- Allow empty `jvm-return` values and bidirectional network partitions (`direction: both`) in PhysicalMachineChaos. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Preserve `flushConfig: false` and large integers such as `kafka-fill.maxBytes` in PhysicalMachineChaos. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355), [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
+- Drop the original UID when copying PhysicalMachineChaos experiments in the Dashboard. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- The Dashboard requires a Workflow node deadline for scheduled PodChaos `pod-kill` and `container-kill` actions. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Forward `jvm-mysql` settings `mysqlConnectorVersion` and `sqlType` to chaosd. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
+- Preserve selectors, JVM return values, network source ports and Workflow settings in Dashboard forms. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
+- Require `get` on the owning resource for Dashboard event and archive details. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347)
+- Enforce Dashboard resource and namespace permissions while preserving direct experiment links for `get`-only users. [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345), [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
+- Shut down the Controller Manager and Dashboard gracefully on a single termination signal. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
+- Report Dashboard listener failures at startup and record API request durations. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
+- Respect namespace permissions for Dashboard archives. Deleting archives preserves unarchived experiments and their events. [#5338](https://github.com/chaos-mesh/chaos-mesh/pull/5338)
+- Fix StatusCheck completion when success or failure thresholds exceed `recordsHistoryLimit`. [#5307](https://github.com/chaos-mesh/chaos-mesh/pull/5307)
+- Resume Schedules at the next tick after `concurrencyPolicy: Forbid` skips a run. [#5295](https://github.com/chaos-mesh/chaos-mesh/pull/5295)
 
 ### Security
 
