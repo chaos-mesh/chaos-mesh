@@ -162,6 +162,10 @@ Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status tran
 
 - Add an entry to the appropriate section under `[Unreleased]` in `CHANGELOG.md` for every user-visible change. This includes changes to APIs, UI, configuration defaults, rendered Helm manifests, and upgrade requirements.
 - Skip the entry only for internal optimizations or other changes with no user-visible effect. Use the `no-need-update-changelog` label only for those changes.
+- Lead with the user-visible change. Aim for one sentence of 10–15 words and review entries over 20 words for repetition or implementation details.
+- Keep breaking changes, new defaults and required upgrade steps explicit. Add a short second sentence when users need to take action.
+- Group related changes by outcome and split unrelated fixes. For repeated dependency upgrades, list the final version and its main effects once.
+- Keep all relevant PR links when combining entries. Leave released sections unchanged.
 - End each entry with a link to the PR that makes the change, using the existing `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` format. If the PR number is unavailable when drafting the entry, add the link after opening the PR and before merging it.
 
 ## Pull requests
