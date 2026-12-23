@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -99,7 +100,7 @@ func processChaos(address string, selector bool) *v1alpha1.PhysicalMachineChaos 
 		Spec: v1alpha1.PhysicalMachineChaosSpec{
 			Action:                  v1alpha1.PMProcessAction,
 			PhysicalMachineSelector: v1alpha1.PhysicalMachineSelector{Address: []string{address}, Mode: v1alpha1.AllMode},
-			ExpInfo:                 v1alpha1.ExpInfo{UID: "process-uid", Process: &v1alpha1.ProcessSpec{Process: "1234", Signal: 9}},
+			ExpInfo:                 v1alpha1.ExpInfo{UID: new("process-uid"), Process: &v1alpha1.ProcessSpec{Process: "1234", Signal: 9}},
 		},
 	}
 	id := address
@@ -334,6 +335,20 @@ func TestProcessRecoverableLifecycle(t *testing.T) {
 	}
 }
 
+func TestProcessRecoverMissingUID(t *testing.T) {
+	endpoint := newProcessEndpoint(t, http.StatusOK)
+	obj := processChaos(endpoint.server.URL, false)
+	obj.Spec.Process.Signal = 19
+	impl := &Impl{Log: logr.Discard()}
+	for _, uid := range []*string{nil, new("")} {
+		obj.Spec.UID = uid
+		phase, err := impl.Recover(context.Background(), 0, obj.Status.Experiment.Records, obj)
+		require.ErrorIs(t, err, errMissingUID)
+		require.Equal(t, v1alpha1.Injected, phase)
+		require.Zero(t, endpoint.deletes.Load())
+	}
+}
+
 func TestApplyUID(t *testing.T) {
 	securityMode := config.ControllerCfg.ChaosdSecurityMode
 	config.ControllerCfg.ChaosdSecurityMode = false
@@ -348,22 +363,23 @@ func TestApplyUID(t *testing.T) {
 		signal        int
 		injectedCount int
 		target        string
-		uid           string
+		uid           *string
 	}{
-		{"empty UID signal 9 initial", v1alpha1.PMProcessAction, 9, 0, "address", ""},
-		{"empty UID signal 9 reapply", v1alpha1.PMProcessAction, 9, 1, "address", ""},
-		{"empty UID signal 19 initial", v1alpha1.PMProcessAction, 19, 0, "address", ""},
-		{"empty UID signal 19 reapply", v1alpha1.PMProcessAction, 19, 1, "address", ""},
-		{"empty UID selector", v1alpha1.PMProcessAction, 19, 0, "selector", ""},
-		{"empty UID missing machine", v1alpha1.PMProcessAction, 19, 0, "missing machine", ""},
-		{"empty UID missing machine reapply", v1alpha1.PMProcessAction, 9, 1, "missing machine", ""},
-		{"empty UID stress", v1alpha1.PMStressCPUAction, 0, 0, "address", ""},
-		{"valid UID signal 9 initial", v1alpha1.PMProcessAction, 9, 0, "address", "original-uid"},
-		{"valid UID signal 9 reapply", v1alpha1.PMProcessAction, 9, 1, "address", "original-uid"},
-		{"valid UID signal 19 initial", v1alpha1.PMProcessAction, 19, 0, "address", "original-uid"},
-		{"valid UID signal 19 reapply", v1alpha1.PMProcessAction, 19, 1, "address", "original-uid"},
-		{"valid UID selector", v1alpha1.PMProcessAction, 19, 1, "selector", "original-uid"},
-		{"valid UID stress", v1alpha1.PMStressCPUAction, 0, 0, "address", "original-uid"},
+		{"missing UID signal 19 initial", v1alpha1.PMProcessAction, 19, 0, "address", nil},
+		{"empty UID signal 9 initial", v1alpha1.PMProcessAction, 9, 0, "address", new("")},
+		{"empty UID signal 9 reapply", v1alpha1.PMProcessAction, 9, 1, "address", new("")},
+		{"empty UID signal 19 initial", v1alpha1.PMProcessAction, 19, 0, "address", new("")},
+		{"empty UID signal 19 reapply", v1alpha1.PMProcessAction, 19, 1, "address", new("")},
+		{"empty UID selector", v1alpha1.PMProcessAction, 19, 0, "selector", new("")},
+		{"empty UID missing machine", v1alpha1.PMProcessAction, 19, 0, "missing machine", new("")},
+		{"empty UID missing machine reapply", v1alpha1.PMProcessAction, 9, 1, "missing machine", new("")},
+		{"empty UID stress", v1alpha1.PMStressCPUAction, 0, 0, "address", new("")},
+		{"valid UID signal 9 initial", v1alpha1.PMProcessAction, 9, 0, "address", new("original-uid")},
+		{"valid UID signal 9 reapply", v1alpha1.PMProcessAction, 9, 1, "address", new("original-uid")},
+		{"valid UID signal 19 initial", v1alpha1.PMProcessAction, 19, 0, "address", new("original-uid")},
+		{"valid UID signal 19 reapply", v1alpha1.PMProcessAction, 19, 1, "address", new("original-uid")},
+		{"valid UID selector", v1alpha1.PMProcessAction, 19, 1, "selector", new("original-uid")},
+		{"valid UID stress", v1alpha1.PMStressCPUAction, 0, 0, "address", new("original-uid")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requests atomic.Int32
@@ -380,7 +396,7 @@ func TestApplyUID(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 					t.Errorf("decode request: %v", err)
 				}
-				if body.UID != tc.uid || body.Signal != tc.signal {
+				if tc.uid == nil || body.UID != *tc.uid || body.Signal != tc.signal {
 					t.Errorf("unexpected request body %+v", body)
 				}
 				w.WriteHeader(http.StatusOK)
@@ -419,7 +435,7 @@ func TestApplyUID(t *testing.T) {
 				require.Zero(t, requests.Load())
 				require.Equal(t, v1alpha1.Injected, phase)
 				require.NoError(t, err)
-			} else if tc.uid == "" {
+			} else if tc.uid == nil || *tc.uid == "" {
 				require.Zero(t, requests.Load())
 				require.Equal(t, v1alpha1.NotInjected, phase)
 				require.ErrorContains(t, err, "spec.uid is empty")
@@ -480,7 +496,7 @@ func TestRequestContext(t *testing.T) {
 								Address: []string{server.URL},
 							},
 							ExpInfo: v1alpha1.ExpInfo{
-								UID:          "test-experiment",
+								UID:          new("test-experiment"),
 								StressMemory: &v1alpha1.StressMemorySpec{Size: "250MB"},
 							},
 						},
@@ -526,4 +542,41 @@ func TestRequestContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestChaosdOptionalParameters(t *testing.T) {
+	for _, tc := range []struct{ action, parameters, expected string }{
+		{"jvm-mysql", `{"mysqlConnectorVersion":"8","sqlType":"select"}`, `{"action":"mysql","mysql-connector-version":"8","sql-type":"select"}`},
+		{"redis-stop", `{}`, `{"action":"stop"}`},
+		{"redis-stop", `{"flushConfig":false}`, `{"action":"stop","flushConfig":false}`},
+		{"redis-restart", `{"flushConfig":true}`, `{"action":"restart","flushConfig":true}`},
+		{"redis-restart", `{"flushConfig":false}`, `{"action":"restart","flushConfig":false}`},
+		{"stress-mem", `{"size":"1024"}`, `{"action":"mem","size":"1024"}`},
+		{"stress-mem", `{"size":"100MiB","workers":2,"time":"5s"}`, `{"action":"mem","size":"100MiB","workers":2,"time":"5s"}`},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			var spec v1alpha1.PhysicalMachineChaosSpec
+			require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(`{"action":%q,%q:%s}`, tc.action, tc.action, tc.parameters)), &spec))
+			_, body, err := buildChaosdAttackRequest(spec)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.expected, string(body))
+		})
+	}
+}
+
+func TestChaosdSelectedActionPayload(t *testing.T) {
+	obj := &v1alpha1.PhysicalMachineChaos{Spec: v1alpha1.PhysicalMachineChaosSpec{
+		Action: v1alpha1.PMKafkaFillAction,
+		ExpInfo: v1alpha1.ExpInfo{
+			KafkaFill:         &v1alpha1.KafkaFillSpec{KafkaCommonSpec: v1alpha1.KafkaCommonSpec{Host: " broker ", Topic: " events "}, MaxBytes: 9007199254740993},
+			RedisSentinelStop: &v1alpha1.RedisSentinelStopSpec{RedisCommonSpec: v1alpha1.RedisCommonSpec{Password: "unused-secret"}},
+		},
+	}}
+	require.NoError(t, obj.Default(context.Background(), obj))
+	_, body, err := buildChaosdAttackRequest(obj.Spec)
+	require.NoError(t, err)
+	var payload map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body, &payload))
+	require.Equal(t, "9007199254740993", string(payload["maxBytes"]))
+	require.JSONEq(t, fmt.Sprintf(`{"uid":%q,"action":"fill","host":"broker","topic":"events","maxBytes":9007199254740993}`, *obj.Spec.UID), string(body))
 }

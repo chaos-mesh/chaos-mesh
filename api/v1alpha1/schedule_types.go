@@ -64,7 +64,7 @@ type ScheduleSpec struct {
 	// +optional
 	// +kubebuilder:default=Forbid
 	// +kubebuilder:validation:Enum=Forbid;Allow
-	ConcurrencyPolicy ConcurrencyPolicy `json:"concurrencyPolicy"`
+	ConcurrencyPolicy ConcurrencyPolicy `json:"concurrencyPolicy,omitempty"`
 
 	// +optional
 	// +kubebuilder:validation:Minimum=1

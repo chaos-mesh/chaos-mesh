@@ -15,7 +15,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
-- Nothing
+- Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Replace nonempty `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. Use positive durations for `spec.duration` when set and for `network-down` and `network-flood` (at least 10ms for flood). Use positive flood rates and a valid Redis `cacheSize` (`0` removes the limit). Recover incompatible experiments and update CRDs before upgrading. Go clients must use pointers for affected optional fields and `PMJVMCommonSpec` for physical machine JVM actions. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362)
+- Omit `uid` from PhysicalMachineChaos templates so each run gets a new UUID. The Dashboard also drops the UID when copying an experiment. Validate nested Schedules and Workflows on submission, default nested schedules to `Forbid`, and require positive deadlines when set. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 
 ### Deprecated
 
@@ -27,6 +28,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Preserve explicit values such as Redis Sentinel `flushConfig: false` in the Dashboard and chaosd requests. Trim structured inputs on creation, send only the selected action, and allow empty `jvm-return` values and `direction: both` for network partitions. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359), [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
+- Allow finalizer removal on immutable experiments whose unchanged specs no longer pass creation checks. Apply the default concurrency policy to the submitted Schedule. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Restore `stressngStressors` in StressChaos and allow raw stress-ng arguments in the Dashboard. Before upgrading, check existing Schedule and Workflow templates. Nonblank `stressngStressors` will take precedence over `stressors` on the next run. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Count StatusCheck success and failure thresholds independently of `recordsHistoryLimit`, so a history limit below a threshold no longer keeps the status check running after the threshold is hit [#5307](https://github.com/chaos-mesh/chaos-mesh/pull/5307)
 - Forward `mysqlConnectorVersion` and `sqlType` to chaosd for PhysicalMachineChaos `jvm-mysql` experiments. Preserve large integer parameters such as `kafka-fill.maxBytes`. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)

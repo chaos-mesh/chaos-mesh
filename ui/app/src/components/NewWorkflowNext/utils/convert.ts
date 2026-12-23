@@ -23,7 +23,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { Schedule, scheduleInitialValues } from '@/components/AutoForm/data'
 
 import { parsePodsOrPhysicalMachines, selectorToForm } from '@/lib/formikhelpers'
-import { arrToObjBySep, isDeepEmpty } from '@/lib/utils'
+import { arrToObjBySep, formFieldIsEmpty } from '@/lib/utils'
 
 export enum ExperimentKind {
   AWSChaos = 'AWSChaos',
@@ -102,12 +102,12 @@ export function nodeExperimentToTemplate(node: NodeExperiment): Template {
     return {
       name,
       templateType: 'Schedule',
-      deadline,
+      ...(deadline && { deadline }),
       schedule: {
         schedule,
         historyLimit,
         concurrencyPolicy,
-        startingDeadlineSeconds,
+        ...(startingDeadlineSeconds != null && startingDeadlineSeconds !== '' && { startingDeadlineSeconds }),
         type: templateType,
         [templateTypeToFieldName(templateType)!]: restrest,
       },
@@ -119,7 +119,7 @@ export function nodeExperimentToTemplate(node: NodeExperiment): Template {
   return {
     name,
     templateType,
-    deadline,
+    ...(deadline && { deadline }),
     ...(fieldName && { [fieldName]: rest }),
   }
 }
@@ -189,6 +189,8 @@ export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Rec
     ...templates.map((t) => _.omit(t, 'level')),
   ]
 
+  const isEmpty = formFieldIsEmpty(templates.map((t) => _.get(t.schedule ?? t, 'physicalmachineChaos')).filter(Boolean))
+
   return yaml.dump(
     {
       apiVersion: 'chaos-mesh.org/v1alpha1',
@@ -200,8 +202,8 @@ export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Rec
       },
     },
     {
-      replacer: (key, value) => {
-        if (isDeepEmpty(value)) {
+      replacer(this: Record<string, unknown>, key, value) {
+        if (isEmpty(this, key, value)) {
           return undefined
         }
 

@@ -20,6 +20,7 @@ import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { type Env, useExperimentStore } from '@/zustand/experiment'
 import { MenuItem } from '@mui/material'
 import { Form, Formik, FormikErrors, FormikTouched, getIn, setIn } from 'formik'
+import _ from 'lodash'
 import { useEffect, useState } from 'react'
 import { ObjectSchema } from 'yup'
 
@@ -28,13 +29,15 @@ import MoreOptions from '@/components/MoreOptions'
 import Scope from '@/components/Scope'
 import i18n from '@/components/T'
 
+import { physicalMachineParams } from '@/lib/utils'
+
 import basicData from '../data/basic'
-import { Kind, Spec } from '../data/types'
+import { CategorySpec, Kind, SpecField } from '../data/types'
 
 interface TargetGeneratedProps {
   env: Env
   kind?: Kind | ''
-  data: Spec
+  data: CategorySpec
   validationSchema?: ObjectSchema
   onSubmit: (values: Record<string, any>) => void
 }
@@ -58,7 +61,7 @@ const TargetGenerated: ReactFCWithChildren<TargetGeneratedProps> = ({
   let initialValues = Object.entries(data).reduce(
     (acc, [k, v]) => {
       if (v instanceof Object && v.field) {
-        acc = setIn(acc, k, v.value)
+        acc = setIn(acc, k, env === 'physic' && v.value === 0 ? '' : v.value)
       } else {
         acc[k] = v
       }
@@ -84,9 +87,15 @@ const TargetGenerated: ReactFCWithChildren<TargetGeneratedProps> = ({
     }
   }
 
+  const original = env === 'physic' && spec.action === initialValues.action ? spec : undefined
   const [init, setInit] = useState(initialValues)
 
   useEffect(() => {
+    if (env === 'physic') {
+      // Imported actions must not inherit form defaults (e.g. fill-by-fallocate).
+      setInit(original ? { ..._.mapValues(initialValues, () => ''), ...original } : initialValues)
+      return
+    }
     setInit({
       ...initialValues,
       ...spec,
@@ -99,7 +108,7 @@ const TargetGenerated: ReactFCWithChildren<TargetGeneratedProps> = ({
     touched: FormikTouched<Record<string, any>>,
   ) => {
     const rendered = Object.entries(data)
-      .filter(([_, v]) => v && v instanceof Object && v.field)
+      .filter((entry): entry is [string, SpecField] => typeof entry[1] === 'object' && !!entry[1].field)
       .map(([k, v]) => {
         if (env === 'k8s' && kind === 'NetworkChaos' && k !== 'direction' && k !== 'externalTargets') {
           k = `${data.action}.${k}`
@@ -199,7 +208,12 @@ const TargetGenerated: ReactFCWithChildren<TargetGeneratedProps> = ({
   }
 
   return (
-    <Formik enableReinitialize initialValues={init} validationSchema={validationSchema} onSubmit={onSubmit}>
+    <Formik
+      enableReinitialize
+      initialValues={init}
+      validationSchema={validationSchema}
+      onSubmit={(values) => onSubmit(env === 'physic' ? physicalMachineParams(values, original) : values)}
+    >
       {({ values, setFieldValue, errors, touched }) => {
         const beforeTargetOpen = () => {
           if (!getIn(values, 'target')) {

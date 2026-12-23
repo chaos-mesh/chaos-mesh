@@ -33,7 +33,7 @@ import Scope from '@/components/Scope'
 import Mode from '@/components/Scope/Mode'
 import { T } from '@/components/T'
 
-import { concatKindAction } from '@/lib/utils'
+import { concatKindAction, physicalMachineParams } from '@/lib/utils'
 
 import Info from './Info'
 import Schedule from './Schedule'
@@ -44,7 +44,7 @@ import {
   scopeInitialValues,
   workflowNodeInfoInitialValues,
 } from './data'
-import { chooseSchemaByBelong } from './validation'
+import { chooseSchemaByBelong, isInstant } from './validation'
 
 export interface AutoFormProps {
   belong?: Belong
@@ -95,7 +95,6 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     ...(belong === Belong.Workflow && { ...workflowNodeInfoInitialValues, templateType: kind }),
   })
   const [form, setForm] = useState<AtomFormData[]>([])
-  const [scheduled, setScheduled] = useState(false)
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
@@ -110,7 +109,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
         if (d.field === 'ref') {
           acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
         } else {
-          acc[formFieldName(kind, d.label)] = d.value
+          const unset =
+            kind === 'PhysicalMachineChaos' && ((d.field === 'number' && !d.value) || d.label === 'flushConfig')
+          acc[formFieldName(kind, d.label)] = unset ? '' : d.value
         }
 
         return acc
@@ -203,16 +204,19 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               error={errorAndTouch}
             />
           )
-        case 'select':
+        case 'select': {
+          const defaultSave = kind === 'PhysicalMachineChaos' && label === 'flushConfig'
           return (
             <SelectField
               key={_label}
               name={_label}
               label={label}
-              defaultValue={value}
+              {...(defaultSave ? { value: getIn(values, _label) ?? '' } : { defaultValue: value })}
+              displayEmpty={defaultSave}
               helperText={errorAndTouch ? error : helperText}
               error={errorAndTouch}
             >
+              {defaultSave && <MenuItem value="">Default (true)</MenuItem>}
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
                   {option.toString()}
@@ -220,6 +224,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               ))}
             </SelectField>
           )
+        }
         case 'label':
           return (
             <AutocompleteField
@@ -297,26 +302,17 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     })
   }
 
-  const switchToSchedule = () => {
-    if (!scheduled) {
-      setInitialValues((oldValues) => ({
-        ...oldValues,
-        scheduled: true,
-        ...scheduleInitialValues,
-      }))
-      setTimeout(() => setScheduled(true))
-    } else {
-      setScheduled(false)
-      setInitialValues((oldValues) => removeScheduleValues(oldValues))
-    }
-  }
-
   return (
     <Formik
       enableReinitialize
       initialValues={initialValues}
       validationSchema={chooseSchemaByBelong(belong, kind, action)}
-      onSubmit={formikProps.onSubmit!}
+      onSubmit={(values, helpers) => {
+        if (kind === 'PhysicalMachineChaos' && action) {
+          values = { ...values, [action]: physicalMachineParams(values[action], formikProps.initialValues?.[action]) }
+        }
+        return formikProps.onSubmit!(values, helpers)
+      }}
     >
       {(props) => (
         <Form>
@@ -376,11 +372,20 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                     <Checkbox
                       label="Scheduled"
                       helperText={`Check the box to convert ${kindAction} into a Schedule.`}
-                      checked={scheduled}
-                      onChange={switchToSchedule}
+                      checked={!!props.values.scheduled}
+                      onChange={(_, checked) => {
+                        props.setValues(
+                          checked
+                            ? { ...props.values, ...scheduleInitialValues, scheduled: true }
+                            : {
+                                ...removeScheduleValues(props.values),
+                                ...(isInstant(kind, action) && { deadline: '' }),
+                              },
+                        )
+                      }}
                     />
                   </Box>
-                  {scheduled && <Schedule />}
+                  {props.values.scheduled && <Schedule />}
                   <Divider />
                 </>
               )}
