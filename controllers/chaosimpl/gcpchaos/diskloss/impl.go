@@ -63,9 +63,10 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		return v1alpha1.NotInjected, err
 	}
 	var (
-		bytes      []byte
-		notFound   []string
-		marshalErr []string
+		bytes         []byte
+		attachedDisks []string
+		notFound      []string
+		marshalErr    []string
 	)
 	for _, specDeviceName := range selected.DeviceNames {
 		haveDisk := false
@@ -76,7 +77,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 				if err != nil {
 					marshalErr = append(marshalErr, err.Error())
 				}
-				gcpchaos.Status.AttachedDisksStrings = append(gcpchaos.Status.AttachedDisksStrings, string(bytes))
+				attachedDisks = append(attachedDisks, string(bytes))
 				break
 			}
 		}
@@ -94,6 +95,8 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		impl.Log.Error(err, "marshal disk info error")
 		return v1alpha1.NotInjected, err
 	}
+	// Replace the disks saved by an earlier attempt or injection, so that recovery attaches each disk once.
+	gcpchaos.Status.AttachedDisksStrings = attachedDisks
 
 	for _, specDeviceName := range selected.DeviceNames {
 		_, err = computeService.Instances.DetachDisk(selected.Project, selected.Zone, selected.Instance, specDeviceName).Do()
@@ -118,7 +121,6 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		impl.Log.Error(err, "fail to get the compute service")
 		return v1alpha1.Injected, err
 	}
-	var disk compute.AttachedDisk
 	var selected v1alpha1.GCPSelector
 	err = json.Unmarshal([]byte(records[index].Id), &selected)
 	if err != nil {
@@ -127,6 +129,8 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	}
 
 	for _, attachedDiskString := range gcpchaos.Status.AttachedDisksStrings {
+		// Fields omitted from the saved JSON keep their old value, so each disk needs its own variable.
+		var disk compute.AttachedDisk
 		err = json.Unmarshal([]byte(attachedDiskString), &disk)
 		if err != nil {
 			impl.Log.Error(err, "fail to unmarshal the disk info")
