@@ -85,9 +85,11 @@ type ChaosControllerConfig struct {
 	RPCTimeout time.Duration `envconfig:"RPC_TIMEOUT" default:"1m"`
 	// ClusterScoped means control Chaos Object in cluster level(all namespace),
 	ClusterScoped bool `envconfig:"CLUSTER_SCOPED" default:"true"`
-	// TargetNamespace is the target namespace to injecting chaos.
-	// It only works with ClusterScoped is false;
-	TargetNamespace string `envconfig:"TARGET_NAMESPACE" default:""`
+	// TargetNamespace is the legacy single namespace for scoped deployments.
+	TargetNamespace   string   `envconfig:"TARGET_NAMESPACE" default:""`
+	ManagedNamespaces []string `envconfig:"MANAGED_NAMESPACES"`
+	// A nil list defaults to ManagedNamespaces. An explicit empty list denies all targets.
+	InjectionNamespaces []string `envconfig:"INJECTION_NAMESPACES"`
 
 	// DNSServiceName is the name of DNS service, which is used for DNS chaos
 	DNSServiceName string `envconfig:"CHAOS_DNS_SERVICE_NAME" default:""`
@@ -120,5 +122,16 @@ type ChaosControllerConfig struct {
 func EnvironChaosController() (ChaosControllerConfig, error) {
 	cfg := ChaosControllerConfig{}
 	err := envconfig.Process("", &cfg)
+	if cfg.InjectionNamespaces == nil {
+		cfg.InjectionNamespaces = cfg.ManagedNamespaces
+	}
 	return cfg, err
+}
+
+// WatchNamespaces returns the namespaces watched by a namespace-scoped controller.
+func (cfg *ChaosControllerConfig) WatchNamespaces() []string {
+	if cfg.ManagedNamespaces != nil {
+		return cfg.ManagedNamespaces
+	}
+	return []string{cfg.TargetNamespace}
 }

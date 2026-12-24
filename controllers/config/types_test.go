@@ -16,6 +16,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -62,3 +63,35 @@ var _ = Describe("Namespace-scoped Chaos", func() {
 		})
 	})
 })
+
+func TestNamespaceScope(t *testing.T) {
+	g := NewWithT(t)
+	t.Setenv("CLUSTER_SCOPED", "false")
+	t.Setenv("TARGET_NAMESPACE", "legacy")
+	t.Setenv("MANAGED_NAMESPACES", "team-a,team-b")
+	cfg, err := config.EnvironChaosController()
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(validate(&cfg)).To(Succeed())
+	g.Expect(cfg.WatchNamespaces()).To(Equal([]string{"team-a", "team-b"}))
+	g.Expect(cfg.InjectionNamespaces).To(Equal(cfg.ManagedNamespaces))
+
+	for _, injection := range []string{"team-b", ""} {
+		t.Setenv("INJECTION_NAMESPACES", injection)
+		cfg, err = config.EnvironChaosController()
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(validate(&cfg)).To(Succeed())
+		g.Expect(cfg.InjectionNamespaces).NotTo(BeNil())
+		g.Expect(strings.Join(cfg.InjectionNamespaces, ",")).To(Equal(injection))
+	}
+
+	cfg.InjectionNamespaces = []string{"outside"}
+	g.Expect(validate(&cfg)).To(HaveOccurred())
+	cfg.InjectionNamespaces = nil
+	cfg.ClusterScoped = true
+	g.Expect(validate(&cfg)).To(HaveOccurred())
+	cfg.ClusterScoped = false
+	for _, managed := range [][]string{{}, {"team-a", ""}, {"team-a", "team-a"}, {"Team-A"}} {
+		cfg.ManagedNamespaces = managed
+		g.Expect(validate(&cfg)).To(HaveOccurred())
+	}
+}
