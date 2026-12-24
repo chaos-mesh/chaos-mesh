@@ -88,7 +88,7 @@ If the new controller requires webhooks, metrics, leader election, a no-cache re
 
 ## Security and shutdown
 
-With `clusterScoped=false`, the kubeconfig Secret must be in the installation namespace or `controllerManager.targetNamespace`. The controller watches both for credential changes. Other namespaces produce `Ready=False` with reason `SecretNamespaceNotAllowed`. Changing an existing reference to a disallowed namespace stops the connection. Restore an allowed reference before deleting the RemoteCluster so that the controller can uninstall the remote release.
+With `clusterScoped=false`, the kubeconfig Secret must be in the installation namespace or a managed namespace (`namespaceScope.managedNamespaces`, falling back to `controllerManager.targetNamespace`). The controller watches these namespaces for credential changes. Other namespaces produce `Ready=False` with reason `SecretNamespaceNotAllowed`. Changing an existing reference to a disallowed namespace stops the connection. Restore an allowed reference before deleting the RemoteCluster so that the controller can uninstall the remote release.
 
 The kubeconfig referenced by `RemoteCluster` must authorize the Helm operations performed by the management controller and every read/write/watch performed by remote reconcilers. Grant only the permissions the configured features require.
 
