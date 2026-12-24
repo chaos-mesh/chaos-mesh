@@ -68,6 +68,11 @@ func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, n
 	}
 
 	workflowlog.Info("validate update", "name", typedOldObj.GetName())
+	// Metadata-only updates (finalizers, labels) must keep working for a workflow
+	// that was admitted before a validation rule existed.
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
+	}
 	return in.ValidateCreate(ctx, typedNewObj)
 }
 

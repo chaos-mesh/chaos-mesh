@@ -60,6 +60,23 @@ var _ = Describe("Workflow admission", func() {
 		Expect(admission.ValidateUpdate(ctx, workflow, invalid)).Error().To(MatchError(ContainSubstring("spec.templates[0].children[0]")))
 	})
 
+	It("allows metadata-only updates of a workflow admitted with an invalid spec", func() {
+		legacy := &Workflow{Spec: WorkflowSpec{
+			Entry:     "check",
+			Templates: []Template{{Name: "check", Type: TypeStatusCheck}},
+		}}
+		Expect(admission.ValidateCreate(ctx, legacy)).Error().To(HaveOccurred())
+
+		cleaned := legacy.DeepCopy()
+		cleaned.Finalizers = []string{"example.com/finalizer"}
+		Expect(admission.ValidateUpdate(ctx, legacy, cleaned)).Error().NotTo(HaveOccurred())
+
+		changed := legacy.DeepCopy()
+		changed.Spec.Templates[0].Name = "other"
+		changed.Spec.Entry = "other"
+		Expect(admission.ValidateUpdate(ctx, legacy, changed)).Error().To(HaveOccurred())
+	})
+
 	DescribeTable("rejects malformed templates during creation",
 		func(template Template, message string) {
 			workflow := &Workflow{Spec: WorkflowSpec{Entry: template.Name, Templates: []Template{template}}}
