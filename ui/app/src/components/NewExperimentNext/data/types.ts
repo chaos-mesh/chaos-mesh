@@ -14,6 +14,8 @@
  * limitations under the License.
  *
  */
+import { data as jvmFields } from '@/formik/JVMChaos'
+import { data as hostFields } from '@/formik/PhysicalMachineChaos'
 import * as Yup from 'yup'
 
 import type { ExperimentKind } from '@/components/NewExperiment/types'
@@ -264,13 +266,13 @@ const jvmClassAndMethod: Spec = {
     field: 'text',
     label: 'Class',
     value: '',
-    helperText: 'Class that is injected with faults',
+    helperText: jvmFields.find((field) => field.label === 'class')?.helperText,
   },
   method: {
     field: 'text',
     label: 'Method',
     value: '',
-    helperText: 'Method that is injected with faults',
+    helperText: jvmFields.find((field) => field.label === 'method')?.helperText,
   },
 }
 
@@ -862,7 +864,7 @@ const data: Record<Kind, Definition> = {
         key: 'return',
         spec: {
           action: 'return' as any,
-          value: {
+          returnValue: {
             field: 'text',
             label: 'Value',
             value: '',
@@ -910,12 +912,16 @@ const data: Record<Kind, Definition> = {
   },
 }
 
+function hostFieldHelp(action: string, field: string) {
+  return hostFields.find(({ label }) => label === action)?.children?.find(({ label }) => label === field)?.helperText
+}
+
 const networkPhysicCommon: Spec = {
   correlation: {
     field: 'text',
     label: 'Correlation',
     value: '',
-    helperText: 'The correlation of corrupt',
+    helperText: 'Packet correlation (%).',
   },
   device: {
     field: 'text',
@@ -942,11 +948,11 @@ const networkPhysicCommon: Spec = {
     value: 'all',
     helperText: 'Specify the IP protocol',
   },
-  sourceport: {
+  'source-port': {
     field: 'text',
     label: 'Source Port',
     value: '',
-    helperText: 'The source port of target ip address or hostname, split by ,',
+    helperText: hostFieldHelp('network-delay', 'source-port'),
     if: {
       key: 'ip-protocol',
       equal: ['tcp', 'udp'],
@@ -956,13 +962,13 @@ const networkPhysicCommon: Spec = {
     field: 'text',
     label: 'Egress Port',
     value: '',
-    helperText: 'The egress port of target ip address or hostname, split by ,',
+    helperText: hostFieldHelp('network-delay', 'egress-port'),
   },
   percent: {
     field: 'text',
     label: 'Percent',
     value: '1',
-    helperText: 'Percentage of network packet duplication',
+    helperText: 'Percentage of packets affected.',
   },
 }
 
@@ -971,8 +977,7 @@ const diskPhysicCommon: Spec = {
     field: 'text',
     label: 'Size',
     value: '',
-    helperText:
-      'The supported formats of the size are: c(=1), w(=2), kB(=1000), K(=1024), MB(=1000*1000), M(=1024*1024), GB and so on.',
+    helperText: hostFieldHelp('disk-fill', 'size'),
   },
   path: {
     field: 'text',
@@ -989,7 +994,11 @@ const jvmPhysicPidAndPort: Spec = {
     value: '',
     helperText: 'ID of the Java process being injected into the fault',
   },
-  ...jvmPort,
+  port: {
+    ...jvmPort.port,
+    value: '',
+    helperText: 'Optional. The agent port defaults to 9288.',
+  },
 }
 
 export const dataPhysic: Record<KindPhysic, Definition> = {
@@ -1127,6 +1136,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
         name: 'Rule',
         key: 'jvm-rule-data',
         spec: {
+          action: 'jvm-rule-data',
           'rule-data': {
             field: 'textarea',
             label: 'Rule',
@@ -1190,7 +1200,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
         key: 'network-partition',
         spec: {
           action: 'network-partition' as any,
-          direction: networkCommon['direction'],
+          direction: { ...networkCommon.direction, helperText: hostFieldHelp('network-partition', 'direction') },
           ...networkPhysicCommon,
           'accept-tcp-flags': {
             field: 'text',
@@ -1202,7 +1212,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             },
           },
           correlation: undefined as any,
-          sourceport: undefined as any,
+          'source-port': undefined as any,
           'egress-port': undefined as any,
           percent: undefined as any,
         },
@@ -1216,34 +1226,32 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             field: 'text',
             label: 'Rate',
             value: '',
-            helperText: 'The rate allows bps, kbps, mbps, gbps, tbps unit. For example, bps means bytes per second',
+            helperText: hostFieldHelp('network-bandwidth', 'rate'),
           },
           limit: {
             field: 'number',
             label: 'Limit',
             value: 0,
-            helperText: 'The number of bytes that can be queued waiting for tokens to become available',
+            helperText: hostFieldHelp('network-bandwidth', 'limit'),
           },
           buffer: {
             field: 'number',
             label: 'Buffer',
             value: 0,
-            helperText: 'The maximum amount of bytes that tokens can be available instantaneously',
+            helperText: hostFieldHelp('network-bandwidth', 'buffer'),
           },
           minburst: {
             field: 'number',
             label: 'Min burst',
             value: 0,
-            helperText: 'The size of the peakrate bucket',
+            helperText: hostFieldHelp('network-bandwidth', 'minburst'),
           },
           peakrate: {
             field: 'number',
             label: 'Peak rate',
             value: 0,
-            helperText: 'The maximum depletion rate of the bucket',
+            helperText: hostFieldHelp('network-bandwidth', 'peakrate'),
           },
-          direction: networkCommon['direction'],
-
           device: {
             field: 'text',
             label: 'Device',
@@ -1325,13 +1333,13 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             field: 'number',
             label: 'Workers',
             value: 0,
-            helperText: 'Workers',
+            helperText: hostFieldHelp('stress-cpu', 'workers'),
           },
           load: {
             field: 'number',
             label: 'Load',
             value: 0,
-            helperText: 'Load',
+            helperText: hostFieldHelp('stress-cpu', 'load'),
           },
         },
       },
@@ -1344,7 +1352,19 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             field: 'text',
             label: 'Size',
             value: '',
-            helperText: 'The supported formats of the size are: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB.',
+            helperText: 'Total memory across all workers, e.g. 100MiB. A number without a unit means bytes.',
+          },
+          workers: {
+            field: 'number',
+            label: 'Workers',
+            value: '',
+            helperText: 'Number of workers sharing the total memory. Defaults to 1.',
+          },
+          time: {
+            field: 'text',
+            label: 'Time',
+            value: '',
+            helperText: 'Time to reach the total memory size, e.g. 5s. Defaults to 0s for immediate allocation.',
           },
         },
       },

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -166,10 +167,10 @@ func (in *AWSChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	}
 
 	AWSChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -193,7 +194,10 @@ func (in *AWSChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &AWSChaos{}
 
-func (in *AWSChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *AWSChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -328,10 +332,10 @@ func (in *AzureChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime
 	}
 
 	AzureChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -355,7 +359,10 @@ func (in *AzureChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &AzureChaos{}
 
-func (in *AzureChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *AzureChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -486,10 +493,10 @@ func (in *BlockChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime
 	}
 
 	BlockChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -513,7 +520,10 @@ func (in *BlockChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &BlockChaos{}
 
-func (in *BlockChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *BlockChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -644,10 +654,10 @@ func (in *DNSChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	}
 
 	DNSChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -671,7 +681,10 @@ func (in *DNSChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &DNSChaos{}
 
-func (in *DNSChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *DNSChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -964,10 +977,10 @@ func (in *GCPChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	}
 
 	GCPChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -991,7 +1004,10 @@ func (in *GCPChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &GCPChaos{}
 
-func (in *GCPChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *GCPChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1122,10 +1138,10 @@ func (in *HTTPChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 	}
 
 	HTTPChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1149,7 +1165,10 @@ func (in *HTTPChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &HTTPChaos{}
 
-func (in *HTTPChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *HTTPChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1280,10 +1299,10 @@ func (in *IOChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.Ob
 	}
 
 	IOChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1307,7 +1326,10 @@ func (in *IOChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &IOChaos{}
 
-func (in *IOChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *IOChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1438,10 +1460,10 @@ func (in *JVMChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	}
 
 	JVMChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1465,7 +1487,10 @@ func (in *JVMChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &JVMChaos{}
 
-func (in *JVMChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *JVMChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1596,10 +1621,10 @@ func (in *KernelChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtim
 	}
 
 	KernelChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1623,7 +1648,10 @@ func (in *KernelChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &KernelChaos{}
 
-func (in *KernelChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *KernelChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1754,10 +1782,10 @@ func (in *NetworkChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runti
 	}
 
 	NetworkChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1781,7 +1809,10 @@ func (in *NetworkChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &NetworkChaos{}
 
-func (in *NetworkChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *NetworkChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1916,10 +1947,10 @@ func (in *PhysicalMachineChaos) ValidateUpdate(ctx context.Context, oldObj, newO
 	}
 
 	PhysicalMachineChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1943,7 +1974,10 @@ func (in *PhysicalMachineChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PhysicalMachineChaos{}
 
-func (in *PhysicalMachineChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *PhysicalMachineChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -1975,10 +2009,10 @@ func (in *PhysicalMachine) ValidateUpdate(ctx context.Context, oldObj, newObj ru
 	}
 
 	PhysicalMachineWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2002,7 +2036,10 @@ func (in *PhysicalMachine) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PhysicalMachine{}
 
-func (in *PhysicalMachine) Default(_ context.Context, obj runtime.Object) error {
+func (in *PhysicalMachine) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -2137,10 +2174,10 @@ func (in *PodChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	}
 
 	PodChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2164,7 +2201,10 @@ func (in *PodChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PodChaos{}
 
-func (in *PodChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *PodChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -2220,7 +2260,7 @@ func (in *PodHttpChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PodHttpChaos{}
 
-func (in *PodHttpChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *PodHttpChaos) Default(ctx context.Context, obj runtime.Object) error {
 	gw.Default(obj)
 	return nil
 }
@@ -2276,7 +2316,7 @@ func (in *PodIOChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PodIOChaos{}
 
-func (in *PodIOChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *PodIOChaos) Default(ctx context.Context, obj runtime.Object) error {
 	gw.Default(obj)
 	return nil
 }
@@ -2332,7 +2372,7 @@ func (in *PodNetworkChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &PodNetworkChaos{}
 
-func (in *PodNetworkChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *PodNetworkChaos) Default(ctx context.Context, obj runtime.Object) error {
 	gw.Default(obj)
 	return nil
 }
@@ -2364,10 +2404,10 @@ func (in *RemoteCluster) ValidateUpdate(ctx context.Context, oldObj, newObj runt
 	}
 
 	RemoteClusterWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2391,7 +2431,10 @@ func (in *RemoteCluster) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &RemoteCluster{}
 
-func (in *RemoteCluster) Default(_ context.Context, obj runtime.Object) error {
+func (in *RemoteCluster) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -2423,10 +2466,10 @@ func (in *StatusCheck) ValidateUpdate(ctx context.Context, oldObj, newObj runtim
 	}
 
 	StatusCheckWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2450,7 +2493,10 @@ func (in *StatusCheck) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &StatusCheck{}
 
-func (in *StatusCheck) Default(_ context.Context, obj runtime.Object) error {
+func (in *StatusCheck) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -2581,10 +2627,10 @@ func (in *StressChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtim
 	}
 
 	StressChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2608,7 +2654,10 @@ func (in *StressChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &StressChaos{}
 
-func (in *StressChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *StressChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }
@@ -2739,10 +2788,10 @@ func (in *TimeChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 	}
 
 	TimeChaosWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	return typedNewObj.Validate()
+	return nil, ErrCanNotUpdateChaos
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2766,7 +2815,10 @@ func (in *TimeChaos) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &TimeChaos{}
 
-func (in *TimeChaos) Default(_ context.Context, obj runtime.Object) error {
+func (in *TimeChaos) Default(ctx context.Context, obj runtime.Object) error {
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }

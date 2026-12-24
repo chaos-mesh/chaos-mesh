@@ -16,6 +16,8 @@
  */
 import { array, object, string } from 'yup'
 
+import { schema as scheduleSchema } from '@/components/Schedule/types'
+
 import { Belong } from './data'
 
 const scopeInitialValuesSchema = {
@@ -34,7 +36,13 @@ export function isInstant(kind: string, action?: string) {
 
 const workflowNodeInfoSchema = (kind: string, action?: string) => ({
   name: string().trim().required(),
-  ...(!isInstant(kind, action) && { deadline: string().trim().required() }),
+  deadline: string()
+    .trim()
+    .when('scheduled', {
+      is: (scheduled: boolean) => scheduled || !isInstant(kind, action),
+      then: string().required(),
+    }),
+  startingDeadlineSeconds: scheduleSchema.startingDeadlineSeconds,
 })
 
 const workflowSchema = (kind: string, action?: string) => {

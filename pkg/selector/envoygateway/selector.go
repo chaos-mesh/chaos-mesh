@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package envoygateway provides explicit Gateway API route selection.
 package envoygateway
 
 import (

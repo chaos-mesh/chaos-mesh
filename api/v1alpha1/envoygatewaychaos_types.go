@@ -82,6 +82,8 @@ type EnvoyGatewayTarget struct {
 }
 
 // Id implements selector.Target.
+//
+//revive:disable-next-line:var-naming Preserve the selector.Target identity contract.
 func (target *EnvoyGatewayTarget) Id() string {
 	return fmt.Sprintf("%s/%s/%s", target.Namespace, target.Kind, target.Route)
 }
