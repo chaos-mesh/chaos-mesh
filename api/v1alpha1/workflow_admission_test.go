@@ -118,6 +118,16 @@ var _ = Describe("Workflow admission", func() {
 		}, "containerNames"),
 	)
 
+	It("reports status check errors under the template's statusCheck path", func() {
+		workflow := &Workflow{Spec: WorkflowSpec{Entry: "entry", Templates: []Template{
+			{Name: "entry", Type: TypeSerial, Children: []string{"check"}},
+			{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: TypeHTTP}},
+		}}}
+		_, err := admission.ValidateCreate(ctx, workflow)
+		Expect(err).To(MatchError(ContainSubstring("spec.templates[1].statusCheck.http")))
+		Expect(err).NotTo(MatchError(ContainSubstring("Spec.http")))
+	})
+
 	It("rejects objects of the wrong kind for every admission operation", func() {
 		pod := &corev1.Pod{}
 		Expect(admission.ValidateCreate(ctx, pod)).Error().To(MatchError(ContainSubstring("expected type *Workflow")))

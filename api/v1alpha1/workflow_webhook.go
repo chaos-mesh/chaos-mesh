@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -268,13 +269,18 @@ func validateEmbeddedChaos(path *field.Path, template Template) field.ErrorList 
 // StatusCheck webhook applies, so a bad spec is rejected when the Workflow is
 // applied instead of when the controller tries to create the StatusCheck.
 func validateEmbeddedStatusCheck(path *field.Path, template Template) field.ErrorList {
+	specPath := path.Child("statusCheck")
 	if template.StatusCheck == nil {
-		return field.ErrorList{field.Required(path.Child("statusCheck"), "the value of statusCheck is required")}
+		return field.ErrorList{field.Required(specPath, "the value of statusCheck is required")}
 	}
 
 	statusCheck := &StatusCheck{Spec: *template.StatusCheck.DeepCopy()}
 	gw.Default(statusCheck)
-	return gw.Validate(statusCheck)
+	errs := gw.Validate(statusCheck)
+	for _, err := range errs {
+		err.Field = specPath.String() + strings.TrimPrefix(err.Field, "Spec")
+	}
+	return errs
 }
 
 func shouldBeNoTask(path *field.Path, template Template) field.ErrorList {
