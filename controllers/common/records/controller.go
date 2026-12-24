@@ -30,6 +30,7 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/types"
 	"github.com/chaos-mesh/chaos-mesh/controllers/config"
+	"github.com/chaos-mesh/chaos-mesh/controllers/utils/controller"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 	"github.com/chaos-mesh/chaos-mesh/pkg/selector"
 )
@@ -80,6 +81,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 
 	logger := r.Log.WithValues("name", obj.GetName(), "namespace", obj.GetNamespace(), "kind", obj.GetObjectKind().GroupVersionKind().Kind)
 
+	var namespaceChecks map[string]error
 	if records == nil {
 		for name, sel := range selectors {
 			targets, err := r.Selector.Select(ctx, sel)
@@ -111,6 +113,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			}
 		}
 		// TODO: dynamic upgrade the records when some of these pods/containers stopped
+	} else if config.ControllerCfg.InjectionNamespaces != nil && namespacedTargets(obj) {
+		// A paused experiment can resume with targets selected under an older policy.
+		namespaceChecks = make(map[string]error)
 	}
 
 	needRetry := false
@@ -143,6 +148,23 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			if strings.HasPrefix(string(originalPhase), string(v1alpha1.NotInjected)) {
 				operation = Apply
 			} else {
+				operation = Recover
+			}
+		}
+
+		if operation == Apply && namespaceChecks != nil {
+			ns, _, _ := strings.Cut(record.Id, "/")
+			if _, checked := namespaceChecks[ns]; !checked {
+				namespaceChecks[ns] = controller.CheckInjectionNamespace(ctx, r.Client, ns)
+			}
+			if err := namespaceChecks[ns]; err != nil {
+				if desiredPhase != v1alpha1.StoppedPhase {
+					idLogger.Error(err, "cannot apply saved target")
+					r.Recorder.Event(obj, recorder.Failed{Activity: "apply chaos", Err: err.Error()})
+					needRetry = true
+					continue
+				}
+				// Stop pending rules without waiting for an injection that is now forbidden.
 				operation = Recover
 			}
 		}
@@ -253,6 +275,16 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		})
 	}
 	return ctrl.Result{Requeue: needRetry}, nil
+}
+
+func namespacedTargets(obj v1alpha1.InnerObject) bool {
+	switch chaos := obj.(type) {
+	case *v1alpha1.AWSChaos, *v1alpha1.AzureChaos, *v1alpha1.GCPChaos:
+		return false
+	case *v1alpha1.PhysicalMachineChaos:
+		return len(chaos.Spec.Address) == 0
+	}
+	return true
 }
 
 func appendRecordEvent(record *v1alpha1.Record, eventType v1alpha1.RecordEventType, operation v1alpha1.RecordEventOperation, message string) {

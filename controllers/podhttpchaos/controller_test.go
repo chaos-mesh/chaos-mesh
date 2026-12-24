@@ -401,3 +401,20 @@ func (f *httpChaosFixture) checkRequest(t *testing.T, tlsConfig *v1alpha1.PodHtt
 		require.Equal(t, &tproxyconfig.TLSConfigItem{Type: "Contents", Value: f.secret.Data["root.crt"]}, got.CAFile)
 	}
 }
+
+func TestHTTPChaosOutsideInjectionScope(t *testing.T) {
+	f := newHTTPChaosFixture(t, nil)
+	config.ControllerCfg.InjectionNamespaces = []string{"other"}
+	result, err := f.reconciler.Reconcile(t.Context(), ctrl.Request{NamespacedName: f.key})
+	require.NoError(t, err)
+	require.True(t, result.Requeue)
+	require.Empty(t, f.daemon.requests)
+
+	obj := &v1alpha1.PodHttpChaos{}
+	require.NoError(t, f.client.Get(t.Context(), f.key, obj))
+	obj.Spec.Rules = nil
+	require.NoError(t, f.client.Update(t.Context(), obj))
+	f.reconcile(t, false)
+	require.Len(t, f.daemon.requests, 1)
+	require.JSONEq(t, "[]", (<-f.daemon.requests).Rules)
+}
