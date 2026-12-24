@@ -19,6 +19,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
 var _ = Describe("common_webhook", func() {
@@ -27,6 +28,21 @@ var _ = Describe("common_webhook", func() {
 			selector := &PodSelectorSpec{}
 			selector.DefaultNamespace(metav1.NamespaceDefault)
 			Expect(selector.Namespaces[0]).To(Equal(metav1.NamespaceDefault))
+		})
+	})
+	Context("FloatStr validator", func() {
+		It("accepts percentages in 0-100", func() {
+			for _, v := range []string{"0", "0.5", "50", "100"} {
+				value := FloatStr(v)
+				Expect(value.Validate(nil, field.NewPath("loss"))).To(BeEmpty(), v)
+			}
+		})
+
+		It("rejects percentages outside 0-100 and non-finite values", func() {
+			for _, v := range []string{"150", "100.1", "-5", "-0.1", "NaN", "+Inf", "-Inf", "Inf", "abc", ""} {
+				value := FloatStr(v)
+				Expect(value.Validate(nil, field.NewPath("loss"))).NotTo(BeEmpty(), v)
+			}
 		})
 	})
 })

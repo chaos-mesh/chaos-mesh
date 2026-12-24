@@ -17,6 +17,7 @@ package v1alpha1
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
 	"time"
@@ -156,11 +157,17 @@ func (f *FloatStr) Validate(_ any, path *field.Path) field.ErrorList {
 		return nil
 	}
 
-	_, err := strconv.ParseFloat(string(*f), 32)
+	value, err := strconv.ParseFloat(string(*f), 32)
 	if err != nil {
 		return field.ErrorList{
 			field.Invalid(path, f,
 				fmt.Sprintf("parse correlation field error:%s", err.Error())),
+		}
+	}
+
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 100 {
+		return field.ErrorList{
+			field.Invalid(path, f, "percent field should be in 0-100"),
 		}
 	}
 
