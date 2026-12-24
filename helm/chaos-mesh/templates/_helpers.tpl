@@ -237,3 +237,33 @@ Resource profiles provide a baseline, and custom resources can override specific
 {{ toYaml $merged }}
 {{- end -}}
 {{- end -}}
+
+{{/* Keep the legacy single namespace separate from an explicit injection policy. */}}
+{{- define "chaos-mesh.namespaceScope" -}}
+{{- $scope := .Values.namespaceScope | default dict -}}
+{{- if and (eq $scope.managedNamespaces nil) (eq $scope.injectionNamespaces nil) -}}
+  {{- dict "managedNamespaces" (list .Values.controllerManager.targetNamespace) | toJson -}}
+{{- else -}}
+  {{- if .Values.clusterScoped -}}
+    {{- fail "namespaceScope requires clusterScoped=false" -}}
+  {{- end -}}
+  {{- if not $scope.managedNamespaces -}}
+    {{- fail "namespaceScope.managedNamespaces must contain at least one namespace" -}}
+  {{- end -}}
+  {{- range $ns := $scope.managedNamespaces -}}
+    {{- if or (gt (len $ns) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $ns)) -}}
+      {{- fail (printf "Invalid namespace in namespaceScope.managedNamespaces: %q" $ns) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $injection := $scope.injectionNamespaces -}}
+  {{- if eq $injection nil -}}
+    {{- $injection = $scope.managedNamespaces -}}
+  {{- end -}}
+  {{- range $ns := $injection -}}
+    {{- if not (has $ns $scope.managedNamespaces) -}}
+      {{- fail (printf "namespaceScope.injectionNamespaces must be a subset of namespaceScope.managedNamespaces: %s" $ns) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- dict "managedNamespaces" $scope.managedNamespaces "injectionNamespaces" $injection | toJson -}}
+{{- end -}}
+{{- end -}}

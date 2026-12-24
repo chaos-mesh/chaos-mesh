@@ -203,6 +203,16 @@ Schedule:
 		Expect(queries).NotTo(ContainElement("cm/Deployment"))
 	})
 
+	It("checks all managed namespaces even when injection is restricted", func() {
+		values = object{
+			"clusterScoped":  false,
+			"namespaceScope": object{"managedNamespaces": []any{"team-a", "team-b"}, "injectionNamespaces": []any{"team-b"}},
+		}
+		Expect(render()).To(Succeed())
+		Expect(queries).To(ContainElements("team-a/IOChaos", "team-b/IOChaos"))
+		Expect(queries).NotTo(ContainElement("/IOChaos"))
+	})
+
 	It("rejects discovery responses when the CRD is missing", func() {
 		lookup = func(string, string, string, string) (object, error) {
 			return object{"kind": "APIVersions", "items": []object{}}, nil

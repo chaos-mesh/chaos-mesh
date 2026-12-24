@@ -804,6 +804,33 @@
         "nameOverride": {
             "type": "string"
         },
+        "namespaceScope": {
+            "type": "object",
+            "properties": {
+                "injectionNamespaces": {
+                    "type": [
+                        "array",
+                        "null"
+                    ],
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "managedNamespaces": {
+                    "type": [
+                        "array",
+                        "null"
+                    ],
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
         "prometheus": {
             "type": "object",
             "properties": {

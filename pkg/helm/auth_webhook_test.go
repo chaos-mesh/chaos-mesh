@@ -64,6 +64,23 @@ var _ = Describe("Auth webhook and controller-manager RBAC rendering", func() {
 		return clusterRole
 	}
 
+	It("limits namespace annotation reads to the injection list", func() {
+		role := controllerClusterRole(map[string]any{
+			"clusterScoped":     false,
+			"controllerManager": map[string]any{"enableFilterNamespace": true},
+			"namespaceScope":    map[string]any{"managedNamespaces": []any{"team-a", "team-b"}, "injectionNamespaces": []any{"team-b"}},
+		})
+		var rules []rbacv1.PolicyRule
+		for _, rule := range role.Rules {
+			if slices.Contains(rule.Resources, "namespaces") {
+				rules = append(rules, rule)
+			}
+		}
+		Expect(rules).To(ConsistOf(rbacv1.PolicyRule{
+			APIGroups: []string{""}, Resources: []string{"namespaces"}, ResourceNames: []string{"team-b"}, Verbs: []string{"get"},
+		}))
+	})
+
 	DescribeTable("grants remote cluster access to namespace-scoped controllers only when enabled",
 		func(controllers []any, enabled bool) {
 			values := map[string]any{"clusterScoped": false, "dashboard": map[string]any{"securityMode": false}}

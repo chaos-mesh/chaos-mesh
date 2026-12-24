@@ -134,7 +134,9 @@ Key component settings:
 | --- | --- | --- |
 | `controllerManager.replicaCount` | `3` | Controller manager replicas |
 | `controllerManager.imagePullPolicy` | `IfNotPresent` | Controller manager image pull policy |
-| `controllerManager.targetNamespace` | `chaos-mesh` | Namespace watched when `clusterScoped=false` |
+| `controllerManager.targetNamespace` | `chaos-mesh` | Single namespace watched when `clusterScoped=false` and `namespaceScope` is omitted |
+| `namespaceScope.managedNamespaces` | `null` | Namespaces where the controller watches experiment objects and the chart creates target RoleBindings |
+| `namespaceScope.injectionNamespaces` | `null` | Allowed target namespaces. Defaults to all managed namespaces |
 | `controllerManager.enableFilterNamespace` | `false` | Limits injection to namespaces annotated with `chaos-mesh.org/inject=enabled` |
 | `controllerManager.enabledControllers` | `["*"]` | Controllers to start |
 | `controllerManager.enabledWebhooks` | `["*"]` | Webhooks to start |
@@ -202,25 +204,24 @@ chaosDaemon:
 
 ### Namespace-scoped mode
 
-Set `clusterScoped=false` to restrict reconciliation and target bindings to one namespace. CRDs and several control-plane resources remain cluster-scoped and still require cluster-level installation permissions.
+For a single namespace, set `clusterScoped=false` and `controllerManager.targetNamespace=testing`. The DNS RoleBinding uses the same namespace unless you set `dnsServer.targetNamespace` explicitly.
 
-The current DNS RBAC template also reads `dnsServer.targetNamespace`, although that value is not yet declared in `values.yaml`. Pass it explicitly and keep it identical to `controllerManager.targetNamespace`:
+To manage experiments in both `team-a` and `team-b` but allow faults only in `team-b`, use the following values.
 
 ```yaml
 clusterScoped: false
-
-controllerManager:
-  targetNamespace: testing
-
-dnsServer:
-  targetNamespace: testing
+namespaceScope:
+  managedNamespaces: [team-a, team-b]
+  injectionNamespaces: [team-b]
 ```
 
-To keep cluster-scoped operation while allowing injection only in opted-in namespaces, use `controllerManager.enableFilterNamespace=true` and annotate each allowed namespace:
+An experiment in `team-a` must select its targets in `team-b` explicitly. For example, set `spec.selector.namespaces: [team-b]` on a PodChaos. The usual selector default is the experiment's own namespace.
 
-```bash
-kubectl annotate namespace testing chaos-mesh.org/inject=enabled
-```
+- `managedNamespaces` replaces both legacy target namespace settings. The chart creates controller, Dashboard and DNS RoleBindings in each managed namespace. The Dashboard still uses the first managed namespace as its single target.
+- Omit `injectionNamespaces` to allow every managed namespace, or set it to `[]` to disable injection into all namespaces. Helm rejects any entry outside `managedNamespaces`.
+- With `controllerManager.enableFilterNamespace=true`, each target namespace must also have the opt-in annotation. For example, run `kubectl annotate namespace team-b chaos-mesh.org/inject=enabled`. In cluster-wide mode, use this filter without `namespaceScope`.
+
+Before removing a namespace or its opt-in annotation, stop all experiments targeting it and verify recovery. When several experiments share pod rules, cleanup can wait until the last rule is removed. The Helm upgrade check only inspects the incoming list of managed namespaces. CRDs and several control-plane resources still require cluster-level installation permissions.
 
 ### Chaos daemon resources
 
@@ -451,8 +452,8 @@ Render every conditional path affected by a change. For example:
 helm template chaos-mesh helm/chaos-mesh \
   --namespace chaos-mesh \
   --set clusterScoped=false \
-  --set controllerManager.targetNamespace=testing \
-  --set dnsServer.targetNamespace=testing
+  --set 'namespaceScope.managedNamespaces={team-a,team-b}' \
+  --set 'namespaceScope.injectionNamespaces={team-b}'
 
 helm template chaos-mesh helm/chaos-mesh \
   --namespace chaos-mesh \

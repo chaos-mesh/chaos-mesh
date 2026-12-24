@@ -114,25 +114,32 @@ subjects:
     name: {{ .Values.dnsServer.serviceAccount }}
     namespace: {{ .Release.Namespace | quote }}
 
+{{- $scope := include "chaos-mesh.namespaceScope" . | fromJson }}
+{{- $namespaces := $scope.managedNamespaces }}
+{{- if and (not (hasKey $scope "injectionNamespaces")) (or .Values.clusterScoped .Values.dnsServer.targetNamespace) }}
+  {{- $namespaces = list .Values.dnsServer.targetNamespace }}
+{{- end }}
+{{- range $namespace := $namespaces }}
 ---
-{{- if .Values.clusterScoped }}
+{{- if $.Values.clusterScoped }}
 kind: ClusterRoleBinding
 {{- else }}
 kind: RoleBinding
 {{- end }}
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Name }}-chaos-dns-server-target-namespace
-  namespace: {{ .Values.dnsServer.targetNamespace | quote }}
+  name: {{ $.Release.Name }}-chaos-dns-server-target-namespace
+  namespace: {{ $namespace | quote }}
   labels:
-    {{- include "chaos-mesh.labels" . | nindent 4 }}
+    {{- include "chaos-mesh.labels" $ | nindent 4 }}
     app.kubernetes.io/component: dns-server
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ .Release.Name }}-chaos-dns-server-target-namespace
+  name: {{ $.Release.Name }}-chaos-dns-server-target-namespace
 subjects:
   - kind: ServiceAccount
-    name: {{ .Values.dnsServer.serviceAccount }}
-    namespace: {{ .Release.Namespace | quote }}
+    name: {{ $.Values.dnsServer.serviceAccount }}
+    namespace: {{ $.Release.Namespace | quote }}
+{{- end }}
 {{- end }}
