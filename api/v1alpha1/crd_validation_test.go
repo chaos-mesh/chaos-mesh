@@ -548,6 +548,22 @@ var _ = Describe("CRD validation rules", func() {
 			func(name string, action PhysicalMachineChaosAction, info ExpInfo, message string) {
 				expectRejected(pm(name, action, info), message)
 			},
+			Entry("empty UID", "pm-uid-empty", PMJVMGCAction,
+				ExpInfo{UID: new(""), JVMGC: &JVMGCSpec{Pid: 1}}, "spec.uid"),
+			Entry("explicit zero JVM port", "pm-jvm-port-zero", PMJVMGCAction,
+				ExpInfo{JVMGC: &JVMGCSpec{Pid: 1, Port: new(int32(0))}}, "spec.jvm-gc.port"),
+			Entry("HTTP port above 65535", "pm-http-port-high", PMHTTPAbortAction,
+				ExpInfo{HTTPAbort: &HTTPAbortSpec{Target: "Request", ProxyPorts: []uint{8080}, Port: new(int32(65536))}}, "spec.http-abort.port"),
+			Entry("zero flood parallelism", "pm-parallel-zero", PMNetworkFloodAction,
+				ExpInfo{NetworkFlood: &NetworkFloodSpec{IPAddress: "192.0.2.1", Port: "5001", Rate: "1M", Duration: "1s", Parallel: new(int32(0))}}, "spec.network-flood.parallel"),
+			Entry("zero append count", "pm-append-zero", PMFileAppendAction,
+				ExpInfo{FileAppend: &FileAppendSpec{FileName: "file", Data: "test", Count: new(0)}}, "spec.file-append.count"),
+			Entry("empty disk path", "pm-disk-path-empty", PMDiskFillAction,
+				ExpInfo{DiskFill: &DiskFillSpec{Size: "1MiB", Path: new("")}}, "spec.disk-fill.path"),
+			Entry("empty filename alongside a directory", "pm-file-empty", PMFileCreateAction,
+				ExpInfo{FileCreate: &FileCreateSpec{FileName: new(""), DirName: new("dir")}}, "spec.file-create.file-name"),
+			Entry("empty cache size alongside a percentage", "pm-cache-empty", PMRedisCacheLimitAction,
+				ExpInfo{RedisCacheLimit: &RedisCacheLimitSpec{Addr: "redis:6379", Size: new(""), Percent: new("50%")}}, "spec.redis-cacheLimit.cacheSize"),
 			Entry("missing stress-cpu load", "cel-pm-cpu-load", PMStressCPUAction,
 				ExpInfo{StressCPU: &StressCPUSpec{Workers: 1}}, "load must be between 1 and 100"),
 			Entry("negative stress-cpu load", "cel-pm-cpu-negative", PMStressCPUAction,
@@ -571,7 +587,9 @@ var _ = Describe("CRD validation rules", func() {
 			Entry("process name", "cel-pm-process-name", PMProcessAction,
 				ExpInfo{Process: &ProcessSpec{Signal: 9}}, "process is required"),
 			Entry("process signal", "cel-pm-process-signal", PMProcessAction,
-				ExpInfo{Process: &ProcessSpec{Process: "nginx"}}, "signal is required"),
+				ExpInfo{Process: &ProcessSpec{Process: "nginx"}}, "signal must be positive"),
+			Entry("negative process signal", "cel-pm-process-signal-negative", PMProcessAction,
+				ExpInfo{Process: &ProcessSpec{Process: "nginx", Signal: -1}}, "signal must be positive"),
 			Entry("user_defined attack command", "cel-pm-attack", PMUserDefinedAction,
 				ExpInfo{UserDefined: &UserDefinedSpec{RecoverCmd: "true"}}, "attack command not provided"),
 			Entry("user_defined recover command", "cel-pm-recover", PMUserDefinedAction,
@@ -582,6 +600,12 @@ var _ = Describe("CRD validation rules", func() {
 			func(name string, action PhysicalMachineChaosAction, info ExpInfo) {
 				expectAccepted(pm(name, action, info))
 			},
+			Entry("omitted JVM port and UID", "pm-jvm-default", PMJVMGCAction,
+				ExpInfo{JVMGC: &JVMGCSpec{Pid: 1}}),
+			Entry("maximum JVM port", "pm-jvm-max", PMJVMGCAction,
+				ExpInfo{JVMGC: &JVMGCSpec{Pid: 1, Port: new(int32(65535))}}),
+			Entry("zero correlation and jitter", "pm-delay-zero", PMNetworkDelayAction,
+				ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "1ms", Correlation: new("0"), Jitter: new("0ms")}}),
 			Entry("minimum stress-cpu load", "cel-pm-cpu-min", PMStressCPUAction,
 				ExpInfo{StressCPU: &StressCPUSpec{Load: 1, Workers: 1}}),
 			Entry("maximum stress-cpu load with automatic worker count", "cel-pm-cpu-max", PMStressCPUAction,
@@ -613,6 +637,44 @@ var _ = Describe("CRD validation rules", func() {
 				},
 			}
 		}
+
+		It("rejects an explicit zero starting deadline in both standalone and workflow schedules", func() {
+			embed := EmbedChaos{PodChaos: containerKill("app")}
+			standalone := schedule("schedule-zero-deadline", embed, ScheduleTypePodChaos)
+			standalone.Spec.StartingDeadlineSeconds = new(int64(0))
+			expectRejected(standalone, "spec.startingDeadlineSeconds")
+			nested := &ChaosOnlyScheduleSpec{
+				Schedule: "* * * * *", Type: ScheduleTypePodChaos, EmbedChaos: embed,
+				ConcurrencyPolicy: ForbidConcurrent, StartingDeadlineSeconds: new(int64(0)),
+			}
+			workflow := &Workflow{
+				ObjectMeta: meta("workflow-zero-deadline"),
+				Spec: WorkflowSpec{Entry: "run", Templates: []Template{{
+					Name: "run", Type: TypeSchedule, Deadline: new("10m"), Schedule: nested,
+				}}},
+			}
+			expectRejected(workflow, "spec.templates[0].schedule.startingDeadlineSeconds")
+			nested.StartingDeadlineSeconds = new(int64(1))
+			expectAccepted(workflow)
+		})
+
+		It("defaults an omitted concurrency policy in a scheduled workflow without overriding Allow", func() {
+			s := schedule("nested-schedule-policy", EmbedChaos{}, ScheduleTypeWorkflow)
+			s.Spec.ConcurrencyPolicy = ""
+			s.Spec.Workflow = &WorkflowSpec{Entry: "run", Templates: []Template{
+				{Name: "run", Type: TypeSchedule, Schedule: &ChaosOnlyScheduleSpec{
+					Schedule: "@every 1m", Type: ScheduleTypePodChaos, EmbedChaos: EmbedChaos{PodChaos: containerKill("app")},
+				}},
+			}}
+			ctx := context.Background()
+			Expect(k8sClient.Create(ctx, s)).To(Succeed())
+			DeferCleanup(k8sClient.Delete, ctx, s)
+			Expect(s.Spec.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
+			Expect(s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy).To(Equal(ForbidConcurrent))
+			s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy = AllowConcurrent
+			Expect(k8sClient.Update(ctx, s)).To(Succeed())
+			Expect(s.Spec.Workflow.Templates[0].Schedule.ConcurrencyPolicy).To(Equal(AllowConcurrent))
+		})
 
 		It("rejects an embedded container-kill without container names", func() {
 			expectRejected(schedule("cel-schedule-container-kill", EmbedChaos{PodChaos: containerKill()}, ScheduleTypePodChaos), containerKillMessage)
@@ -659,7 +721,7 @@ var _ = Describe("CRD validation rules", func() {
 		})
 
 		It("rejects an embedded process action without a signal", func() {
-			expectRejected(schedule("cel-schedule-pm", EmbedChaos{PhysicalMachineChaos: pmChaos(PMProcessAction, ExpInfo{Process: &ProcessSpec{Process: "nginx"}})}, ScheduleTypePhysicalMachineChaos), "signal is required")
+			expectRejected(schedule("cel-schedule-pm", EmbedChaos{PhysicalMachineChaos: pmChaos(PMProcessAction, ExpInfo{Process: &ProcessSpec{Process: "nginx"}})}, ScheduleTypePhysicalMachineChaos), "signal must be positive")
 		})
 
 		It("accepts a valid embedded container-kill", func() {

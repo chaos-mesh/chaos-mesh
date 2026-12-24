@@ -50,7 +50,7 @@ export const scheduleInitialValues: Schedule = {
   schedule: '',
   historyLimit: 1,
   concurrencyPolicy: 'Forbid',
-  startingDeadlineSeconds: 0,
+  startingDeadlineSeconds: undefined,
 }
 
 export const removeScheduleValues = (values: any) =>

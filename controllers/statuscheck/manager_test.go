@@ -187,6 +187,8 @@ func Test_resultCache_append(t *testing.T) {
 				Records:             []v1alpha1.StatusCheckRecord{record1, record2},
 				Count:               2,
 				recordsHistoryLimit: 2,
+				lastOutcome:         v1alpha1.StatusCheckOutcomeSuccess,
+				consecutiveCount:    1,
 			},
 			want1: true,
 		},

@@ -34,7 +34,7 @@ interface InfoProps {
 }
 
 export default function Info({ belong, kind, action }: InfoProps) {
-  const { errors, touched } = useFormikContext()
+  const { errors, touched, values } = useFormikContext<{ scheduled?: boolean }>()
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
@@ -90,7 +90,7 @@ export default function Info({ belong, kind, action }: InfoProps) {
             }
             error={getIn(errors, 'name') && getIn(touched, 'name')}
           />
-          {!isInstant(kind, action) && (
+          {(!isInstant(kind, action) || values.scheduled) && (
             <TextField
               fast
               name="deadline"

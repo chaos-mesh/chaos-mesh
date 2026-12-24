@@ -115,6 +115,8 @@ const Step1 = () => {
   })
 
   const typesData = env === 'k8s' ? _typesData : dataPhysic
+  const definition = (typesData as Record<string, Definition>)[kind]
+  const category = definition?.categories?.find((item) => item.key === action)
   let typesDataEntries = Object.entries(typesData) as [Kind, Definition][]
   if (!config?.dns_server_create) {
     typesDataEntries = typesDataEntries.filter((d) => d[0] !== 'DNSChaos')
@@ -133,12 +135,7 @@ const Step1 = () => {
   }
 
   const handleSubmitStep1 = (values: Record<string, any>) => {
-    const result = action
-      ? {
-          ...values,
-          action,
-        }
-      : values
+    const result = action && kind !== 'HTTPChaos' ? { ...values, action } : values
 
     if (import.meta.env.DEV) {
       console.info('Debug handleSubmitStep1:', result)
@@ -195,14 +192,14 @@ const Step1 = () => {
             </Card>
           ))}
         </Box>
-        {kind && (
+        {definition && (
           <Box overflow="hidden">
             <Box mt={6} mb={3}>
               <Divider />
             </Box>
-            {(typesData as any)[kind].categories ? (
+            {definition.categories ? (
               <Box display="flex" flexWrap="wrap">
-                {(typesData as any)[kind].categories!.map((d: any) => (
+                {definition.categories.map((d) => (
                   <Card
                     key={d.key}
                     className={clsx(classes.card, action === d.key ? classes.cardActive : '')}
@@ -229,7 +226,7 @@ const Step1 = () => {
                 <TargetGenerated
                   env={env}
                   kind={kind}
-                  data={(typesData as any)[kind].spec!}
+                  data={definition.spec!}
                   validationSchema={env === 'k8s' ? schema.TimeChaos!.default : undefined}
                   onSubmit={handleSubmitStep1}
                 />
@@ -240,17 +237,12 @@ const Step1 = () => {
               </Box>
             ) : (kind as any) === 'ProcessChaos' ? (
               <Box mt={6}>
-                <TargetGenerated
-                  env={env}
-                  kind={kind}
-                  data={(typesData as any)[kind].spec!}
-                  onSubmit={handleSubmitStep1}
-                />
+                <TargetGenerated env={env} kind={kind} data={definition.spec!} onSubmit={handleSubmitStep1} />
               </Box>
             ) : null}
           </Box>
         )}
-        {action && !submitDirectly.includes(action) && (
+        {category && !submitDirectly.includes(action) && (
           <>
             <Divider sx={{ my: 6 }} />
             <TargetGenerated
@@ -258,7 +250,7 @@ const Step1 = () => {
               key={kind + action}
               env={env}
               kind={kind}
-              data={(typesData as any)[kind as Kind].categories!.filter(({ key }: any) => key === action)[0].spec}
+              data={category.spec}
               validationSchema={
                 env === 'k8s' ? (schema[kind as Kind] ? schema[kind as Kind]![action] : undefined) : undefined
               }

@@ -1547,10 +1547,9 @@ export const getPostSchedulesResponseMock = (
         },
         'stress-mem': {
           ...{
-            options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-            ),
             size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            workers: faker.number.int(),
           },
         },
         user_defined: {
@@ -2783,10 +2782,9 @@ export const getPostSchedulesResponseMock = (
               },
               'stress-mem': {
                 ...{
-                  options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
-                  ),
                   size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  workers: faker.number.int(),
                 },
               },
               user_defined: {
@@ -3887,10 +3885,9 @@ export const getPostSchedulesResponseMock = (
                   },
                   'stress-mem': {
                     ...{
-                      options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-                        faker.string.alpha({ length: { min: 10, max: 20 } }),
-                      ),
                       size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      workers: faker.number.int(),
                     },
                   },
                   user_defined: {
@@ -6701,10 +6698,9 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
       },
       'stress-mem': {
         ...{
-          options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-          ),
           size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          workers: faker.number.int(),
         },
       },
       user_defined: {
@@ -7782,10 +7778,9 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
           },
           'stress-mem': {
             ...{
-              options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-              ),
               size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              workers: faker.number.int(),
             },
           },
           user_defined: {

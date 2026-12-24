@@ -432,7 +432,7 @@ func Test_validateEmbeddedChaos(t *testing.T) {
 				},
 			},
 			want: field.ErrorList{
-				field.Invalid(templatesPath.Child(string(TypePodChaos)), nil, fmt.Sprintf("the value of chaos %s is required", string(TypePodChaos))),
+				field.Invalid(templatesPath.Child("podChaos"), nil, fmt.Sprintf("the value of chaos %s is required", string(TypePodChaos))),
 			},
 		},
 		{

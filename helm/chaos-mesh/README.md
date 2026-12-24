@@ -91,7 +91,7 @@ The target chart checks the live cluster during Helm rendering, including the fi
 - Let workflows finish or abort them and wait for their children to finish. Pause or finish experiments and verify recovery before retrying. If a pod-level resource still has rules or an error, investigate its source experiment and controller logs. Leave internal resources and finalizers to the controllers.
 - Keep completed runs and successfully recovered experiments. Standalone StatusChecks can resume after a controller restart and do not block upgrades. Samples may be missed during the rollout.
 
-The Helm identity needs `list` access to all experiment kinds, Schedules, Workflows, WorkflowNodes, PodIOChaos, PodHttpChaos and PodNetworkChaos in the current and requested controller scopes. A cluster-wide scope includes resources from other installations. For a namespace-scoped target, Helm also needs `get` access to the current `chaos-controller-manager` Deployment in the release namespace. If the check cannot read a required resource, verify API availability, CRDs and permissions, then retry.
+The Helm identity needs `list` access to all experiment kinds, Schedules, Workflows, WorkflowNodes, PodIOChaos, PodHttpChaos and PodNetworkChaos in the configured controller scope. A cluster-wide scope includes resources from other installations. If the check cannot read a required resource, verify API availability, CRDs and permissions, then retry.
 
 For an emergency upgrade, append `--set skipCheckForRevision=N` to the same command with your normal values. **Running faults may stop.** Use the revision shown in the error or add one to the latest revision in `helm history`, including failed revisions. Helm may retain this value with `--reuse-values`. It only matches that revision, including retries before Helm records it. Keep it out of persistent values files.
 
@@ -296,7 +296,7 @@ For an OIDC provider that uses a private CA, set `dashboard.oidcSecurityMode.caB
 
 Helm issues the daemon server and controller client certificates together. The initial self-signed CA also signs the default webhook certificate. You can supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together for the webhook. Subsequent webhook issuance is independent of the daemon pair. The controller and the separate Chaosd client may still change on upgrade.
 
-Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair if the checksum of both Secrets' data and the five-year expiry recorded on the server Secret still match and the expiry has not passed. This detects changes to chart-issued credentials. Helm cannot validate arbitrary X.509 chains. Protect write access to the Secrets and annotations. Missing, modified, expired or legacy pairs without this metadata are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
+Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair when both Secrets exist and contain `ca.crt`, `tls.crt`, and `tls.key`. Missing or incomplete pairs are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
 
 **Plan a maintenance window for the first upgrade.** Removing the old random Pod annotation can roll the daemon once. Use a daemon image with certificate reload support before relying on in-place updates. Changing the image, arguments or mounted Secret names still changes the Pod template. Follow the [upgrade safety check](#upgrade-safety-check) even for configuration-only upgrades.
 
