@@ -16,6 +16,9 @@
 package v1alpha1
 
 import (
+	"reflect"
+	"strings"
+
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	gw "github.com/chaos-mesh/chaos-mesh/api/genericwebhook"
@@ -27,19 +30,39 @@ type ScheduleItem struct {
 	Workflow *WorkflowSpec `json:"workflow,omitempty"`
 }
 
+// Use the serialized field name in errors for both Workflow and Schedule templates.
+func embeddedChaosPath(path *field.Path, kind string) *field.Path {
+	member, ok := reflect.TypeFor[EmbedChaos]().FieldByName(kind)
+	if !ok {
+		return path.Child("type")
+	}
+	name, _, _ := strings.Cut(member.Tag.Get("json"), ",")
+	return path.Child(name)
+}
+
 func (in EmbedChaos) Validate(path *field.Path, chaosType string) field.ErrorList {
-	var allErrors field.ErrorList
-	root, err := in.SpawnNewObject(TemplateType(chaosType))
+	specPath := embeddedChaosPath(path, chaosType)
+	// ScheduleItem checks that the selected spec exists before dereferencing it.
+	item := ScheduleItem{EmbedChaos: in}
+	child, err := item.SpawnNewObject(ScheduleTemplateType(chaosType))
 	if err != nil {
-		allErrors = append(allErrors, field.Invalid(path, in, err.Error()))
-		return allErrors
+		return field.ErrorList{field.Invalid(specPath, field.OmitValueType{}, err.Error())}
 	}
 
-	gw.Default(root)
-	err = in.RestoreChaosSpec(root)
-	if err != nil {
-		allErrors = append(allErrors, field.Invalid(path, in, err.Error()))
-		return allErrors
+	// Default a copy so validation never writes child defaults into a reusable template.
+	root := child.DeepCopyObject()
+	if pm, ok := root.(*PhysicalMachineChaos); ok {
+		if pm.Spec.UID != nil {
+			return field.ErrorList{field.Forbidden(specPath.Child("uid"), "omit uid so each experiment gets a new UUID")}
+		}
+		pm.Spec.Default(&pm.Spec, nil)
+	} else {
+		gw.Default(root)
 	}
-	return gw.Validate(root)
+
+	errs := gw.Validate(root)
+	for _, err := range errs {
+		err.Field = specPath.String() + strings.TrimPrefix(err.Field, "Spec")
+	}
+	return errs
 }

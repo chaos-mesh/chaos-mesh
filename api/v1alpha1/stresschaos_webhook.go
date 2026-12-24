@@ -32,13 +32,14 @@ import (
 
 // Validate checks the stressors that this experiment will run.
 func (in *StressChaosSpec) Validate(_ any, path *field.Path) field.ErrorList {
-	if len(in.StressngStressors) == 0 && in.Stressors == nil {
+	raw := strings.TrimSpace(in.StressngStressors)
+	if raw == "" && in.Stressors == nil {
 		return field.ErrorList{
 			field.Invalid(path, in, "missing stressors"),
 		}
 	}
 	if in.Stressors != nil && in.Stressors.MemoryStressor != nil {
-		if err := in.Stressors.MemoryStressor.ValidateSize(path.Child("stressors", "memory"), in.StressngStressors == ""); err != nil {
+		if err := in.Stressors.MemoryStressor.ValidateSize(path.Child("stressors", "memory"), raw == ""); err != nil {
 			return field.ErrorList{err}
 		}
 	}

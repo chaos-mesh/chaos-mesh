@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"time"
 
 	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -44,14 +45,15 @@ func (in *Workflow) ValidateCreate(_ context.Context, obj runtime.Object) (admis
 	}
 	workflowlog.Info("validate create", "name", typedObj.GetName())
 
-	var allErrs field.ErrorList
-	specPath := field.NewPath("spec")
-	allErrs = append(allErrs, entryMustExists(specPath.Child("entry"), typedObj.Spec.Entry, typedObj.Spec.Templates)...)
-	allErrs = append(allErrs, validateTemplates(specPath.Child("templates"), typedObj.Spec.Templates)...)
-	if len(allErrs) > 0 {
-		return nil, errors.New(allErrs.ToAggregate().Error())
+	return nil, gw.Aggregate(typedObj.Spec.validate(field.NewPath("spec")))
+}
+
+func (spec *WorkflowSpec) validate(path *field.Path) field.ErrorList {
+	if spec == nil {
+		return field.ErrorList{field.Required(path, "workflow is required")}
 	}
-	return nil, nil
+	errs := entryMustExists(path.Child("entry"), spec.Entry, spec.Templates)
+	return append(errs, validateTemplates(path.Child("templates"), spec.Templates)...)
 }
 
 func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, newObj runtime.Object) (admission.Warnings, error) {
@@ -130,11 +132,17 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, field.Invalid(path.Child("name"), template.Name, fmt.Sprintf("field name must be DNS-1123 subdomain, %s", errs)))
 	}
 
-	// template name could not be duplicated
+	if template.Deadline != nil {
+		if d, err := time.ParseDuration(*template.Deadline); err != nil {
+			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, err.Error()))
+		} else if d <= 0 {
+			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, "deadline must be positive"))
+		}
+	}
 
 	switch templateType := template.Type; {
 	case templateType == TypeSuspend:
-		if template.Deadline == nil || len(*template.Deadline) == 0 {
+		if template.Deadline == nil {
 			result = append(result, field.Invalid(path.Child("deadline"), template.Deadline, "deadline in template with type Suspend could not be empty"))
 		}
 		result = append(result, shouldBeNoTask(path, template)...)
@@ -151,6 +159,12 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
 	case templateType == TypeSchedule:
+		if template.Schedule == nil {
+			result = append(result, field.Required(path.Child("schedule"), "schedule is required"))
+		} else {
+			s := template.Schedule
+			result = append(result, validateSchedule(path.Child("schedule"), s.Schedule, s.Type, ScheduleItem{EmbedChaos: s.EmbedChaos}, false)...)
+		}
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
@@ -222,12 +236,12 @@ func templateMustExists(templateName string, path *field.Path, template []Templa
 
 func validateEmbeddedChaos(path *field.Path, template Template) field.ErrorList {
 	if template.EmbedChaos == nil {
-		return field.ErrorList{field.Invalid(path.Child(string(template.Type)), nil, fmt.Sprintf("the value of chaos %s is required", template.Type))}
+		return field.ErrorList{field.Invalid(embeddedChaosPath(path, string(template.Type)), nil, fmt.Sprintf("the value of chaos %s is required", template.Type))}
 	}
 
 	spec := reflect.ValueOf(template.EmbedChaos).Elem().FieldByName(string(template.Type))
 	if !spec.IsValid() || spec.IsNil() {
-		return field.ErrorList{field.Invalid(path.Child(string(template.Type)), nil, fmt.Sprintf("parse workflow field error: missing chaos spec %s", template.Type))}
+		return field.ErrorList{field.Invalid(embeddedChaosPath(path, string(template.Type)), nil, fmt.Sprintf("parse workflow field error: missing chaos spec %s", template.Type))}
 	}
 
 	var result field.ErrorList
