@@ -72,7 +72,7 @@ func (impl *SelectImpl) Select(ctx context.Context, physicalMachineSelector *v1a
 		return []*PhysicalMachine{}, nil
 	}
 
-	physicalMachines, err := SelectAndFilterPhysicalMachines(ctx, impl.c, impl.r, physicalMachineSelector, impl.ClusterScoped, impl.TargetNamespace, impl.EnableFilterNamespace, impl.logger)
+	physicalMachines, err := selectWithOptions(ctx, impl.c, impl.r, physicalMachineSelector, impl.Option, impl.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -88,17 +88,19 @@ func New(params Params, logger logr.Logger) *SelectImpl {
 	return &SelectImpl{
 		params.Client,
 		params.Reader,
-		generic.Option{
-			ClusterScoped:         config.ControllerCfg.ClusterScoped,
-			TargetNamespace:       config.ControllerCfg.TargetNamespace,
-			EnableFilterNamespace: config.ControllerCfg.EnableFilterNamespace,
-		},
+		generic.NewOption(config.ControllerCfg),
 		logger.WithName("physical-machine-selector"),
 	}
 }
 
 // SelectAndFilterPhysicalMachines returns the list of physical machines that filtered by selector and SelectorMode
 func SelectAndFilterPhysicalMachines(ctx context.Context, c client.Client, r client.Reader, spec *v1alpha1.PhysicalMachineSelector, clusterScoped bool, targetNamespace string, enableFilterNamespace bool, logger logr.Logger) ([]*PhysicalMachine, error) {
+	return selectWithOptions(ctx, c, r, spec, generic.Option{
+		ClusterScoped: clusterScoped, TargetNamespace: targetNamespace, EnableFilterNamespace: enableFilterNamespace,
+	}, logger)
+}
+
+func selectWithOptions(ctx context.Context, c client.Client, r client.Reader, spec *v1alpha1.PhysicalMachineSelector, option generic.Option, logger logr.Logger) ([]*PhysicalMachine, error) {
 	if len(spec.Address) > 0 {
 		var result []*PhysicalMachine
 		for _, address := range spec.Address {
@@ -109,7 +111,7 @@ func SelectAndFilterPhysicalMachines(ctx context.Context, c client.Client, r cli
 		return result, nil
 	}
 
-	physicalMachines, err := SelectPhysicalMachines(ctx, c, r, spec.Selector, clusterScoped, targetNamespace, enableFilterNamespace, logger)
+	physicalMachines, err := selectPhysicalMachines(ctx, c, r, spec.Selector, option, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -131,21 +133,28 @@ func SelectAndFilterPhysicalMachines(ctx context.Context, c client.Client, r cli
 func SelectPhysicalMachines(ctx context.Context, c client.Client, r client.Reader,
 	selector v1alpha1.PhysicalMachineSelectorSpec,
 	clusterScoped bool, targetNamespace string, enableFilterNamespace bool, logger logr.Logger) ([]v1alpha1.PhysicalMachine, error) {
+	return selectPhysicalMachines(ctx, c, r, selector, generic.Option{
+		ClusterScoped: clusterScoped, TargetNamespace: targetNamespace, EnableFilterNamespace: enableFilterNamespace,
+	}, logger)
+}
+
+func selectPhysicalMachines(ctx context.Context, c client.Client, r client.Reader,
+	selector v1alpha1.PhysicalMachineSelectorSpec,
+	option generic.Option, logger logr.Logger) ([]v1alpha1.PhysicalMachine, error) {
 	if len(selector.PhysicalMachines) > 0 {
-		return selectSpecifiedPhysicalMachines(ctx, c, selector, clusterScoped, targetNamespace, enableFilterNamespace, logger)
+		return selectSpecifiedPhysicalMachines(ctx, c, selector, option, logger)
 	}
 
+	if len(selector.Namespaces) == 0 {
+		selector.Namespaces = option.InjectionNamespaces
+	}
 	selectorRegistry := newSelectorRegistry()
-	selectorChain, err := registry.Parse(selectorRegistry, selector.GenericSelectorSpec, generic.Option{
-		ClusterScoped:         clusterScoped,
-		TargetNamespace:       targetNamespace,
-		EnableFilterNamespace: enableFilterNamespace,
-	})
+	selectorChain, err := registry.Parse(selectorRegistry, selector.GenericSelectorSpec, option)
 	if err != nil {
 		return nil, err
 	}
 
-	return listPhysicalMachines(ctx, c, r, selector, selectorChain, enableFilterNamespace, logger)
+	return listPhysicalMachines(ctx, c, r, selector, selectorChain, option.EnableFilterNamespace, logger)
 }
 
 func listPhysicalMachines(ctx context.Context, c client.Client, r client.Reader, spec v1alpha1.PhysicalMachineSelectorSpec,
@@ -216,26 +225,18 @@ func newSelectorRegistry() registry.Registry {
 }
 
 func selectSpecifiedPhysicalMachines(ctx context.Context, c client.Client, spec v1alpha1.PhysicalMachineSelectorSpec,
-	clusterScoped bool, targetNamespace string, enableFilterNamespace bool, logger logr.Logger) ([]v1alpha1.PhysicalMachine, error) {
+	option generic.Option, logger logr.Logger) ([]v1alpha1.PhysicalMachine, error) {
 	var physicalMachines []v1alpha1.PhysicalMachine
-	namespaceCheck := make(map[string]bool)
 
 	for ns, names := range spec.PhysicalMachines {
-		if !clusterScoped {
-			if targetNamespace != ns {
-				logger.Info("skip namespace because ns is out of scope within namespace scoped mode", "namespace", ns)
-				continue
-			}
+		if err := genericnamespace.ValidateInjection(ns, option.InjectionNamespaces); err != nil {
+			return nil, err
 		}
-		if enableFilterNamespace {
-			allow, ok := namespaceCheck[ns]
-			if !ok {
-				allow = genericnamespace.CheckNamespace(ctx, c, ns, logger)
-				namespaceCheck[ns] = allow
-			}
-			if !allow {
-				continue
-			}
+		if option.InjectionNamespaces == nil && !option.ClusterScoped && option.TargetNamespace != ns {
+			continue
+		}
+		if option.EnableFilterNamespace && !genericnamespace.CheckNamespace(ctx, c, ns, logger) {
+			continue
 		}
 		for _, name := range names {
 			var physicalMachine v1alpha1.PhysicalMachine

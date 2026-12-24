@@ -20,6 +20,8 @@ import (
 	"context"
 
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/chaos-mesh/chaos-mesh/pkg/config"
 )
 
 const InjectAnnotationKey = "chaos-mesh.org/inject"
@@ -28,6 +30,16 @@ type Option struct {
 	ClusterScoped         bool
 	TargetNamespace       string
 	EnableFilterNamespace bool
+	InjectionNamespaces   []string
+}
+
+func NewOption(cfg *config.ChaosControllerConfig) Option {
+	return Option{
+		ClusterScoped:         cfg.ClusterScoped,
+		TargetNamespace:       cfg.TargetNamespace,
+		EnableFilterNamespace: cfg.EnableFilterNamespace,
+		InjectionNamespaces:   cfg.InjectionNamespaces,
+	}
 }
 
 type ListFunc func(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error

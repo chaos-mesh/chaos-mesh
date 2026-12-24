@@ -47,7 +47,7 @@ func (c *Container) Id() string {
 }
 
 func (impl *SelectImpl) Select(ctx context.Context, cs *v1alpha1.ContainerSelector) ([]*Container, error) {
-	pods, err := pod.SelectAndFilterPods(ctx, impl.c, impl.r, &cs.PodSelector, impl.ClusterScoped, impl.TargetNamespace, impl.EnableFilterNamespace)
+	pods, err := pod.SelectWithOptions(ctx, impl.c, impl.r, &cs.PodSelector, impl.Option)
 	if err != nil {
 		return nil, err
 	}
@@ -103,10 +103,6 @@ func New(params Params) *SelectImpl {
 	return &SelectImpl{
 		params.Client,
 		params.Reader,
-		generic.Option{
-			ClusterScoped:         config.ControllerCfg.ClusterScoped,
-			TargetNamespace:       config.ControllerCfg.TargetNamespace,
-			EnableFilterNamespace: config.ControllerCfg.EnableFilterNamespace,
-		},
+		generic.NewOption(config.ControllerCfg),
 	}
 }

@@ -18,6 +18,7 @@ package namespace
 
 import (
 	"context"
+	"slices"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
@@ -39,7 +40,7 @@ type namespaceSelector struct {
 var _ generic.Selector = &namespaceSelector{}
 
 func (s *namespaceSelector) ListOption() client.ListOption {
-	if !s.ClusterScoped {
+	if !s.ClusterScoped && s.InjectionNamespaces == nil {
 		return client.InNamespace(s.TargetNamespace)
 	}
 	return nil
@@ -50,35 +51,39 @@ func (s *namespaceSelector) ListFunc(_ client.Reader) generic.ListFunc {
 }
 
 func (s *namespaceSelector) Match(obj client.Object) bool {
-	if len(s.namespaces) == 0 {
-		return true
-	}
-
-	for _, namespace := range s.namespaces {
-		if namespace == obj.GetNamespace() {
-			return true
-		}
-	}
-	return false
+	return len(s.namespaces) == 0 || slices.Contains(s.namespaces, obj.GetNamespace())
 }
 
 func New(spec v1alpha1.GenericSelectorSpec, option generic.Option) (generic.Selector, error) {
-	if !option.ClusterScoped {
-		if len(spec.Namespaces) > 1 {
-			return nil, errors.New("could NOT use more than 1 namespace selector within namespace scoped mode")
-		} else if len(spec.Namespaces) == 1 {
-			if spec.Namespaces[0] != option.TargetNamespace {
-				return nil, errors.Errorf("could NOT list pods from out of scoped namespace: %s", spec.Namespaces[0])
+	if option.InjectionNamespaces != nil {
+		if len(option.InjectionNamespaces) == 0 {
+			return nil, errors.New("injection is disabled in all namespaces")
+		}
+		if len(spec.Namespaces) == 0 {
+			spec.Namespaces = option.InjectionNamespaces
+		}
+		for _, ns := range spec.Namespaces {
+			if err := ValidateInjection(ns, option.InjectionNamespaces); err != nil {
+				return nil, err
 			}
 		}
+	} else if !option.ClusterScoped {
+		if len(spec.Namespaces) > 1 {
+			return nil, errors.New("could NOT use more than 1 namespace selector within namespace scoped mode")
+		}
+		if len(spec.Namespaces) == 1 && spec.Namespaces[0] != option.TargetNamespace {
+			return nil, errors.Errorf("could NOT list pods from out of scoped namespace: %s", spec.Namespaces[0])
+		}
 	}
+	return &namespaceSelector{Option: option, namespaces: spec.Namespaces}, nil
+}
 
-	return &namespaceSelector{
-		ClusterScoped:         option.ClusterScoped,
-		TargetNamespace:       option.TargetNamespace,
-		EnableFilterNamespace: option.EnableFilterNamespace,
-		namespaces:            spec.Namespaces,
-	}, nil
+// ValidateInjection checks the optional deployment allowlist independently of annotation filtering.
+func ValidateInjection(ns string, allowed []string) error {
+	if allowed != nil && !slices.Contains(allowed, ns) {
+		return errors.Errorf("injection is not allowed in namespace %q", ns)
+	}
+	return nil
 }
 
 func CheckNamespace(ctx context.Context, c client.Client, namespace string, logger logr.Logger) bool {

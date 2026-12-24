@@ -523,3 +523,48 @@ func TestCheckPodMeetSelector(t *testing.T) {
 		g.Expect(meet).To(Equal(tc.expectedValue), tc.name)
 	}
 }
+
+func TestInjectionNamespaces(t *testing.T) {
+	g := NewWithT(t)
+	ctx := t.Context()
+	var objects []client.Object
+	for _, name := range []string{"team-a", "team-b", "team-c"} {
+		ns := &v1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}
+		if name != "team-c" {
+			ns.Annotations = map[string]string{generic.InjectAnnotationKey: "enabled"}
+		}
+		objects = append(objects, ns, &v1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: "app"}, Status: v1.PodStatus{Phase: v1.PodRunning}})
+	}
+	kube := fake.NewClientBuilder().WithObjects(objects...).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			options := (&client.ListOptions{}).ApplyOptions(opts)
+			g.Expect(options.Namespace).To(BeElementOf("team-b", "team-c"))
+			return c.List(ctx, list, opts...)
+		},
+	}).Build()
+	selection := &SelectImpl{c: kube, r: kube, Option: generic.Option{
+		TargetNamespace: "team-a", InjectionNamespaces: []string{"team-b", "team-c"},
+	}}
+	all := &v1alpha1.PodSelector{Mode: v1alpha1.AllMode}
+	g.Expect(selection.Select(ctx, all)).To(HaveLen(2))
+	selection.EnableFilterNamespace = true
+	for _, namespaces := range [][]string{nil, {"team-b", "team-c"}} {
+		all.Selector.Namespaces = namespaces
+		pods, err := selection.Select(ctx, all)
+		g.Expect(err).NotTo(HaveOccurred())
+		g.Expect(pods).To(HaveLen(1))
+		g.Expect(pods[0].Id()).To(Equal("team-b/app"))
+	}
+	all.Selector.Namespaces = []string{"team-a", "team-b"}
+	_, err := selection.Select(ctx, all)
+	g.Expect(err).To(MatchError(ContainSubstring("team-a")))
+	all.Selector.Pods = map[string][]string{"team-b": {"app"}, "team-c": {"app"}}
+	g.Expect(selection.Select(ctx, all)).To(HaveLen(1))
+	all.Selector.Pods["team-a"] = []string{"app"}
+	_, err = selection.Select(ctx, all)
+	g.Expect(err).To(MatchError(ContainSubstring("team-a")))
+
+	selection.InjectionNamespaces = []string{}
+	_, err = selection.Select(ctx, &v1alpha1.PodSelector{Mode: v1alpha1.AllMode})
+	g.Expect(err).To(HaveOccurred())
+}
