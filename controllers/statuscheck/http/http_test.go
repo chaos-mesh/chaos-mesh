@@ -16,6 +16,8 @@
 package http
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -163,5 +165,40 @@ func Test_validateExpressionSkippedOnStatusCodeMismatch(t *testing.T) {
 	ok, reason, err := validate(logr.Discard(), criteria, response{statusCode: 500, body: "{}"})
 	if err != nil || ok || reason != "unexpected status code: 500" {
 		t.Errorf("got ok: %t reason: %q err: %v", ok, reason, err)
+	}
+}
+
+func TestDoHTTPRequestResponseBody(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		contentLength string
+		wantOK        bool
+	}{
+		{name: "complete", contentLength: "15", wantOK: true},
+		{name: "truncated", contentLength: "100"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", tc.contentLength)
+				w.WriteHeader(http.StatusOK)
+				if _, err := w.Write([]byte(`{"status":"ok"}`)); err != nil {
+					t.Errorf("write response: %v", err)
+				}
+			}))
+			defer server.Close()
+			executor := &Executor{logger: logr.Discard()}
+			for _, criteria := range []v1alpha1.HTTPCriteria{
+				{StatusCode: "200"},
+				{StatusCode: "200", Expression: `response.status == "ok"`},
+			} {
+				ok, reason, err := executor.DoHTTPRequest(server.Client(), server.URL, http.MethodGet, nil, nil, criteria)
+				if err != nil || ok != tc.wantOK {
+					t.Errorf("criteria %+v: got ok=%t reason=%q err=%v; want ok=%t and nil internal error", criteria, ok, reason, err, tc.wantOK)
+				}
+				if !tc.wantOK && !strings.Contains(reason, "read response body") {
+					t.Errorf("criteria %+v: missing body read failure reason: %q", criteria, reason)
+				}
+			}
+		})
 	}
 }
