@@ -107,7 +107,7 @@ func TestComputeLifecycle(t *testing.T) {
 	targets, err := gcp.New().Select(ctx, &selector)
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(targets).To(HaveLen(1))
-	records := []*v1alpha1.Record{{Id: targets[0].Id()}}
+	records := []*v1alpha1.Record{{Id: targets[0].Id(), Phase: v1alpha1.Injected}}
 	invalid := []*v1alpha1.Record{{Id: "invalid"}}
 
 	for _, tc := range []struct {
@@ -160,6 +160,7 @@ func TestComputeLifecycle(t *testing.T) {
 		for _, failure := range []string{instancePath, instancePath + "/detachDisk", instancePath + "/attachDisk"} {
 			setDenied(failure)
 			if failure == instancePath+"/attachDisk" {
+				g.Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
 				phase, err := impl.Recover(ctx, 0, records, chaos)
 				g.Expect(err).To(MatchError(ContainSubstring("permission denied")))
 				g.Expect(phase).To(Equal(v1alpha1.Injected))

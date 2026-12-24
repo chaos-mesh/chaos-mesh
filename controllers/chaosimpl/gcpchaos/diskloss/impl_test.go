@@ -16,6 +16,7 @@
 package diskloss
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -41,7 +42,7 @@ func TestDiskLossMultipleDisks(t *testing.T) {
 		{DeviceName: "disk-b", Source: "disks/disk-b", Mode: "READ_WRITE"},
 	}
 	attached := append([]*compute.AttachedDisk{}, original...)
-	denyDetach := false
+	denied := ""
 
 	// Like Compute Engine, the server refuses to attach a disk that is already attached.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,11 +53,11 @@ func TestDiskLossMultipleDisks(t *testing.T) {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/detachDisk"):
-			if denyDetach {
-				fail("detach denied")
+			name := r.URL.Query().Get("deviceName")
+			if denied == "detach "+name {
+				fail(denied + " denied")
 				return
 			}
-			name := r.URL.Query().Get("deviceName")
 			for i, disk := range attached {
 				if disk.DeviceName == name {
 					attached = append(attached[:i:i], attached[i+1:]...)
@@ -68,6 +69,10 @@ func TestDiskLossMultipleDisks(t *testing.T) {
 			disk := &compute.AttachedDisk{}
 			if err := json.NewDecoder(r.Body).Decode(disk); err != nil {
 				t.Errorf("decode attached disk: %v", err)
+			}
+			if denied == "attach "+disk.DeviceName {
+				fail(denied + " denied")
+				return
 			}
 			for _, existing := range attached {
 				if existing.DeviceName == disk.DeviceName {
@@ -93,18 +98,50 @@ func TestDiskLossMultipleDisks(t *testing.T) {
 	chaos := &v1alpha1.GCPChaos{Spec: v1alpha1.GCPChaosSpec{Action: v1alpha1.DiskLoss}}
 	impl := NewImpl(fake.NewClientBuilder().Build(), logr.Discard())
 
-	denyDetach = true
-	_, err = impl.Apply(t.Context(), 0, records, chaos)
-	g.Expect(err).To(MatchError(ContainSubstring("detach denied")))
-	denyDetach = false
+	// Like the records controller, each step saves the returned phase, also after an error.
+	step := func(run func(context.Context, int, []*v1alpha1.Record, v1alpha1.InnerObject) (v1alpha1.Phase, error)) error {
+		var err error
+		records[0].Phase, err = run(t.Context(), 0, records, chaos)
+		return err
+	}
+
+	// Nothing is detached, so there is nothing to recover.
+	denied = "detach disk-a"
+	g.Expect(step(impl.Apply)).To(MatchError(ContainSubstring("detach disk-a denied")))
+	g.Expect(records[0].Phase).To(Equal(v1alpha1.NotInjected))
+	g.Expect(attached).To(Equal(original))
+
+	// Only disk-a is detached. The phase makes the controller recover, both to retry and to stop.
+	denied = "detach disk-b"
+	g.Expect(step(impl.Apply)).To(MatchError(ContainSubstring("detach disk-b denied")))
+	g.Expect(records[0].Phase).To(Equal(partiallyDetached))
+	g.Expect(attached).To(Equal(original[1:]))
+
+	denied = "attach disk-a"
+	g.Expect(step(impl.Recover)).To(MatchError(ContainSubstring("attach disk-a denied")))
+	g.Expect(records[0].Phase).To(Equal(partiallyDetached))
+
+	denied = ""
+	g.Expect(step(impl.Recover)).To(Succeed())
+	g.Expect(records[0].Phase).To(Equal(v1alpha1.NotInjected))
+	g.Expect(attached).To(ConsistOf(original))
 
 	// The second round is what pausing and resuming the experiment does.
 	for range 2 {
-		g.Expect(impl.Apply(t.Context(), 0, records, chaos)).To(Equal(v1alpha1.Injected))
+		g.Expect(step(impl.Apply)).To(Succeed())
+		g.Expect(records[0].Phase).To(Equal(v1alpha1.Injected))
 		g.Expect(chaos.Status.AttachedDisksStrings).To(HaveLen(2))
 		g.Expect(attached).To(BeEmpty())
 
-		g.Expect(impl.Recover(t.Context(), 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		// A retry attaches only the disk that is still missing.
+		denied = "attach disk-b"
+		g.Expect(step(impl.Recover)).To(MatchError(ContainSubstring("attach disk-b denied")))
+		g.Expect(records[0].Phase).To(Equal(partiallyDetached))
+		g.Expect(attached).To(Equal(original[:1]))
+
+		denied = ""
+		g.Expect(step(impl.Recover)).To(Succeed())
+		g.Expect(records[0].Phase).To(Equal(v1alpha1.NotInjected))
 		g.Expect(attached).To(Equal(original))
 	}
 }
