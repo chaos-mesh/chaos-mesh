@@ -41,7 +41,13 @@ var _ = Describe("Workflow admission", func() {
 						ContainerSelector: ContainerSelector{PodSelector: PodSelector{Mode: OneMode}},
 					}},
 				}},
-				{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{}},
+				{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{
+					Type: TypeHTTP,
+					EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+						RequestUrl: "http://example.com/healthz",
+						Criteria:   HTTPCriteria{StatusCode: "200"},
+					}},
+				}},
 				{Name: "wait", Type: TypeSuspend, Deadline: &deadline},
 			},
 		}}
@@ -54,6 +60,23 @@ var _ = Describe("Workflow admission", func() {
 		Expect(admission.ValidateUpdate(ctx, workflow, invalid)).Error().To(MatchError(ContainSubstring("spec.templates[0].children[0]")))
 	})
 
+	It("allows metadata-only updates of a workflow admitted with an invalid spec", func() {
+		legacy := &Workflow{Spec: WorkflowSpec{
+			Entry:     "check",
+			Templates: []Template{{Name: "check", Type: TypeStatusCheck}},
+		}}
+		Expect(admission.ValidateCreate(ctx, legacy)).Error().To(HaveOccurred())
+
+		cleaned := legacy.DeepCopy()
+		cleaned.Finalizers = []string{"example.com/finalizer"}
+		Expect(admission.ValidateUpdate(ctx, legacy, cleaned)).Error().NotTo(HaveOccurred())
+
+		changed := legacy.DeepCopy()
+		changed.Spec.Templates[0].Name = "other"
+		changed.Spec.Entry = "other"
+		Expect(admission.ValidateUpdate(ctx, legacy, changed)).Error().To(HaveOccurred())
+	})
+
 	DescribeTable("rejects malformed templates during creation",
 		func(template Template, message string) {
 			workflow := &Workflow{Spec: WorkflowSpec{Entry: template.Name, Templates: []Template{template}}}
@@ -64,11 +87,46 @@ var _ = Describe("Workflow admission", func() {
 		Entry("unrecognized type", Template{Name: "step", Type: "Unsupported"}, "unrecognized template type"),
 		Entry("missing embedded chaos", Template{Name: "experiment", Type: TypePodChaos}, "the value of chaos PodChaos is required"),
 		Entry("missing spec for the selected chaos", Template{Name: "experiment", Type: TypePodChaos, EmbedChaos: &EmbedChaos{}}, "missing chaos spec PodChaos"),
+		Entry("status check without a spec", Template{Name: "check", Type: TypeStatusCheck}, "the value of statusCheck is required"),
+		Entry("status check with an unknown type", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: "TCP"},
+		}, "unrecognized type: TCP"),
+		Entry("http status check without http details", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: TypeHTTP},
+		}, "the detail of http status check is required"),
+		Entry("http status check with an invalid url", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{
+				Type: TypeHTTP,
+				EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+					RequestUrl: "not a url",
+					Criteria:   HTTPCriteria{StatusCode: "200"},
+				}},
+			},
+		}, "invalid http request url"),
+		Entry("http status check with an invalid status code", Template{
+			Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{
+				Type: TypeHTTP,
+				EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+					RequestUrl: "http://example.com/healthz",
+					Criteria:   HTTPCriteria{StatusCode: "abc"},
+				}},
+			},
+		}, "incorrect status code format"),
 		Entry("container kill without a container name", Template{
 			Name: "experiment", Type: TypePodChaos,
 			EmbedChaos: &EmbedChaos{PodChaos: &PodChaosSpec{Action: ContainerKillAction}},
 		}, "containerNames"),
 	)
+
+	It("reports status check errors under the template's statusCheck path", func() {
+		workflow := &Workflow{Spec: WorkflowSpec{Entry: "entry", Templates: []Template{
+			{Name: "entry", Type: TypeSerial, Children: []string{"check"}},
+			{Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: TypeHTTP}},
+		}}}
+		_, err := admission.ValidateCreate(ctx, workflow)
+		Expect(err).To(MatchError(ContainSubstring("spec.templates[1].statusCheck.http")))
+		Expect(err).NotTo(MatchError(ContainSubstring("Spec.http")))
+	})
 
 	It("rejects objects of the wrong kind for every admission operation", func() {
 		pod := &corev1.Pod{}
