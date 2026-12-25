@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24.22.1-bookworm-slim AS node-runtime
+FROM node:24.22.1-trixie-slim AS node-runtime
 
-FROM golang:1.27.5-bookworm AS go-runtime
+FROM golang:1.27.5-trixie AS go-runtime
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -15,7 +15,7 @@ ARG HTTP_PROXY
 ENV http_proxy=$HTTP_PROXY
 ENV https_proxy=$HTTPS_PROXY
 
-RUN --mount=type=cache,id=chaos-mesh-debian-bookworm-apt-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+RUN --mount=type=cache,id=chaos-mesh-debian-trixie-apt-${TARGETARCH},target=/var/cache/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
     apt-get -o Acquire::Retries=3 install -y build-essential ca-certificates curl git pkg-config libfuse-dev fuse libatomic1 python3 && \
