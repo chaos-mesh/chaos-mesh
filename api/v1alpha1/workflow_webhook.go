@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -44,14 +46,15 @@ func (in *Workflow) ValidateCreate(_ context.Context, obj runtime.Object) (admis
 	}
 	workflowlog.Info("validate create", "name", typedObj.GetName())
 
-	var allErrs field.ErrorList
-	specPath := field.NewPath("spec")
-	allErrs = append(allErrs, entryMustExists(specPath.Child("entry"), typedObj.Spec.Entry, typedObj.Spec.Templates)...)
-	allErrs = append(allErrs, validateTemplates(specPath.Child("templates"), typedObj.Spec.Templates)...)
-	if len(allErrs) > 0 {
-		return nil, errors.New(allErrs.ToAggregate().Error())
+	return nil, gw.Aggregate(typedObj.Spec.validate(field.NewPath("spec")))
+}
+
+func (spec *WorkflowSpec) validate(path *field.Path) field.ErrorList {
+	if spec == nil {
+		return field.ErrorList{field.Required(path, "workflow is required")}
 	}
-	return nil, nil
+	errs := entryMustExists(path.Child("entry"), spec.Entry, spec.Templates)
+	return append(errs, validateTemplates(path.Child("templates"), spec.Templates)...)
 }
 
 func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, newObj runtime.Object) (admission.Warnings, error) {
@@ -66,6 +69,11 @@ func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, n
 	}
 
 	workflowlog.Info("validate update", "name", typedOldObj.GetName())
+	// Metadata-only updates (finalizers, labels) must keep working for a workflow
+	// that was admitted before a validation rule existed.
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
+	}
 	return in.ValidateCreate(ctx, typedNewObj)
 }
 
@@ -130,11 +138,17 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, field.Invalid(path.Child("name"), template.Name, fmt.Sprintf("field name must be DNS-1123 subdomain, %s", errs)))
 	}
 
-	// template name could not be duplicated
+	if template.Deadline != nil {
+		if d, err := time.ParseDuration(*template.Deadline); err != nil {
+			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, err.Error()))
+		} else if d <= 0 {
+			result = append(result, field.Invalid(path.Child("deadline"), *template.Deadline, "deadline must be positive"))
+		}
+	}
 
 	switch templateType := template.Type; {
 	case templateType == TypeSuspend:
-		if template.Deadline == nil || len(*template.Deadline) == 0 {
+		if template.Deadline == nil {
 			result = append(result, field.Invalid(path.Child("deadline"), template.Deadline, "deadline in template with type Suspend could not be empty"))
 		}
 		result = append(result, shouldBeNoTask(path, template)...)
@@ -151,6 +165,12 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
 	case templateType == TypeSchedule:
+		if template.Schedule == nil {
+			result = append(result, field.Required(path.Child("schedule"), "schedule is required"))
+		} else {
+			s := template.Schedule
+			result = append(result, validateSchedule(path.Child("schedule"), s.Schedule, s.Type, ScheduleItem{EmbedChaos: s.EmbedChaos}, false)...)
+		}
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
@@ -160,20 +180,18 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
 	case IsChaosTemplateType(templateType):
-		result = append(result, shouldNotSetupDurationInTheChaos(path, template)...)
-
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
-
-		result = append(result, template.EmbedChaos.Validate(path, string(templateType))...)
+		result = append(result, validateEmbeddedChaos(path, template)...)
 	case templateType == TypeStatusCheck:
 		result = append(result, shouldBeNoTask(path, template)...)
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
+		result = append(result, validateEmbeddedStatusCheck(path, template)...)
 	default:
 		result = append(result, field.Invalid(path.Child("templateType"), template.Type, fmt.Sprintf("unrecognized template type: %s", template.Type)))
 	}
@@ -223,34 +241,46 @@ func templateMustExists(templateName string, path *field.Path, template []Templa
 	return result
 }
 
-func shouldNotSetupDurationInTheChaos(path *field.Path, template Template) field.ErrorList {
-	var result field.ErrorList
-
+func validateEmbeddedChaos(path *field.Path, template Template) field.ErrorList {
 	if template.EmbedChaos == nil {
-		result = append(result, field.Invalid(path.Child(string(template.Type)), nil, fmt.Sprintf("the value of chaos %s is required", template.Type)))
-		return result
+		return field.ErrorList{field.Invalid(embeddedChaosPath(path, string(template.Type)), nil, fmt.Sprintf("the value of chaos %s is required", template.Type))}
 	}
 
 	spec := reflect.ValueOf(template.EmbedChaos).Elem().FieldByName(string(template.Type))
 	if !spec.IsValid() || spec.IsNil() {
-		result = append(result, field.Invalid(path.Child(string(template.Type)),
-			nil,
-			fmt.Sprintf("parse workflow field error: missing chaos spec %s", template.Type)))
-		return result
+		return field.ErrorList{field.Invalid(embeddedChaosPath(path, string(template.Type)), nil, fmt.Sprintf("parse workflow field error: missing chaos spec %s", template.Type))}
 	}
+
+	var result field.ErrorList
 	if commonSpec, ok := spec.Interface().(ContainsDuration); !ok {
 		result = append(result, field.Invalid(path, "", fmt.Sprintf("Chaos: %s does not implement CommonSpec", template.Type)))
 	} else {
 		duration, err := commonSpec.GetDuration()
 		if err != nil {
 			result = append(result, field.Invalid(path, "", err.Error()))
-			return result
-		}
-		if duration != nil {
+		} else if duration != nil {
 			result = append(result, field.Invalid(path, duration, "should not define duration in chaos when using Workflow, use Template#Deadline instead."))
 		}
 	}
-	return result
+	return append(result, template.EmbedChaos.Validate(path, string(template.Type))...)
+}
+
+// validateEmbeddedStatusCheck runs the same defaulting and validation the
+// StatusCheck webhook applies, so a bad spec is rejected when the Workflow is
+// applied instead of when the controller tries to create the StatusCheck.
+func validateEmbeddedStatusCheck(path *field.Path, template Template) field.ErrorList {
+	specPath := path.Child("statusCheck")
+	if template.StatusCheck == nil {
+		return field.ErrorList{field.Required(specPath, "the value of statusCheck is required")}
+	}
+
+	statusCheck := &StatusCheck{Spec: *template.StatusCheck.DeepCopy()}
+	gw.Default(statusCheck)
+	errs := gw.Validate(statusCheck)
+	for _, err := range errs {
+		err.Field = specPath.String() + strings.TrimPrefix(err.Field, "Spec")
+	}
+	return errs
 }
 
 func shouldBeNoTask(path *field.Path, template Template) field.ErrorList {

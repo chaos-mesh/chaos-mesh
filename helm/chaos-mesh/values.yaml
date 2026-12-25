@@ -19,6 +19,10 @@
 nameOverride: ""
 fullnameOverride: ""
 
+# Skip the upgrade safety check only for this Helm revision (0 keeps it enabled).
+# Running faults may stop. See the upgrade instructions before overriding.
+skipCheckForRevision: 0
+
 # Custom labels to add
 customLabels: {}
 
@@ -43,7 +47,8 @@ enableProfiling: true
 
 images:
   # images.registry is the global container registry for the images, you could replace it with your self-hosted container registry.
-  registry: "ghcr.io"
+  # cr.chaos-mesh.dev proxies ghcr.io; set it to "ghcr.io" to pull from GitHub Container Registry directly.
+  registry: "cr.chaos-mesh.dev"
   # images.tag is the global image tag (for example, semiVer with prefix v, or latest).
   tag: "latest"
 
@@ -170,10 +175,12 @@ chaosDaemon:
   # running chaosDaemon on host network
   hostNetwork: false
   # configurations about mtls.
-  # currently we do not support use specified ca and cert for mtls, it would generate the ca and certs when chaos mesh deploy by helm.
   mtls:
     # enable mtls on the grpc connection between chaos-controller-manager and chaos-daemon
     enabled: true
+    # Set both names to mount externally managed Secrets instead of issuing daemon certificates.
+    existingServerSecret: ""
+    existingClientSecret: ""
 
   # Resource profile for chaos-daemon
   # Available profiles: light, standard, intensive
@@ -213,6 +220,13 @@ chaosDaemon:
   # runtime specifies which container runtime to use. Currently
   # we only supports docker, containerd and CRI-O.
   runtime: docker
+  # iptablesMode specifies which iptables backend chaos-daemon uses.
+  # Available values: auto, legacy, nft.
+  # "auto" detects the backend used by the host at startup.
+  iptablesMode: auto
+  # Maximum time for toda to apply the initial IOChaos rules and report readiness.
+  # Leave empty to use the daemon default (10s), or set a positive duration such as 30s.
+  todaStartupTimeout: ""
   # socketPath specifies the path of container runtime socket on the host.
   socketPath: /var/run/docker.sock
 
@@ -451,6 +465,33 @@ dashboard:
 
     # Defines which ingress controller will implement the resource
     ingressClassName: ""
+
+  httpRoute:
+    ## Set to true to expose the dashboard through a Gateway API HTTPRoute.
+    ## Requires the gateway.networking.k8s.io CRDs and an existing Gateway.
+    enabled: false
+
+    # Override apiVersion of the HTTPRoute rendered by this helm chart
+    apiVersion: gateway.networking.k8s.io/v1
+
+    # Additional labels for the HTTPRoute
+    labels: {}
+
+    annotations: {}
+
+    ## Gateways the route attaches to. At least one entry is required when enabled.
+    parentRefs: []
+
+    ## Hostnames matched by the route. Empty matches every hostname the parent listener accepts.
+    hostnames: []
+
+    # HTTPPathMatch objects that map requests to chaos dashboard.
+    # Types are PathPrefix, Exact, and RegularExpression. RegularExpression support is implementation-specific.
+    # Each entry requires value. An omitted type defaults to PathPrefix.
+    # An empty list defaults to PathPrefix /.
+    paths: # @schema maxItems: 64
+      - type: PathPrefix # @schema enum: [Exact, PathPrefix, RegularExpression]
+        value: / # @schema required: true
 
 dnsServer:
   # Enable DNS Server which required by DNSChaos

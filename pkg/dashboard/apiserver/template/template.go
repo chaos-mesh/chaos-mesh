@@ -34,6 +34,25 @@ import (
 	u "github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
 )
 
+const (
+	templateTypeLabelKey             = "template.chaos-mesh.org/type"
+	managedByLabelKey                = "app.kubernetes.io/managed-by"
+	managedByLabelValue              = "chaos-mesh"
+	templateNameAnnotationKey        = "template.chaos-mesh.org/name"
+	templateDescriptionAnnotationKey = "template.chaos-mesh.org/description"
+	statusCheckTemplateKey           = "spec"
+)
+
+func templateConfigMapName(name string) string {
+	return "template-status-check-" + name
+}
+
+func isStatusCheckTemplate(cm v1.ConfigMap) bool {
+	return cm.Labels[managedByLabelKey] == managedByLabelValue &&
+		cm.Labels[templateTypeLabelKey] == v1alpha1.KindStatusCheck &&
+		cm.Name == templateConfigMapName(cm.Annotations[templateNameAnnotationKey])
+}
+
 // Service defines a handler service for cluster common objects.
 type Service struct {
 	conf   *config.ChaosDashboardConfig
@@ -82,8 +101,8 @@ func (s *Service) listStatusCheckTemplate(c *gin.Context) {
 	if err = kubeCli.List(c.Request.Context(), &configMapList,
 		client.InNamespace(ns),
 		client.MatchingLabels{
-			v1alpha1.TemplateTypeLabelKey: v1alpha1.KindStatusCheck,
-			v1alpha1.ManagedByLabelKey:    v1alpha1.ManagedByLabelValue,
+			templateTypeLabelKey: v1alpha1.KindStatusCheck,
+			managedByLabelKey:    managedByLabelValue,
 		},
 	); err != nil {
 		u.SetAPImachineryError(c, err)
@@ -92,7 +111,7 @@ func (s *Service) listStatusCheckTemplate(c *gin.Context) {
 
 	templates := make([]*apiservertypes.StatusCheckTemplateBase, 0)
 	for _, cm := range configMapList.Items {
-		templateName := v1alpha1.GetTemplateName(cm)
+		templateName := cm.Annotations[templateNameAnnotationKey]
 		if templateName == "" {
 			// skip illegal template
 			continue
@@ -106,7 +125,7 @@ func (s *Service) listStatusCheckTemplate(c *gin.Context) {
 			Name:        templateName,
 			UID:         string(cm.UID),
 			Created:     cm.CreationTimestamp.Format(time.RFC3339),
-			Description: v1alpha1.GetTemplateDescription(cm),
+			Description: cm.Annotations[templateDescriptionAnnotationKey],
 		})
 	}
 
@@ -151,16 +170,16 @@ func (s *Service) createStatusCheckTemplate(c *gin.Context) {
 	}
 	cm := v1.ConfigMap{
 		Namespace: template.Namespace,
-		Name:      v1alpha1.GenerateTemplateName(template.Name),
+		Name:      templateConfigMapName(template.Name),
 		Labels: map[string]string{
-			v1alpha1.TemplateTypeLabelKey: v1alpha1.KindStatusCheck,
-			v1alpha1.ManagedByLabelKey:    v1alpha1.ManagedByLabelValue,
+			templateTypeLabelKey: v1alpha1.KindStatusCheck,
+			managedByLabelKey:    managedByLabelValue,
 		},
 		Annotations: map[string]string{
-			v1alpha1.TemplateNameAnnotationKey:        template.Name,
-			v1alpha1.TemplateDescriptionAnnotationKey: template.Description,
+			templateNameAnnotationKey:        template.Name,
+			templateDescriptionAnnotationKey: template.Description,
 		},
-		Data: map[string]string{v1alpha1.StatusCheckTemplateKey: string(spec)},
+		Data: map[string]string{statusCheckTemplateKey: string(spec)},
 	}
 	if err = kubeCli.Create(c.Request.Context(), &cm); err != nil {
 		u.SetAPImachineryError(c, err)
@@ -202,28 +221,28 @@ func (s *Service) getStatusCheckTemplateDetail(c *gin.Context) {
 	if err = kubeCli.Get(c.Request.Context(),
 		types.NamespacedName{
 			Namespace: ns,
-			Name:      v1alpha1.GenerateTemplateName(name),
+			Name:      templateConfigMapName(name),
 		}, &cm); err != nil {
 		u.SetAPImachineryError(c, err)
 		return
 	}
 
-	if !v1alpha1.IsStatusCheckTemplate(cm) {
+	if !isStatusCheckTemplate(cm) {
 		u.SetAPIError(c, u.ErrInternalServer.New("invalid status check template"))
 		return
 	}
 
 	var spec v1alpha1.StatusCheckTemplate
-	if err := yaml.Unmarshal([]byte(cm.Data[v1alpha1.StatusCheckTemplateKey]), &spec); err != nil {
+	if err := yaml.Unmarshal([]byte(cm.Data[statusCheckTemplateKey]), &spec); err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
 	detail := apiservertypes.StatusCheckTemplateDetail{
 		Namespace:   cm.Namespace,
-		Name:        v1alpha1.GetTemplateName(cm),
+		Name:        cm.Annotations[templateNameAnnotationKey],
 		UID:         string(cm.UID),
 		Created:     cm.CreationTimestamp.Format(time.RFC3339),
-		Description: v1alpha1.GetTemplateDescription(cm),
+		Description: cm.Annotations[templateDescriptionAnnotationKey],
 		Spec:        spec,
 	}
 	c.JSON(http.StatusOK, detail)
@@ -259,12 +278,12 @@ func (s *Service) updateStatusCheckTemplate(c *gin.Context) {
 	if err = kubeCli.Get(c.Request.Context(),
 		types.NamespacedName{
 			Namespace: template.Namespace,
-			Name:      v1alpha1.GenerateTemplateName(template.Name),
+			Name:      templateConfigMapName(template.Name),
 		}, &cm); err != nil {
 		u.SetAPImachineryError(c, err)
 		return
 	}
-	if !v1alpha1.IsStatusCheckTemplate(cm) {
+	if !isStatusCheckTemplate(cm) {
 		u.SetAPIError(c, u.ErrInternalServer.New("invalid status check template"))
 		return
 	}
@@ -275,11 +294,11 @@ func (s *Service) updateStatusCheckTemplate(c *gin.Context) {
 		return
 	}
 	if cm.Data == nil {
-		cm.Data = map[string]string{v1alpha1.StatusCheckTemplateKey: string(spec)}
+		cm.Data = map[string]string{statusCheckTemplateKey: string(spec)}
 	} else {
-		cm.Data[v1alpha1.StatusCheckTemplateKey] = string(spec)
+		cm.Data[statusCheckTemplateKey] = string(spec)
 	}
-	cm.Annotations[v1alpha1.TemplateDescriptionAnnotationKey] = template.Description
+	cm.Annotations[templateDescriptionAnnotationKey] = template.Description
 
 	if err := kubeCli.Update(c.Request.Context(), &cm); err != nil {
 		u.SetAPImachineryError(c, err)
@@ -320,12 +339,12 @@ func (s *Service) deleteStatusCheckTemplate(c *gin.Context) {
 	if err = kubeCli.Get(c.Request.Context(),
 		types.NamespacedName{
 			Namespace: ns,
-			Name:      v1alpha1.GenerateTemplateName(name),
+			Name:      templateConfigMapName(name),
 		}, &cm); err != nil {
 		u.SetAPImachineryError(c, err)
 		return
 	}
-	if !v1alpha1.IsStatusCheckTemplate(cm) {
+	if !isStatusCheckTemplate(cm) {
 		u.SetAPIError(c, u.ErrInternalServer.New("invalid status check template"))
 		return
 	}

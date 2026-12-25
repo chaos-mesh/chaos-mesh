@@ -108,6 +108,7 @@ spec:
     name: chaos-mesh-ca
   privateKey:
     rotationPolicy: Never
+{{- if not .Values.chaosDaemon.mtls.existingServerSecret }}
 ---
 {{- if .Capabilities.APIVersions.Has "cert-manager.io/v1" }}
 apiVersion: cert-manager.io/v1
@@ -160,4 +161,5 @@ spec:
     name: chaos-mesh-ca
   privateKey:
     rotationPolicy: Never
+{{- end }}
 {{- end }}

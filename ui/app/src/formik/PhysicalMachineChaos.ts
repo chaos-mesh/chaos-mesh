@@ -97,14 +97,13 @@ export const actions = [
           label: 'path',
           value: '',
           helperText:
-            'specifies the location to fill data in. if path not provided, payload will read/write from/into a temp file, temp file will be deleted after writing',
+            'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000, K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB',
+          helperText: 'Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.',
         },
       ],
       when: "action=='disk-fill'",
@@ -118,20 +117,19 @@ export const actions = [
           label: 'path',
           value: '',
           helperText:
-            'specifies the location to fill data in. if path not provided, payload will read/write from/into a temp file, temp file will be deleted after writing',
+            'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
         },
         {
           field: 'number',
           label: 'payload-process-num',
           value: 0,
-          helperText: 'specifies the number of process work on writing, default 1, only 1-255 is valid value',
+          helperText: 'Number of concurrent read or write processes. Specify a value from 1 to 255.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000, K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB',
+          helperText: 'Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.',
         },
       ],
       when: "action=='disk-read-payload'",
@@ -145,20 +143,19 @@ export const actions = [
           label: 'path',
           value: '',
           helperText:
-            'specifies the location to fill data in. if path not provided, payload will read/write from/into a temp file, temp file will be deleted after writing',
+            'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
         },
         {
           field: 'number',
           label: 'payload-process-num',
           value: 0,
-          helperText: 'specifies the number of process work on writing, default 1, only 1-255 is valid value',
+          helperText: 'Number of concurrent read or write processes. Specify a value from 1 to 255.',
         },
         {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000, K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB',
+          helperText: 'Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.',
         },
       ],
       when: "action=='disk-write-payload'",
@@ -262,7 +259,7 @@ export const actions = [
           helperText: 'SourceFile is the name need to be renamed.',
         },
       ],
-      when: "action=='file-create'",
+      when: "action=='file-rename'",
     },
     {
       field: 'ref',
@@ -436,7 +433,7 @@ export const actions = [
           field: 'text',
           label: 'class',
           value: '',
-          helperText: 'Optional. Java class',
+          helperText: 'Target class. Required for exception, latency and return.',
         },
         {
           field: 'text',
@@ -448,7 +445,7 @@ export const actions = [
           field: 'text',
           label: 'method',
           value: '',
-          helperText: 'Optional. the method in Java class',
+          helperText: 'Target method. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -460,7 +457,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
       ],
       when: "action=='jvm-exception'",
@@ -479,7 +476,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
       ],
       when: "action=='jvm-gc'",
@@ -492,7 +489,7 @@ export const actions = [
           field: 'text',
           label: 'class',
           value: '',
-          helperText: 'Optional. Java class',
+          helperText: 'Target class. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -504,7 +501,7 @@ export const actions = [
           field: 'text',
           label: 'method',
           value: '',
-          helperText: 'Optional. the method in Java class',
+          helperText: 'Target method. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -516,7 +513,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
       ],
       when: "action=='jvm-latency'",
@@ -560,7 +557,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
         {
           field: 'text',
@@ -586,13 +583,13 @@ export const actions = [
           field: 'text',
           label: 'class',
           value: '',
-          helperText: 'Optional. Java class',
+          helperText: 'Target class. Required for exception, latency and return.',
         },
         {
           field: 'text',
           label: 'method',
           value: '',
-          helperText: 'Optional. the method in Java class',
+          helperText: 'Target method. Required for exception, latency and return.',
         },
         {
           field: 'number',
@@ -604,7 +601,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
         {
           field: 'text',
@@ -629,7 +626,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
         {
           field: 'text',
@@ -667,7 +664,7 @@ export const actions = [
           field: 'number',
           label: 'port',
           value: 0,
-          helperText: 'Optional. the port of agent server, default 9277',
+          helperText: 'The agent server port. If omitted, chaosd uses 9288.',
         },
       ],
       when: "action=='jvm-stress'",
@@ -865,7 +862,7 @@ export const actions = [
           field: 'number',
           label: 'buffer',
           value: 0,
-          helperText: '',
+          helperText: 'Burst size in bytes.',
         },
         {
           field: 'text',
@@ -889,25 +886,25 @@ export const actions = [
           field: 'number',
           label: 'limit',
           value: 0,
-          helperText: '',
+          helperText: 'Queue limit in bytes.',
         },
         {
           field: 'number',
           label: 'minburst',
           value: 0,
-          helperText: '',
+          helperText: 'Peak burst size in bytes. Requires peakrate.',
         },
         {
           field: 'number',
           label: 'peakrate',
           value: 0,
-          helperText: '',
+          helperText: 'Peak rate in bits/s. Requires minburst.',
         },
         {
           field: 'text',
           label: 'rate',
           value: '',
-          helperText: '',
+          helperText: 'Byte rate limit, e.g. 10mbps.',
         },
       ],
       when: "action=='network-bandwidth'",
@@ -932,8 +929,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -963,8 +959,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-corrupt'",
@@ -977,8 +972,7 @@ export const actions = [
           field: 'text',
           label: 'accept-tcp-flags',
           value: '',
-          helperText:
-            'only the packet which match the tcp flag can be accepted, others will be dropped. only set when the IPProtocol is tcp, used for partition.',
+          helperText: 'The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.',
         },
         {
           field: 'text',
@@ -996,8 +990,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -1033,8 +1026,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-delay'",
@@ -1078,7 +1070,7 @@ export const actions = [
           field: 'text',
           label: 'duration',
           value: '',
-          helperText: 'NIC down time, time units: ns, us (or \u00B5s), ms, s, m, h.',
+          helperText: 'Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.',
         },
       ],
       when: "action=='network-down'",
@@ -1103,8 +1095,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -1134,8 +1125,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-duplicate'",
@@ -1148,7 +1138,7 @@ export const actions = [
           field: 'text',
           label: 'duration',
           value: '',
-          helperText: 'The number of seconds to run the iperf test',
+          helperText: 'Traffic duration, at least 10ms. A bare number means seconds.',
         },
         {
           field: 'text',
@@ -1160,7 +1150,7 @@ export const actions = [
           field: 'number',
           label: 'parallel',
           value: 0,
-          helperText: 'The number of iperf parallel client threads to run',
+          helperText: 'Parallel iperf streams. Defaults to 1.',
         },
         {
           field: 'text',
@@ -1172,8 +1162,7 @@ export const actions = [
           field: 'text',
           label: 'rate',
           value: '',
-          helperText:
-            'The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second',
+          helperText: 'Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.',
         },
       ],
       when: "action=='network-flood'",
@@ -1198,8 +1187,7 @@ export const actions = [
           field: 'text',
           label: 'egress-port',
           value: '',
-          helperText:
-            "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
         {
           field: 'text',
@@ -1229,8 +1217,7 @@ export const actions = [
           field: 'text',
           label: 'source-port',
           value: '',
-          helperText:
-            "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010. it can only be used in conjunction with -p tcp or -p udp",
+          helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
         },
       ],
       when: "action=='network-loss'",
@@ -1244,7 +1231,7 @@ export const actions = [
           label: 'accept-tcp-flags',
           value: '',
           helperText:
-            'only the packet which match the tcp flag can be accepted, others will be dropped. only set when the IPProtocol is tcp, used for partition.',
+            'Allow TCP packets with matching flags through the partition. If you set this field, set ip-protocol to tcp.',
         },
         {
           field: 'text',
@@ -1256,26 +1243,25 @@ export const actions = [
           field: 'text',
           label: 'direction',
           value: '',
-          helperText:
-            "specifies the partition direction, values can be 'from', 'to'. 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server, 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.",
+          helperText: 'Block incoming (from), outgoing (to), or both directions.',
         },
         {
           field: 'text',
           label: 'hostname',
           value: '',
-          helperText: 'only impact traffic to these hostnames',
+          helperText: 'Hostnames to isolate.',
         },
         {
           field: 'text',
           label: 'ip-address',
           value: '',
-          helperText: 'only impact egress traffic to these IP addresses',
+          helperText: 'IP addresses or CIDRs to isolate.',
         },
         {
           field: 'text',
           label: 'ip-protocol',
           value: '',
-          helperText: 'only impact egress traffic to these IP addresses',
+          helperText: 'Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.',
         },
       ],
       when: "action=='network-partition'",
@@ -1319,7 +1305,7 @@ export const actions = [
           field: 'text',
           label: 'cacheSize',
           value: '',
-          helperText: 'The size of `maxmemory`',
+          helperText: 'Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.',
         },
         {
           field: 'text',
@@ -1419,7 +1405,7 @@ export const actions = [
           label: 'flushConfig',
           value: false,
           items: [true, false],
-          helperText: 'The control flag determines whether to flush config',
+          helperText: 'Save the Sentinel configuration before shutdown. Defaults to true in chaosd.',
         },
         {
           field: 'text',
@@ -1457,7 +1443,7 @@ export const actions = [
           label: 'flushConfig',
           value: false,
           items: [true, false],
-          helperText: 'The control flag determines whether to flush config',
+          helperText: 'Save the Sentinel configuration before shutdown. Defaults to true in chaosd.',
         },
         {
           field: 'text',
@@ -1488,8 +1474,7 @@ export const actions = [
           field: 'number',
           label: 'load',
           value: 0,
-          helperText:
-            'specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.',
+          helperText: 'Target CPU load per worker, expressed as a percentage from 1 to 100.',
         },
         {
           field: 'label',
@@ -1501,7 +1486,8 @@ export const actions = [
           field: 'number',
           label: 'workers',
           value: 0,
-          helperText: 'specifies N workers to apply the stressor.',
+          helperText:
+            'Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.',
         },
       ],
       when: "action=='stress-cpu'",
@@ -1511,17 +1497,22 @@ export const actions = [
       label: 'stress-mem',
       children: [
         {
-          field: 'label',
-          label: 'options',
-          value: [],
-          helperText: 'extend stress-ng options',
-        },
-        {
           field: 'text',
           label: 'size',
           value: '',
-          helperText:
-            'specifies N bytes consumed per vm worker, default is the total available memory. One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..',
+          helperText: 'Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.',
+        },
+        {
+          field: 'text',
+          label: 'time',
+          value: '',
+          helperText: 'Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).',
+        },
+        {
+          field: 'number',
+          label: 'workers',
+          value: 0,
+          helperText: 'Number of workers sharing the total allocation. Defaults to 1.',
         },
       ],
       when: "action=='stress-mem'",

@@ -60,7 +60,7 @@ func TestcaseIOMistakeDurationForATimeThenRecover(
 			Action:     v1alpha1.IoMistake,
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
-			Percent:    100,
+			Percent:    new(100),
 			Mistake: &v1alpha1.MistakeSpec{
 				MaxOccurrences: 1,
 				MaxLength:      10000,
@@ -132,7 +132,7 @@ func TestcaseIOMistakeDurationForATimePauseAndUnPause(
 			Action:     v1alpha1.IoMistake,
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
-			Percent:    100,
+			Percent:    new(100),
 			Mistake: &v1alpha1.MistakeSpec{
 				MaxOccurrences: 1,
 				MaxLength:      10000,
@@ -260,7 +260,7 @@ func TestcaseIOMistakeWithSpecifiedContainer(
 			Action:     v1alpha1.IoMistake,
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
-			Percent:    100,
+			Percent:    new(100),
 			Mistake: &v1alpha1.MistakeSpec{
 				MaxOccurrences: 1,
 				MaxLength:      10000,

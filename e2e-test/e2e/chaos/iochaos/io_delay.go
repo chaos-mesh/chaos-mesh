@@ -53,7 +53,7 @@ func TestcaseIODelayDurationForATimeThenRecover(
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
 			Delay:      "1s",
-			Percent:    100,
+			Percent:    new(100),
 			ContainerSelector: v1alpha1.ContainerSelector{
 				PodSelector: v1alpha1.PodSelector{
 					Selector: v1alpha1.PodSelectorSpec{
@@ -122,7 +122,7 @@ func TestcaseIODelayDurationForATimePauseAndUnPause(
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
 			Delay:      "10ms",
-			Percent:    100,
+			Percent:    new(100),
 			ContainerSelector: v1alpha1.ContainerSelector{
 				PodSelector: v1alpha1.PodSelector{
 					Selector: v1alpha1.PodSelectorSpec{
@@ -261,7 +261,7 @@ func TestcaseIODelayWithSpecifiedContainer(
 			VolumePath: "/var/run/data",
 			Path:       "/var/run/data/*",
 			Delay:      "10ms",
-			Percent:    100,
+			Percent:    new(100),
 			ContainerSelector: v1alpha1.ContainerSelector{
 				PodSelector: v1alpha1.PodSelector{
 					Selector: v1alpha1.PodSelectorSpec{
@@ -342,7 +342,7 @@ func TestcaseIODelayWithWrongSpec(
 			VolumePath: "/var/run/data/123",
 			Path:       "/var/run/data/*",
 			Delay:      "1s",
-			Percent:    100,
+			Percent:    new(100),
 			Duration:   pointer.String("9m"),
 		},
 	}

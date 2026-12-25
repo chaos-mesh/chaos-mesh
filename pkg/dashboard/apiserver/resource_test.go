@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
 	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -104,11 +108,29 @@ func (s apiWorkflowStore) FindByUID(_ context.Context, uid string) (*core.Workfl
 	return &core.WorkflowEntity{UID: uid, Namespace: "target", Name: "example", Workflow: apiResources()[2].body}, nil
 }
 
+// Match the store's resource identity in the fake client, which does not assign UIDs.
+func setFixtureUID(object client.Object) {
+	if object.GetUID() == "" && object.GetNamespace() == "target" && object.GetName() == "example" {
+		object.SetUID("uid")
+	}
+}
+
 func apiRouter(t *testing.T, objects []client.Object, faults interceptor.Funcs, storeErr error) (*gin.Engine, client.Client) {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 	require.NoError(t, v1alpha1.AddToScheme(scheme))
+	for _, object := range objects {
+		setFixtureUID(object)
+	}
+	create := faults.Create
+	faults.Create = func(ctx context.Context, kube client.WithWatch, object client.Object, opts ...client.CreateOption) error {
+		setFixtureUID(object)
+		if create != nil {
+			return create(ctx, kube, object, opts...)
+		}
+		return kube.Create(ctx, object, opts...)
+	}
 	kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).WithInterceptorFuncs(faults).Build()
 	original := clientpool.K8sClients
 	clientpool.K8sClients = apiClientPool{kube: kube}
@@ -244,10 +266,12 @@ func TestResourceLookupErrors(t *testing.T) {
 				router, _ := apiRouter(t, nil, interceptor.Funcs{}, scenario.storeErr)
 				requests := []struct{ method, path string }{{http.MethodGet, "/" + resource.endpoint + "/" + scenario.uid}, {http.MethodDelete, "/" + resource.endpoint + "/" + scenario.uid}}
 				if resource.endpoint != "workflows" {
-					requests = append(requests, struct{ method, path string }{http.MethodPut, "/" + resource.endpoint + "/pause/" + scenario.uid})
+					for _, action := range []string{"pause", "start"} {
+						requests = append(requests, struct{ method, path string }{http.MethodPut, "/" + resource.endpoint + "/" + action + "/" + scenario.uid})
+					}
 				}
 				for _, request := range requests {
-					t.Run(request.method, func(t *testing.T) {
+					t.Run(request.method+" "+request.path, func(t *testing.T) {
 						want := scenario.want
 						if resource.endpoint == "workflows" && scenario.name == "missing-kubernetes" && request.method == http.MethodGet {
 							want = http.StatusOK
@@ -333,6 +357,42 @@ func TestStatusCheckTemplateErrors(t *testing.T) {
 	var cms corev1.ConfigMapList
 	require.NoError(t, kube.List(context.Background(), &cms))
 	require.Empty(t, cms.Items)
+}
+
+func TestExperimentListWithPartialPermissions(t *testing.T) {
+	pod := apiResources()[0]
+	require.NoError(t, json.Unmarshal([]byte(pod.body), pod.object))
+	forbidden := apierrors.NewForbidden(v1alpha1.SchemeGroupVersion.WithResource("networkchaos").GroupResource(), "", errors.New("denied in the namespace target"))
+	var podErr error
+	router, _ := apiRouter(t, []client.Object{pod.object}, interceptor.Funcs{
+		List: func(ctx context.Context, kube client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if _, ok := list.(*v1alpha1.PodChaosList); !ok {
+				return forbidden
+			}
+			if podErr != nil {
+				return podErr
+			}
+			return kube.List(ctx, list, opts...)
+		},
+	}, nil)
+
+	response := apiRequest(t, router, http.MethodGet, "/experiments?namespace=target", "", http.StatusOK)
+	var items []struct{ Name, Namespace string }
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &items))
+	require.Equal(t, []struct{ Name, Namespace string }{{"example", "target"}}, items)
+
+	response = apiRequest(t, router, http.MethodGet, "/experiments?name=absent", "", http.StatusOK)
+	require.JSONEq(t, "[]", response.Body.String())
+	apiRequest(t, router, http.MethodGet, "/experiments?kind=NetworkChaos", "", http.StatusUnauthorized)
+
+	response = apiRequest(t, router, http.MethodGet, "/experiments/state?namespace=target", "", http.StatusOK)
+	require.JSONEq(t, `{"injecting":1,"running":0,"finished":0,"paused":0,"deleting":0}`, response.Body.String())
+	apiRequest(t, router, http.MethodGet, "/experiments/state?kind=NetworkChaos", "", http.StatusUnauthorized)
+	podErr = forbidden
+	apiRequest(t, router, http.MethodGet, "/experiments/state", "", http.StatusUnauthorized)
+	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusUnauthorized)
+	podErr = errors.New("list unavailable")
+	apiRequest(t, router, http.MethodGet, "/experiments", "", http.StatusInternalServerError)
 }
 
 func TestListRespectsNamespaceAndName(t *testing.T) {
@@ -441,6 +501,40 @@ func TestWorkflowHTTPTaskRoundTrip(t *testing.T) {
 	}
 }
 
+func TestServerReportsOccupiedPort(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer listener.Close()
+
+	conf := &config.ChaosDashboardConfig{ListenHost: "127.0.0.1", ListenPort: listener.Addr().(*net.TCPAddr).Port}
+	err = register(fxtest.NewLifecycle(t), gin.New(), conf, logr.Discard())
+	require.ErrorContains(t, err, listener.Addr().String())
+}
+
+func TestServerRouteMetrics(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	var router *gin.Engine
+	app := fx.New(
+		fx.NopLogger,
+		fx.Supply(registry, logr.Discard(), &config.ChaosDashboardConfig{}, runtime.NewScheme()),
+		fx.Provide(func() (client.Client, core.ExperimentStore, core.ScheduleStore, core.WorkflowStore, core.EventStore) {
+			// The kinds endpoint does not access Kubernetes or storage.
+			return nil, nil, nil, nil, nil
+		}),
+		routerModule,
+		fx.Populate(&router),
+	)
+	require.NoError(t, app.Err())
+
+	apiRequest(t, router, http.MethodGet, "/common/kinds", "", http.StatusOK)
+	families, err := registry.Gather()
+	require.NoError(t, err)
+	require.Len(t, families, 1)
+	require.Equal(t, "chaos_dashboard_http_request_duration_seconds", families[0].GetName())
+	require.Len(t, families[0].Metric, 1)
+	require.Equal(t, uint64(1), families[0].Metric[0].GetHistogram().GetSampleCount())
+}
+
 func TestServerRoutes(t *testing.T) {
 	router := newEngine(&config.ChaosDashboardConfig{})
 	newAPIRouter(router)
@@ -546,10 +640,21 @@ func TestTemplateRejectsUnmanagedConfigMap(t *testing.T) {
 
 func TestCommonRBACScopeAndPermissions(t *testing.T) {
 	for _, namespace := range []string{"", "target", "cluster"} {
-		for _, role := range []string{"viewer", "manager"} {
-			t.Run(namespace+"/"+role, func(t *testing.T) {
+		for _, scenario := range []struct {
+			name                string
+			role                string
+			option              string
+			wantPhysicalMachine bool
+		}{
+			{name: "viewer", role: "viewer"},
+			{name: "manager-default", role: "manager"},
+			{name: "manager-opt-out", role: "manager", option: "&allowPhysicalMachine=false"},
+			{name: "manager-opt-in", role: "manager", option: "&allowPhysicalMachine=true", wantPhysicalMachine: true},
+			{name: "viewer-opt-in", role: "viewer", option: "&allowPhysicalMachine=true"},
+		} {
+			t.Run(namespace+"/"+scenario.name, func(t *testing.T) {
 				router, _ := apiRouter(t, nil, interceptor.Funcs{}, nil)
-				response := apiRequest(t, router, http.MethodGet, "/common/rbac-config?namespace="+namespace+"&role="+role, "", http.StatusOK)
+				response := apiRequest(t, router, http.MethodGet, "/common/rbac-config?namespace="+namespace+"&role="+scenario.role+scenario.option, "", http.StatusOK)
 				var configs map[string]string
 				require.NoError(t, json.Unmarshal(response.Body.Bytes(), &configs))
 				require.Len(t, configs, 1)
@@ -565,7 +670,11 @@ func TestCommonRBACScopeAndPermissions(t *testing.T) {
 						require.NoError(t, err)
 						objects = append(objects, object)
 					}
-					require.Len(t, objects, 3)
+					if scenario.wantPhysicalMachine {
+						require.Len(t, objects, 5)
+					} else {
+						require.Len(t, objects, 3)
+					}
 					account, permission, binding := objects[0], objects[1], objects[2]
 					require.Equal(t, "ServiceAccount", account["kind"])
 					require.Equal(t, accountName, account["metadata"].(map[string]any)["name"])
@@ -589,14 +698,32 @@ func TestCommonRBACScopeAndPermissions(t *testing.T) {
 					require.Len(t, rules, 2)
 					verbs := rules[1].(map[string]any)["verbs"]
 					expectedVerbs := []any{"get", "list", "watch"}
-					if role == "manager" {
+					if scenario.role == "manager" {
 						expectedVerbs = append(expectedVerbs, "create", "delete", "patch", "update")
 					}
 					require.ElementsMatch(t, expectedVerbs, verbs)
+
+					if scenario.wantPhysicalMachine {
+						physicalRole, physicalBinding := objects[3], objects[4]
+						require.Equal(t, "ClusterRole", physicalRole["kind"])
+						require.Equal(t, []any{map[string]any{
+							"apiGroups": []any{"chaos-mesh.org"},
+							"resources": []any{"physicalmachinechaos"},
+							"verbs":     []any{"use"},
+						}}, physicalRole["rules"])
+						require.Equal(t, "ClusterRoleBinding", physicalBinding["kind"])
+						require.Equal(t, map[string]any{
+							"apiGroup": "rbac.authorization.k8s.io",
+							"kind":     "ClusterRole",
+							"name":     physicalRole["metadata"].(map[string]any)["name"],
+						}, physicalBinding["roleRef"])
+						require.Equal(t, subjects, physicalBinding["subjects"])
+					}
 				}
 			})
 		}
 	}
 	router, _ := apiRouter(t, nil, interceptor.Funcs{}, nil)
 	apiRequest(t, router, http.MethodGet, "/common/rbac-config?role=invalid", "", http.StatusBadRequest)
+	apiRequest(t, router, http.MethodGet, "/common/rbac-config?role=manager&allowPhysicalMachine=invalid", "", http.StatusBadRequest)
 }

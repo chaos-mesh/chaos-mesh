@@ -51,7 +51,8 @@ var _ = Describe("IOChaos", func() {
 				Name:      "foo",
 				Namespace: "default",
 				Spec: IOChaosSpec{
-					Action: IoLatency,
+					Action:     IoLatency,
+					VolumePath: "/data",
 					ContainerSelector: ContainerSelector{
 						PodSelector: PodSelector{
 							Mode: OneMode,
@@ -66,6 +67,7 @@ var _ = Describe("IOChaos", func() {
 			fetched = &IOChaos{}
 			Expect(k8sClient.Get(context.TODO(), key, fetched)).To(Succeed())
 			Expect(fetched).To(Equal(created))
+			Expect(fetched.Spec.Percent).To(HaveValue(Equal(100)))
 
 			By("deleting the created object")
 			Expect(k8sClient.Delete(context.TODO(), created)).To(Succeed())

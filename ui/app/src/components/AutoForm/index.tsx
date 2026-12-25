@@ -33,7 +33,7 @@ import Scope from '@/components/Scope'
 import Mode from '@/components/Scope/Mode'
 import { T } from '@/components/T'
 
-import { concatKindAction } from '@/lib/utils'
+import { concatKindAction, physicalMachineParams } from '@/lib/utils'
 
 import Info from './Info'
 import Schedule from './Schedule'
@@ -44,7 +44,7 @@ import {
   scopeInitialValues,
   workflowNodeInfoInitialValues,
 } from './data'
-import { chooseSchemaByBelong } from './validation'
+import { chooseSchemaByBelong, isInstant } from './validation'
 
 export interface AutoFormProps {
   belong?: Belong
@@ -65,6 +65,11 @@ export interface AtomFormData {
   when?: string
 }
 
+// Both the workflow template and the Byteman rule use "name" in YAML.
+function formFieldName(kind: string, label: string) {
+  return kind === 'JVMChaos' && label === 'name' ? 'ruleName' : label
+}
+
 const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   belong = Belong.Experiment,
   id,
@@ -75,6 +80,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   const kindAction = concatKindAction(kind, action)
 
   const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const hasSelector =
+    kind !== 'PhysicalMachineChaos' ||
+    (formikProps.initialValues ? !!formikProps.initialValues.selector : useNewPhysicalMachine)
   const noScope =
     kind === SpecialTemplateType.Suspend || kind === SpecialTemplateType.Serial || kind === SpecialTemplateType.Parallel
 
@@ -83,13 +91,10 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     kind,
     action,
     ...(kind === 'NetworkChaos' && { target: scopeInitialValues({ hasSelector: true }) }),
-    ...(!noScope &&
-      scopeInitialValues({ hasSelector: kind === 'PhysicalMachineChaos' && !useNewPhysicalMachine ? false : true })),
+    ...(!noScope && scopeInitialValues({ hasSelector })),
     ...(belong === Belong.Workflow && { ...workflowNodeInfoInitialValues, templateType: kind }),
   })
-  const hasSelector = !!initialValues.selector
   const [form, setForm] = useState<AtomFormData[]>([])
-  const [scheduled, setScheduled] = useState(false)
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
@@ -104,7 +109,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
         if (d.field === 'ref') {
           acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
         } else {
-          acc[d.label] = d.value
+          const unset =
+            kind === 'PhysicalMachineChaos' && ((d.field === 'number' && !d.value) || d.label === 'flushConfig')
+          acc[formFieldName(kind, d.label)] = unset ? '' : d.value
         }
 
         return acc
@@ -130,7 +137,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               return false
             }
 
-            if (kind === 'PhysicalMachineChaos' && useNewPhysicalMachine && d.label === 'address') {
+            if (kind === 'PhysicalMachineChaos' && hasSelector && d.label === 'address') {
               return false
             }
 
@@ -151,7 +158,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     if (kind) {
       loadData()
     }
-  }, [kind, action, useNewPhysicalMachine, formikProps.initialValues])
+  }, [kind, action, hasSelector, formikProps.initialValues])
 
   const renderForm = (
     form: AtomFormData[],
@@ -162,11 +169,11 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     const { values, errors, touched, setFieldValue } = props
 
     return form.map(({ field, label, value, items, helperText, children, multiple }) => {
-      const error = getIn(errors, label)
-      const touch = getIn(touched, label)
+      let _label = formFieldName(kind, label)
+      const error = getIn(errors, _label)
+      const touch = getIn(touched, _label)
       const errorAndTouch = error && touch
 
-      let _label = label
       if (parent) {
         if (index !== undefined) {
           _label = `${parent}[${index}].${label}`
@@ -197,16 +204,19 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               error={errorAndTouch}
             />
           )
-        case 'select':
+        case 'select': {
+          const defaultSave = kind === 'PhysicalMachineChaos' && label === 'flushConfig'
           return (
             <SelectField
               key={_label}
               name={_label}
               label={label}
-              defaultValue={value}
+              {...(defaultSave ? { value: getIn(values, _label) ?? '' } : { defaultValue: value })}
+              displayEmpty={defaultSave}
               helperText={errorAndTouch ? error : helperText}
               error={errorAndTouch}
             >
+              {defaultSave && <MenuItem value="">Default (true)</MenuItem>}
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
                   {option.toString()}
@@ -214,6 +224,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               ))}
             </SelectField>
           )
+        }
         case 'label':
           return (
             <AutocompleteField
@@ -291,26 +302,17 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     })
   }
 
-  const switchToSchedule = () => {
-    if (!scheduled) {
-      setInitialValues((oldValues) => ({
-        ...oldValues,
-        scheduled: true,
-        ...scheduleInitialValues,
-      }))
-      setTimeout(() => setScheduled(true))
-    } else {
-      setScheduled(false)
-      setInitialValues((oldValues) => removeScheduleValues(oldValues))
-    }
-  }
-
   return (
     <Formik
       enableReinitialize
       initialValues={initialValues}
       validationSchema={chooseSchemaByBelong(belong, kind, action)}
-      onSubmit={formikProps.onSubmit!}
+      onSubmit={(values, helpers) => {
+        if (kind === 'PhysicalMachineChaos' && action) {
+          values = { ...values, [action]: physicalMachineParams(values[action], formikProps.initialValues?.[action]) }
+        }
+        return formikProps.onSubmit!(values, helpers)
+      }}
     >
       {(props) => (
         <Form>
@@ -362,7 +364,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                       namespaces={namespaces!}
                     />
                   ) : (
-                    <Mode scope="selector" modeScope="" />
+                    <Mode modeScope="" />
                   )}
                   <Divider />
                   <Box>
@@ -370,11 +372,20 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                     <Checkbox
                       label="Scheduled"
                       helperText={`Check the box to convert ${kindAction} into a Schedule.`}
-                      checked={scheduled}
-                      onChange={switchToSchedule}
+                      checked={!!props.values.scheduled}
+                      onChange={(_, checked) => {
+                        props.setValues(
+                          checked
+                            ? { ...props.values, ...scheduleInitialValues, scheduled: true }
+                            : {
+                                ...removeScheduleValues(props.values),
+                                ...(isInstant(kind, action) && { deadline: '' }),
+                              },
+                        )
+                      }}
                     />
                   </Box>
-                  {scheduled && <Schedule />}
+                  {props.values.scheduled && <Schedule />}
                   <Divider />
                 </>
               )}

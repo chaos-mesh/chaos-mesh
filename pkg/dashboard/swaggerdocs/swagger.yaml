@@ -1,5 +1,28 @@
 basePath: /api
 definitions:
+  EventPageResponse:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Event'
+        type: array
+      limit:
+        type: integer
+      next_page:
+        type: integer
+        x-nullable: true
+      page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    required:
+    - events
+    - limit
+    - next_page
+    - page
+    type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.AWSChaosAction:
     enum:
     - ec2-stop
@@ -314,6 +337,7 @@ definitions:
       concurrencyPolicy:
         description: |-
           +optional
+          +kubebuilder:default=Forbid
           +kubebuilder:validation:Enum=Forbid;Allow
         type: string
       dnsChaos:
@@ -364,6 +388,7 @@ definitions:
           +optional
           +nullable
           +kubebuilder:validation:Minimum=0
+          +kubebuilder:validation:ExclusiveMinimum=true
         type: integer
       stressChaos:
         allOf:
@@ -383,6 +408,7 @@ definitions:
           the identifier of the particular clock on which to act.
           More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
           Muti clock ids should be split with ","
+          +kubebuilder:validation:MinLength=1
         type: string
       pid:
         description: the pid of target program.
@@ -526,30 +552,30 @@ definitions:
         type: boolean
       path:
         description: |-
-          specifies the location to fill data in. if path not provided,
-          payload will read/write from/into a temp file, temp file will be deleted after writing
+          By default, disk-read-payload reads from the root filesystem device.
+          The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+          +kubebuilder:validation:MinLength=1
         type: string
       size:
-        description: |-
-          specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-          K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
+        description: Amount of data to read, write, or allocate, for example 1MiB
+          or 512kB. Bare integers are MiB.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DiskPayloadSpec:
     properties:
       path:
         description: |-
-          specifies the location to fill data in. if path not provided,
-          payload will read/write from/into a temp file, temp file will be deleted after writing
+          By default, disk-read-payload reads from the root filesystem device.
+          The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+          +kubebuilder:validation:MinLength=1
         type: string
       payload-process-num:
-        description: specifies the number of process work on writing, default 1, only
-          1-255 is valid value
+        description: Number of concurrent read or write processes. Specify a value
+          from 1 to 255.
         type: integer
       size:
-        description: |-
-          specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-          K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
+        description: Amount of data to read, write, or allocate, for example 1MiB
+          or 512kB. Bare integers are MiB.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DuplicateSpec:
@@ -615,7 +641,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileAppendSpec:
     properties:
       count:
-        description: Count is the number of times to append the data.
+        description: |-
+          Count is the number of times to append the data.
+          +kubebuilder:validation:Minimum=1
         type: integer
       data:
         description: Data is the data for append.
@@ -628,21 +656,27 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileCreateSpec:
     properties:
       dir-name:
-        description: DirName is the directory name to create or delete.
+        description: |-
+          DirName is the directory name to create or delete.
+          +kubebuilder:validation:MinLength=1
         type: string
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileDeleteSpec:
     properties:
       dir-name:
-        description: DirName is the directory name to create or delete.
+        description: |-
+          DirName is the directory name to create or delete.
+          +kubebuilder:validation:MinLength=1
         type: string
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileModifyPrivilegeSpec:
@@ -783,16 +817,25 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPAbortSpec:
     properties:
       code:
-        description: Code is a rule to select target by http status code in response
+        description: |-
+          Code is a rule to select target by http status code in response
+          +kubebuilder:validation:MinLength=1
         type: string
       method:
-        description: HTTP method
+        description: |-
+          HTTP method
+          +kubebuilder:validation:MinLength=1
         type: string
       path:
-        description: Match path of Uri with wildcard matches
+        description: |-
+          Match path of Uri with wildcard matches
+          +kubebuilder:validation:MinLength=1
         type: string
       port:
-        description: The TCP port that the target service listens on
+        description: |-
+          The TCP port that the target service listens on
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       proxy_ports:
         description: Composed with one of the port of HTTP connection, we will only
@@ -918,6 +961,15 @@ definitions:
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPCriteria:
     properties:
+      expression:
+        description: |-
+          Expression is an optional CEL expression evaluated against the response
+          body, which is decoded as JSON and exposed as `response`.
+          It must evaluate to a bool, and the check only passes when both the
+          status code matches and the expression returns true.
+          For example: `double(response.data.result[0].value[1]) < 0.15`.
+          +optional
+        type: string
       statusCode:
         description: |-
           StatusCode defines the expected http status code for the request.
@@ -928,19 +980,28 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPDelaySpec:
     properties:
       code:
-        description: Code is a rule to select target by http status code in response
+        description: |-
+          Code is a rule to select target by http status code in response
+          +kubebuilder:validation:MinLength=1
         type: string
       delay:
         description: Delay represents the delay of the target request/response
         type: string
       method:
-        description: HTTP method
+        description: |-
+          HTTP method
+          +kubebuilder:validation:MinLength=1
         type: string
       path:
-        description: Match path of Uri with wildcard matches
+        description: |-
+          Match path of Uri with wildcard matches
+          +kubebuilder:validation:MinLength=1
         type: string
       port:
-        description: The TCP port that the target service listens on
+        description: |-
+          The TCP port that the target service listens on
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       proxy_ports:
         description: Composed with one of the port of HTTP connection, we will only
@@ -1070,6 +1131,7 @@ definitions:
           default: 100.
           +optional
           +kubebuilder:default=100
+          +kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100",message="percent field should be in 0-100"
         type: integer
       remoteCluster:
         description: |-
@@ -1090,7 +1152,9 @@ definitions:
           +optional
         type: string
       volumePath:
-        description: VolumePath represents the mount path of injected volume
+        description: |-
+          VolumePath represents the mount path of injected volume
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.IOChaosType:
@@ -1202,8 +1266,8 @@ definitions:
           +kubebuilder:validation:Enum=latency;return;exception;stress;gc;ruleData;mysql
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       containerNames:
         description: |-
@@ -1247,8 +1311,8 @@ definitions:
         type: string
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       mode:
         allOf:
@@ -1318,24 +1382,25 @@ definitions:
     properties:
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       exception:
         description: the exception which needs to throw for action `exception`
         type: string
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       pid:
         description: the pid of Java process which needs to attach
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMGCSpec:
@@ -1345,53 +1410,56 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMLatencySpec:
     properties:
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       latency:
         description: the latency duration for action 'latency', unit ms
         type: integer
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       pid:
         description: the pid of Java process which needs to attach
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMReturnSpec:
     properties:
       class:
         description: |-
-          Java class
-          +optional
+          Target class. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       method:
         description: |-
-          the method in Java class
-          +optional
+          Target method. Required for exception, latency and return.
+          +kubebuilder:validation:Optional
         type: string
       pid:
         description: the pid of Java process which needs to attach
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       value:
         description: the return value for action 'return'
@@ -1404,8 +1472,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       rule-data:
         description: RuleData used to save the rule file's data, will use it when
@@ -1426,8 +1495,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.KafkaFillSpec:
@@ -1576,8 +1646,10 @@ definitions:
     properties:
       oomScoreAdj:
         description: |-
-          OOMScoreAdj sets the oom_score_adj of the stress process. See `man 5 proc` to know more
-          about this option.
+          OOMScoreAdj adjusts how likely the Linux out-of-memory (OOM) killer is to select the memStress process.
+          Higher values make memStress more likely to be killed, and lower values make it less likely.
+          The default value of 0 uses the inherited adjustment.
+          See https://docs.kernel.org/filesystems/proc.html#proc-pid-oom-adj-proc-pid-oom-score-adj-adjust-the-oom-killer-score for details.
           +kubebuilder:validation:Minimum=-1000
           +kubebuilder:validation:Maximum=1000
           +kubebuilder:default=0
@@ -1585,7 +1657,8 @@ definitions:
         type: integer
       options:
         description: |-
-          extend stress-ng options
+          Options passes extra command-line arguments to memStress.
+          When an option sets the same argument as a field, the option takes precedence.
           +optional
         items:
           type: string
@@ -1595,6 +1668,14 @@ definitions:
           Size specifies N bytes consumed per vm worker, default is the total available memory.
           One can specify the size as % of total available memory or in units of B, KB/KiB,
           MB/MiB, GB/GiB, TB/TiB.
+          +optional
+        type: string
+      time:
+        description: |-
+          Time specifies how long it takes for the workers' total memory usage to grow linearly to Size.
+          The workers then hold that memory until the experiment ends.
+          Duration controls how long the experiment runs.
+          By default, memory is allocated immediately.
           +optional
         type: string
       workers:
@@ -1629,7 +1710,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkBandwidthSpec:
     properties:
       buffer:
-        description: +kubebuilder:validation:Minimum=1
+        description: |-
+          Burst size in bytes.
+          +kubebuilder:validation:Minimum=1
         type: integer
       device:
         type: string
@@ -1638,13 +1721,22 @@ definitions:
       ip-address:
         type: string
       limit:
-        description: +kubebuilder:validation:Minimum=1
+        description: |-
+          Queue limit in bytes.
+          +kubebuilder:validation:Minimum=1
         type: integer
       minburst:
+        description: |-
+          Peak burst size in bytes. Requires peakrate.
+          +kubebuilder:validation:Minimum=1
         type: integer
       peakrate:
+        description: |-
+          Peak rate in bits/s. Requires minburst.
+          +kubebuilder:validation:Minimum=1
         type: integer
       rate:
+        description: Byte rate limit, e.g. 10mbps.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkChaosAction:
@@ -1799,15 +1891,15 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkCorruptSpec:
     properties:
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -1823,40 +1915,43 @@ definitions:
         description: percentage of packets to corrupt (10 is 10%)
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDNSSpec:
     properties:
       dns-domain-name:
-        description: map this host to specified IP
+        description: |-
+          map this host to specified IP
+          +kubebuilder:validation:MinLength=1
         type: string
       dns-ip:
-        description: map specified host to this IP address
+        description: |-
+          map specified host to this IP address
+          +kubebuilder:validation:MinLength=1
         type: string
       dns-server:
-        description: update the DNS server in /etc/resolv.conf with this value
+        description: |-
+          update the DNS server in /etc/resolv.conf with this value
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDelaySpec:
     properties:
       accept-tcp-flags:
-        description: |-
-          only the packet which match the tcp flag can be accepted, others will be dropped.
-          only set when the IPProtocol is tcp, used for partition.
+        description: The network-delay action ignores TCP flags. If you set this field,
+          set ip-protocol to tcp.
         type: string
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -1869,15 +1964,15 @@ definitions:
           udp, icmp, all'
         type: string
       jitter:
-        description: 'jitter time, time units: ns, us (or µs), ms, s, m, h.'
+        description: |-
+          jitter time, time units: ns, us (or µs), ms, s, m, h.
+          +kubebuilder:validation:MinLength=1
         type: string
       latency:
         description: 'delay egress time, time units: ns, us (or µs), ms, s, m, h.'
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDownSpec:
@@ -1886,21 +1981,22 @@ definitions:
         description: The network interface to impact
         type: string
       duration:
-        description: 'NIC down time, time units: ns, us (or µs), ms, s, m, h.'
+        description: Time until automatic recovery. Use a positive duration or seconds,
+          e.g. 30s or 30.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkDuplicateSpec:
     properties:
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -1916,42 +2012,42 @@ definitions:
         description: percentage of packets to duplicate (10 is 10%)
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkFloodSpec:
     properties:
       duration:
-        description: The number of seconds to run the iperf test
+        description: Traffic duration, at least 10ms. A bare number means seconds.
         type: string
       ip-address:
         description: Generate traffic to this IP address
         type: string
       parallel:
-        description: The number of iperf parallel client threads to run
+        description: |-
+          Parallel iperf streams. Defaults to 1.
+          +kubebuilder:validation:Minimum=1
         type: integer
       port:
         description: Generate traffic to this port on the IP address
         type: string
       rate:
-        description: The speed of network traffic, allows bps, kbps, mbps, gbps, tbps
-          unit. bps means bytes per second
+        description: Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets
+          per second.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkLossSpec:
     properties:
       correlation:
-        description: correlation is percentage (10 is 10%)
+        description: |-
+          correlation is percentage (10 is 10%)
+          +kubebuilder:validation:MinLength=1
         type: string
       device:
         description: the network interface to impact
         type: string
       egress-port:
-        description: |-
-          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
       hostname:
         description: only impact traffic to these hostnames
@@ -1967,35 +2063,31 @@ definitions:
         description: percentage of packets to loss (10 is 10%)
         type: string
       source-port:
-        description: |-
-          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-          it can only be used in conjunction with -p tcp or -p udp
+        description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.NetworkPartitionSpec:
     properties:
       accept-tcp-flags:
         description: |-
-          only the packet which match the tcp flag can be accepted, others will be dropped.
-          only set when the IPProtocol is tcp, used for partition.
+          Allow TCP packets with matching flags through the partition.
+          If you set this field, set ip-protocol to tcp.
         type: string
       device:
         description: the network interface to impact
         type: string
       direction:
-        description: |-
-          specifies the partition direction, values can be 'from', 'to'.
-          'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-          'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+        description: Block incoming (from), outgoing (to), or both directions.
         type: string
       hostname:
-        description: only impact traffic to these hostnames
+        description: Hostnames to isolate.
         type: string
       ip-address:
-        description: only impact egress traffic to these IP addresses
+        description: IP addresses or CIDRs to isolate.
         type: string
       ip-protocol:
-        description: only impact egress traffic to these IP addresses
+        description: Protocol affected by the partition. Supported values are tcp,
+          udp, icmp, and all.
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PMJVMMySQLSpec:
@@ -2024,8 +2116,9 @@ definitions:
         type: integer
       port:
         description: |-
-          the port of agent server, default 9277
-          +optional
+          The agent server port. If omitted, chaosd uses 9288.
+          +kubebuilder:validation:Minimum=1
+          +kubebuilder:validation:Maximum=65535
         type: integer
       sqlType:
         description: |-
@@ -2078,7 +2171,7 @@ definitions:
           +optional
       duration:
         description: |-
-          Duration represents the duration of the chaos action
+          Optional experiment duration. If set, use a positive duration such as 30s.
           +optional
         type: string
       file-append:
@@ -2109,7 +2202,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec'
         description: |-
-          +ui:form:when=action=='file-create'
+          +ui:form:when=action=='file-rename'
           +optional
       file-replace:
         allOf:
@@ -2703,13 +2796,17 @@ definitions:
         description: The adress of Redis server
         type: string
       cacheSize:
-        description: The size of `maxmemory`
+        description: |-
+          Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
+          +kubebuilder:validation:MinLength=1
         type: string
       password:
         description: The password of Redis server
         type: string
       percent:
-        description: Specifies maxmemory as a percentage of the original value
+        description: |-
+          Specifies maxmemory as a percentage of the original value
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisExpirationSpec:
@@ -2751,7 +2848,8 @@ definitions:
         description: The path of Sentinel conf
         type: string
       flushConfig:
-        description: The control flag determines whether to flush config
+        description: Save the Sentinel configuration before shutdown. Defaults to
+          true in chaosd.
         type: boolean
       password:
         description: The password of Redis server
@@ -2770,7 +2868,8 @@ definitions:
         description: The path of Sentinel conf
         type: string
       flushConfig:
-        description: The control flag determines whether to flush config
+        description: Save the Sentinel configuration before shutdown. Defaults to
+          true in chaosd.
         type: boolean
       password:
         description: The password of Redis server
@@ -3132,8 +3231,8 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressCPUSpec:
     properties:
       load:
-        description: specifies P percent loading per CPU worker. 0 is effectively
-          a sleep (no load) and 100 is full loading.
+        description: Target CPU load per worker, expressed as a percentage from 1
+          to 100.
         type: integer
       options:
         description: extend stress-ng options
@@ -3141,7 +3240,8 @@ definitions:
           type: string
         type: array
       workers:
-        description: specifies N workers to apply the stressor.
+        description: Number of CPU workers to run. A negative value starts one worker
+          per online CPU. Zero is invalid.
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressChaosSpec:
@@ -3205,16 +3305,20 @@ definitions:
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressMemorySpec:
     properties:
-      options:
-        description: extend stress-ng options
-        items:
-          type: string
-        type: array
       size:
-        description: |-
-          specifies N bytes consumed per vm worker, default is the total available memory.
-          One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..
+        description: Total memory across all workers. Use a fixed size such as 100MiB.
+          Bare numbers are bytes.
         type: string
+      time:
+        description: |-
+          Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
+          +kubebuilder:validation:MinLength=1
+        type: string
+      workers:
+        description: |-
+          Number of workers sharing the total allocation. Defaults to 1.
+          +kubebuilder:validation:Minimum=1
+        type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Stressors:
     properties:
@@ -3750,6 +3854,8 @@ definitions:
     type: object
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleDetail:
     properties:
+      children_forbidden:
+        type: boolean
       created_at:
         type: string
       experiment_uids:
@@ -3960,6 +4066,8 @@ definitions:
     - ScheduleNode
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Topology:
     properties:
+      forbidden:
+        type: boolean
       nodes:
         items:
           $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Node'
@@ -4547,6 +4655,18 @@ definitions:
     - SIGRTMAXMINUS2
     - SIGRTMAXMINUS1
     - SIGRTMAX
+  pkg_dashboard_apiserver_common.QueryNamespaces:
+    properties:
+      all:
+        type: boolean
+      namespaces:
+        items:
+          type: string
+        type: array
+    required:
+    - all
+    - namespaces
+    type: object
   resource.Quantity:
     properties:
       Format:
@@ -8621,6 +8741,53 @@ paths:
       summary: Get pods from Kubernetes cluster.
       tags:
       - common
+  /common/query-kinds:
+    get:
+      parameters:
+      - description: Selected namespace, omitted for cluster-wide queries
+        in: query
+        name: namespace
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: string
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: List resource kinds the current user can list in the selected scope.
+      tags:
+      - common
+  /common/query-namespaces:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pkg_dashboard_apiserver_common.QueryNamespaces'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: Get the namespaces the current user can query in the Dashboard.
+      tags:
+      - common
   /common/rbac-config:
     get:
       description: Get the rbac config according to the user's choice.
@@ -8633,6 +8800,10 @@ paths:
         in: query
         name: role
         type: string
+      - description: Include cluster-wide physical-machine use permission for managers
+        in: query
+        name: allowPhysicalMachine
+        type: boolean
       produces:
       - application/json
       responses:
@@ -8642,6 +8813,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
         "500":
           description: Internal Server Error
           schema:
@@ -8649,45 +8824,91 @@ paths:
       summary: Get the rbac config according to the user's choice.
       tags:
       - common
+  /common/validate-token:
+    post:
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: Validate a Dashboard token without enumerating namespaces.
+      tags:
+      - common
   /events:
     get:
-      description: Get events from db.
+      description: |-
+        Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+        Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
       parameters:
-      - description: The create time of events
+      - description: Deprecated, ignored; use start and end
         in: query
         name: created_at
         type: string
-      - description: The name of the object
+      - collectionFormat: multi
+        description: Object names
         in: query
+        items:
+          type: string
         name: name
-        type: string
-      - description: The namespace of the object
+        type: array
+      - collectionFormat: multi
+        description: Object namespaces; every namespace must be authorized
         in: query
+        items:
+          type: string
         name: namespace
-        type: string
-      - description: The UID of the object
+        type: array
+      - collectionFormat: multi
+        description: Object UIDs
         in: query
+        items:
+          type: string
         name: object_id
-        type: string
-      - description: kind
-        enum:
-        - PodChaos
-        - IOChaos
-        - NetworkChaos
-        - TimeChaos
-        - KernelChaos
-        - StressChaos
-        - AWSChaos
-        - GCPChaos
-        - DNSChaos
-        - Schedule
+        type: array
+      - collectionFormat: multi
+        description: Object kinds
         in: query
+        items:
+          type: string
         name: kind
+        type: array
+      - description: Inclusive creation time lower bound (RFC3339)
+        in: query
+        name: start
         type: string
-      - description: The max length of events list
+      - description: Inclusive creation time upper bound (RFC3339)
+        in: query
+        name: end
+        type: string
+      - description: Maximum rows; unbounded when omitted
         in: query
         name: limit
-        type: number
+        type: integer
+      - description: Sort field, default id
+        enum:
+        - id
+        - object_id
+        - namespace
+        - name
+        - kind
+        - created_at
+        - message
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction, default desc
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
       produces:
       - application/json
       responses:
@@ -8697,6 +8918,10 @@ paths:
             items:
               $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Event'
             type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
         "500":
           description: Internal Server Error
           schema:
@@ -8733,6 +8958,105 @@ paths:
           schema:
             $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
       summary: Get an event.
+      tags:
+      - events
+  /events/page:
+    get:
+      description: |-
+        Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+        Time bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.
+      parameters:
+      - description: Deprecated, ignored; use start and end
+        in: query
+        name: created_at
+        type: string
+      - collectionFormat: multi
+        description: Object names
+        in: query
+        items:
+          type: string
+        name: name
+        type: array
+      - collectionFormat: multi
+        description: Object namespaces; every namespace must be authorized
+        in: query
+        items:
+          type: string
+        name: namespace
+        type: array
+      - collectionFormat: multi
+        description: Object UIDs
+        in: query
+        items:
+          type: string
+        name: object_id
+        type: array
+      - collectionFormat: multi
+        description: Object kinds
+        in: query
+        items:
+          type: string
+        name: kind
+        type: array
+      - description: Inclusive creation time lower bound (RFC3339)
+        in: query
+        name: start
+        type: string
+      - description: Inclusive creation time upper bound (RFC3339)
+        in: query
+        name: end
+        type: string
+      - description: Page number; one-based
+        in: query
+        minimum: 1
+        name: page
+        required: true
+        type: integer
+      - description: Maximum rows, default 12
+        in: query
+        maximum: 1000
+        minimum: 1
+        name: limit
+        type: integer
+      - description: Include total and total_pages
+        in: query
+        name: include_total
+        type: boolean
+      - description: Sort field, default id
+        enum:
+        - id
+        - object_id
+        - namespace
+        - name
+        - kind
+        - created_at
+        - message
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction, default desc
+        enum:
+        - asc
+        - desc
+        in: query
+        name: order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/EventPageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
+      summary: list a page of events.
       tags:
       - events
   /events/workflow/{uid}:
@@ -9032,6 +9356,10 @@ paths:
       - description: namespace
         in: query
         name: namespace
+        type: string
+      - description: filter by experiment kind
+        in: query
+        name: kind
         type: string
       produces:
       - application/json

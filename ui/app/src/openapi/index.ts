@@ -35,6 +35,7 @@ import type {
   DeleteExperimentsUidParams,
   DeleteSchedulesParams,
   DeleteTemplatesStatuschecksStatuscheckParams,
+  EventPageResponse,
   GetArchivesParams,
   GetArchivesSchedulesParams,
   GetArchivesWorkflowsParams,
@@ -42,8 +43,10 @@ import type {
   GetCommonLabelsParams,
   GetCommonPhysicalmachineAnnotationsParams,
   GetCommonPhysicalmachineLabelsParams,
+  GetCommonQueryKindsParams,
   GetCommonRbacConfig200,
   GetCommonRbacConfigParams,
+  GetEventsPageParams,
   GetEventsParams,
   GetEventsWorkflowUidParams,
   GetExperimentsParams,
@@ -52,6 +55,7 @@ import type {
   GetTemplatesStatuschecksParams,
   GetTemplatesStatuschecksStatuscheckParams,
   GetWorkflowsParams,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   PostExperimentsBody,
   StatusAllChaosStatus,
@@ -2020,6 +2024,193 @@ export const usePostCommonPods = <TError = UtilsAPIError, TContext = unknown>(
 }
 
 /**
+ * @summary List resource kinds the current user can list in the selected scope.
+ */
+export const getCommonQueryKinds = (params?: GetCommonQueryKindsParams, signal?: AbortSignal) => {
+  return customInstance<string[]>({ url: `/common/query-kinds`, method: 'GET', params, signal })
+}
+
+export const getGetCommonQueryKindsQueryKey = (params?: GetCommonQueryKindsParams) => {
+  return [`/common/query-kinds`, ...(params ? [params] : [])] as const
+}
+
+export const getGetCommonQueryKindsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCommonQueryKinds>>,
+  TError = UtilsAPIError,
+>(
+  params?: GetCommonQueryKindsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetCommonQueryKindsQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommonQueryKinds>>> = ({ signal }) =>
+    getCommonQueryKinds(params, signal)
+
+  return { queryKey, queryFn, retry: 1, retryDelay: 3000, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCommonQueryKinds>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommonQueryKindsQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryKinds>>>
+export type GetCommonQueryKindsQueryError = UtilsAPIError
+
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params: undefined | GetCommonQueryKindsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryKinds>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryKinds>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params?: GetCommonQueryKindsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryKinds>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryKinds>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params?: GetCommonQueryKindsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List resource kinds the current user can list in the selected scope.
+ */
+
+export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
+  params?: GetCommonQueryKindsParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCommonQueryKindsQueryOptions(params, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * @summary Get the namespaces the current user can query in the Dashboard.
+ */
+export const getCommonQueryNamespaces = (signal?: AbortSignal) => {
+  return customInstance<PkgDashboardApiserverCommonQueryNamespaces>({
+    url: `/common/query-namespaces`,
+    method: 'GET',
+    signal,
+  })
+}
+
+export const getGetCommonQueryNamespacesQueryKey = () => {
+  return [`/common/query-namespaces`] as const
+}
+
+export const getGetCommonQueryNamespacesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>>
+}) => {
+  const { query: queryOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetCommonQueryNamespacesQueryKey()
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommonQueryNamespaces>>> = ({ signal }) =>
+    getCommonQueryNamespaces(signal)
+
+  return { queryKey, queryFn, retry: 1, retryDelay: 3000, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCommonQueryNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryNamespaces>>>
+export type GetCommonQueryNamespacesQueryError = UtilsAPIError
+
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+          TError,
+          Awaited<ReturnType<typeof getCommonQueryNamespaces>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the namespaces the current user can query in the Dashboard.
+ */
+
+export function useGetCommonQueryNamespaces<
+  TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
+  TError = UtilsAPIError,
+>(
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCommonQueryNamespacesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
  * Get the rbac config according to the user's choice.
  * @summary Get the rbac config according to the user's choice.
  */
@@ -2109,7 +2300,50 @@ export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getComm
 }
 
 /**
- * Get events from db.
+ * @summary Validate a Dashboard token without enumerating namespaces.
+ */
+export const postCommonValidateToken = (signal?: AbortSignal) => {
+  return customInstance<void>({ url: `/common/validate-token`, method: 'POST', signal })
+}
+
+export const getPostCommonValidateTokenMutationKey = () => ['postCommonValidateToken'] as const
+
+export const getPostCommonValidateTokenMutationOptions = <TError = UtilsAPIError, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
+}): UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext> => {
+  const mutationKey = getPostCommonValidateTokenMutationKey()
+  const { mutation: mutationOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey } }
+
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof postCommonValidateToken>>, void> = () => {
+    return postCommonValidateToken()
+  }
+
+  return { mutationFn, ...mutationOptions }
+}
+
+export type PostCommonValidateTokenMutationResult = NonNullable<Awaited<ReturnType<typeof postCommonValidateToken>>>
+
+export type PostCommonValidateTokenMutationError = UtilsAPIError
+
+/**
+ * @summary Validate a Dashboard token without enumerating namespaces.
+ */
+export const usePostCommonValidateToken = <TError = UtilsAPIError, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext> => {
+  return useMutation(getPostCommonValidateTokenMutationOptions(options), queryClient)
+}
+
+/**
+ * Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
  * @summary list events.
  */
 export const getEvents = (params?: GetEventsParams, signal?: AbortSignal) => {
@@ -2271,6 +2505,93 @@ export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, 
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetEventsIdQueryOptions(id, options)
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>
+  }
+
+  return withQueryKey(query, queryOptions.queryKey)
+}
+
+/**
+ * Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Time bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.
+ * @summary list a page of events.
+ */
+export const getEventsPage = (params: GetEventsPageParams, signal?: AbortSignal) => {
+  return customInstance<EventPageResponse>({ url: `/events/page`, method: 'GET', params, signal })
+}
+
+export const getGetEventsPageQueryKey = (params?: GetEventsPageParams) => {
+  return [`/events/page`, ...(params ? [params] : [])] as const
+}
+
+export const getGetEventsPageQueryOptions = <TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
+  params: GetEventsPageParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> },
+) => {
+  const { query: queryOptions } = options ?? {}
+
+  const queryKey = queryOptions?.queryKey ?? getGetEventsPageQueryKey(params)
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getEventsPage>>> = ({ signal }) =>
+    getEventsPage(params, signal)
+
+  return { queryKey, queryFn, retry: 1, retryDelay: 3000, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEventsPage>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetEventsPageQueryResult = NonNullable<Awaited<ReturnType<typeof getEventsPage>>>
+export type GetEventsPageQueryError = UtilsAPIError
+
+export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
+  params: GetEventsPageParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEventsPage>>,
+          TError,
+          Awaited<ReturnType<typeof getEventsPage>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
+  params: GetEventsPageParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEventsPage>>,
+          TError,
+          Awaited<ReturnType<typeof getEventsPage>>
+        >,
+        'initialData'
+      >
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
+  params: GetEventsPageParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary list a page of events.
+ */
+
+export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
+  params: GetEventsPageParams,
+  options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetEventsPageQueryOptions(params, options)
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>

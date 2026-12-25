@@ -35,8 +35,11 @@ import {
   getGetCommonNamespacesResponseMock,
   getGetCommonPhysicalmachineAnnotationsResponseMock,
   getGetCommonPhysicalmachineLabelsResponseMock,
+  getGetCommonQueryKindsResponseMock,
+  getGetCommonQueryNamespacesResponseMock,
   getGetCommonRbacConfigResponseMock,
   getGetEventsIdResponseMock,
+  getGetEventsPageResponseMock,
   getGetEventsResponseMock,
   getGetEventsWorkflowUidResponseMock,
   getGetExperimentsResponseMock,
@@ -70,7 +73,9 @@ import type {
   CoreWorkflowDetail,
   CoreWorkflowMeta,
   CurlRequestForm,
+  EventPageResponse,
   GetCommonRbacConfig200,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   StatusAllChaosStatus,
   TypesArchive,
@@ -113,9 +118,12 @@ export {
   getGetCommonPhysicalmachineLabelsResponseMock,
   getPostCommonPhysicalmachinesResponseMock,
   getPostCommonPodsResponseMock,
+  getGetCommonQueryKindsResponseMock,
+  getGetCommonQueryNamespacesResponseMock,
   getGetCommonRbacConfigResponseMock,
   getGetEventsResponseMock,
   getGetEventsIdResponseMock,
+  getGetEventsPageResponseMock,
   getGetEventsWorkflowUidResponseMock,
   getDeleteExperimentsResponseMock,
   getGetExperimentsResponseMock,
@@ -681,6 +689,54 @@ export const getPostCommonPodsMockHandler = (
   )
 }
 
+export const getGetCommonQueryKindsMockHandler = (
+  overrideResponse?: string[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string[]> | string[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/common/query-kinds',
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0)
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetCommonQueryKindsResponseMock(),
+        { status: 200 },
+      )
+    },
+    options,
+  )
+}
+
+export const getGetCommonQueryNamespacesMockHandler = (
+  overrideResponse?:
+    | PkgDashboardApiserverCommonQueryNamespaces
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<PkgDashboardApiserverCommonQueryNamespaces> | PkgDashboardApiserverCommonQueryNamespaces),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/common/query-namespaces',
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0)
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetCommonQueryNamespacesResponseMock(),
+        { status: 200 },
+      )
+    },
+    options,
+  )
+}
+
 export const getGetCommonRbacConfigMockHandler = (
   overrideResponse?:
     | GetCommonRbacConfig200
@@ -702,6 +758,24 @@ export const getGetCommonRbacConfigMockHandler = (
           : getGetCommonRbacConfigResponseMock(),
         { status: 200 },
       )
+    },
+    options,
+  )
+}
+
+export const getPostCommonValidateTokenMockHandler = (
+  overrideResponse?: void | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    '*/common/validate-token',
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0)
+      if (typeof overrideResponse === 'function') {
+        await overrideResponse(info)
+      }
+
+      return new HttpResponse(null, { status: 204 })
     },
     options,
   )
@@ -748,6 +822,30 @@ export const getGetEventsIdMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getGetEventsIdResponseMock(),
+        { status: 200 },
+      )
+    },
+    options,
+  )
+}
+
+export const getGetEventsPageMockHandler = (
+  overrideResponse?:
+    | EventPageResponse
+    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<EventPageResponse> | EventPageResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    '*/events/page',
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0)
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === 'function'
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetEventsPageResponseMock(),
         { status: 200 },
       )
     },
@@ -1479,9 +1577,13 @@ export const getChaosMeshDashboardAPIMock = () => [
   getGetCommonPhysicalmachineLabelsMockHandler(),
   getPostCommonPhysicalmachinesMockHandler(),
   getPostCommonPodsMockHandler(),
+  getGetCommonQueryKindsMockHandler(),
+  getGetCommonQueryNamespacesMockHandler(),
   getGetCommonRbacConfigMockHandler(),
+  getPostCommonValidateTokenMockHandler(),
   getGetEventsMockHandler(),
   getGetEventsIdMockHandler(),
+  getGetEventsPageMockHandler(),
   getGetEventsWorkflowUidMockHandler(),
   getDeleteExperimentsMockHandler(),
   getGetExperimentsMockHandler(),

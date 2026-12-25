@@ -19,12 +19,18 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/require"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime"
+	kubefake "k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
@@ -116,6 +122,89 @@ func TestAvailableNamespaceConfiguration(t *testing.T) {
 			var namespaces []string
 			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &namespaces))
 			require.Equal(t, scenario.want, namespaces)
+		})
+	}
+}
+
+func TestValidateToken(t *testing.T) {
+	router := commonBoundaryRouter(t, &config.ChaosDashboardConfig{ClusterScoped: true}, interceptor.Funcs{
+		List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+			return errors.New("token validation must not list namespaces")
+		},
+	})
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{nil, http.StatusNoContent},
+		{apierrors.NewUnauthorized("expired"), http.StatusBadRequest},
+		{errors.New("review unavailable"), http.StatusInternalServerError},
+	} {
+		auth := kubefake.NewClientset()
+		auth.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, &authorizationv1.SelfSubjectAccessReview{}, tc.err
+		})
+		clientpool.K8sClients = apiArchivePool{auth: auth.AuthorizationV1()}
+		apiRequest(t, router, http.MethodPost, "/common/validate-token", "", tc.status)
+		require.Len(t, auth.Actions(), 1)
+	}
+}
+
+func TestQueryNamespaces(t *testing.T) {
+	list := func(resource string) authorizationv1.ResourceRule {
+		return authorizationv1.ResourceRule{APIGroups: []string{"chaos-mesh.org"}, Resources: []string{resource}, Verbs: []string{"list"}}
+	}
+	all := list("*")
+	named := list("schedules")
+	named.ResourceNames = []string{"example"}
+	write := list("workflows")
+	write.Verbs = []string{"patch"}
+	otherGroup := list("*")
+	otherGroup.APIGroups = []string{"other.example.org"}
+	type rules = map[string]authorizationv1.ResourceRule
+	for _, tc := range []struct {
+		name            string
+		cluster, filter bool
+		grants          rules
+		want            string
+	}{
+		{"cluster access", true, false, rules{"": all}, `{"all":true,"namespaces":["other","target"]}`},
+		{"cluster workflows", true, false, rules{"": list("workflows")}, `{"all":true,"namespaces":["other","target"]}`},
+		{"multiple roles", true, false, rules{"target": list("podchaos"), "other": list("workflows")}, `{"all":false,"namespaces":["other","target"]}`},
+		{"one role", true, false, rules{"target": all}, `{"all":false,"namespaces":["target"]}`},
+		{"schedules only", true, false, rules{"target": list("schedules")}, `{"all":false,"namespaces":["target"]}`},
+		{"filtered role", true, true, rules{"other": list("schedules")}, `{"all":false,"namespaces":[]}`},
+		{"no access", true, false, nil, `{"all":false,"namespaces":[]}`},
+		{"unrelated grants", true, false, rules{"target": otherGroup, "other": list("workflownodes")}, `{"all":false,"namespaces":[]}`},
+		{"no list permission", true, false, rules{"target": named, "other": write}, `{"all":false,"namespaces":[]}`},
+		{"single namespace", false, false, rules{"target": list("schedules"), "other": all}, `{"all":false,"namespaces":["target"]}`},
+		{"filtered cluster", true, true, rules{"": all}, `{"all":false,"namespaces":["target"]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conf := &config.ChaosDashboardConfig{TargetNamespace: "target", ClusterScoped: tc.cluster, EnableFilterNamespace: tc.filter}
+			router := commonBoundaryRouter(t, conf, interceptor.Funcs{})
+			auth := kubefake.NewClientset()
+			auth.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+				attrs := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview).Spec.ResourceAttributes
+				require.Equal(t, "list", attrs.Verb)
+				require.Equal(t, "chaos-mesh.org", attrs.Group)
+				require.Empty(t, attrs.Namespace)
+				require.NotEqual(t, "*", attrs.Resource)
+				grant := tc.grants[""]
+				allowed := slices.Contains(grant.Resources, "*") || slices.Contains(grant.Resources, attrs.Resource)
+				return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: allowed}}, nil
+			})
+			auth.PrependReactor("create", "selfsubjectrulesreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+				ns := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectRulesReview).Spec.Namespace
+				result := &authorizationv1.SelfSubjectRulesReview{}
+				if grant, ok := tc.grants[ns]; ok {
+					result.Status.ResourceRules = []authorizationv1.ResourceRule{grant}
+				}
+				return true, result, nil
+			})
+			clientpool.K8sClients = apiArchivePool{auth: auth.AuthorizationV1()}
+			response := apiRequest(t, router, http.MethodGet, "/common/query-namespaces", "", http.StatusOK)
+			require.JSONEq(t, tc.want, response.Body.String())
 		})
 	}
 }

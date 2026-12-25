@@ -206,6 +206,9 @@ spec:
                   Percent defines the percentage of injection errors and provides a number from 0-100.
                   default: 100.
                 type: integer
+                x-kubernetes-validations:
+                - message: percent field should be in 0-100
+                  rule: self >= 0 && self <= 100
               remoteCluster:
                 description: RemoteCluster represents the remote cluster where the
                   chaos will be deployed
@@ -315,6 +318,7 @@ spec:
                 type: string
               volumePath:
                 description: VolumePath represents the mount path of injected volume
+                minLength: 1
                 type: string
             required:
             - action
@@ -322,6 +326,9 @@ spec:
             - selector
             - volumePath
             type: object
+            x-kubernetes-validations:
+            - message: 'action fault: errno 0 is not supported'
+              rule: self.action != 'fault' || (has(self.errno) && self.errno != 0)
           status:
             description: IOChaosStatus defines the observed state of IOChaos
             properties:
@@ -412,6 +419,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true

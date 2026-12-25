@@ -158,7 +158,7 @@ func TestRequestContextKubernetesMutationRecovery(t *testing.T) {
 					method, path, body := http.MethodPost, "/"+resource.endpoint, resource.body
 					key := types.NamespacedName{Namespace: "target", Name: "example"}
 					if isTemplate {
-						key.Name = v1alpha1.GenerateTemplateName("probe")
+						key.Name = "template-status-check-probe"
 					}
 					var before client.Object
 					if operation != "create" {
@@ -212,7 +212,7 @@ func TestRequestContextKubernetesMutationRecovery(t *testing.T) {
 					require.NoError(t, err)
 					if operation == "update" {
 						if isTemplate {
-							require.Equal(t, "updated probe", after.GetAnnotations()[v1alpha1.TemplateDescriptionAnnotationKey])
+							require.Equal(t, "updated probe", after.GetAnnotations()["template.chaos-mesh.org/description"])
 						} else {
 							require.Equal(t, "true", after.GetAnnotations()[v1alpha1.PauseAnnotationKey])
 						}

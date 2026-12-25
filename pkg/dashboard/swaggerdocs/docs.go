@@ -808,6 +808,79 @@ const docTemplate = `{
                 }
             }
         },
+        "/common/query-kinds": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "common"
+                ],
+                "summary": "List resource kinds the current user can list in the selected scope.",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Selected namespace, omitted for cluster-wide queries",
+                        "name": "namespace",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/common/query-namespaces": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "common"
+                ],
+                "summary": "Get the namespaces the current user can query in the Dashboard.",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_dashboard_apiserver_common.QueryNamespaces"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/common/rbac-config": {
             "get": {
                 "description": "Get the rbac config according to the user's choice.",
@@ -830,6 +903,12 @@ const docTemplate = `{
                         "description": "The role of RBAC",
                         "name": "role",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include cluster-wide physical-machine use permission for managers",
+                        "name": "allowPhysicalMachine",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -840,6 +919,37 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/common/validate-token": {
+            "post": {
+                "tags": [
+                    "common"
+                ],
+                "summary": "Validate a Dashboard token without enumerating namespaces.",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
                         }
                     },
                     "500": {
@@ -853,7 +963,7 @@ const docTemplate = `{
         },
         "/events": {
             "get": {
-                "description": "Get events from db.",
+                "description": "Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.\nRequests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.",
                 "produces": [
                     "application/json"
                 ],
@@ -864,50 +974,91 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "The create time of events",
+                        "description": "Deprecated, ignored; use start and end",
                         "name": "created_at",
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "The name of the object",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object names",
                         "name": "name",
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "The namespace of the object",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object namespaces; every namespace must be authorized",
                         "name": "namespace",
                         "in": "query"
                     },
                     {
-                        "type": "string",
-                        "description": "The UID of the object",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object UIDs",
                         "name": "object_id",
                         "in": "query"
                     },
                     {
-                        "enum": [
-                            "PodChaos",
-                            "IOChaos",
-                            "NetworkChaos",
-                            "TimeChaos",
-                            "KernelChaos",
-                            "StressChaos",
-                            "AWSChaos",
-                            "GCPChaos",
-                            "DNSChaos",
-                            "Schedule"
-                        ],
-                        "type": "string",
-                        "description": "kind",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object kinds",
                         "name": "kind",
                         "in": "query"
                     },
                     {
-                        "type": "number",
-                        "description": "The max length of events list",
+                        "type": "string",
+                        "description": "Inclusive creation time lower bound (RFC3339)",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive creation time upper bound (RFC3339)",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Maximum rows; unbounded when omitted",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "object_id",
+                            "namespace",
+                            "name",
+                            "kind",
+                            "created_at",
+                            "message"
+                        ],
+                        "type": "string",
+                        "description": "Sort field, default id",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "asc",
+                            "desc"
+                        ],
+                        "type": "string",
+                        "description": "Sort direction, default desc",
+                        "name": "order",
                         "in": "query"
                     }
                 ],
@@ -919,6 +1070,151 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Event"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/events/page": {
+            "get": {
+                "description": "Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.\nTime bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "events"
+                ],
+                "summary": "list a page of events.",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Deprecated, ignored; use start and end",
+                        "name": "created_at",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object names",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object namespaces; every namespace must be authorized",
+                        "name": "namespace",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object UIDs",
+                        "name": "object_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Object kinds",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive creation time lower bound (RFC3339)",
+                        "name": "start",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive creation time upper bound (RFC3339)",
+                        "name": "end",
+                        "in": "query"
+                    },
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Page number; one-based",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maximum": 1000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Maximum rows, default 12",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include total and total_pages",
+                        "name": "include_total",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "id",
+                            "object_id",
+                            "namespace",
+                            "name",
+                            "kind",
+                            "created_at",
+                            "message"
+                        ],
+                        "type": "string",
+                        "description": "Sort field, default id",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "asc",
+                            "desc"
+                        ],
+                        "type": "string",
+                        "description": "Sort direction, default desc",
+                        "name": "order",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/EventPageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
                         }
                     },
                     "500": {
@@ -1317,6 +1613,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "namespace",
                         "name": "namespace",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter by experiment kind",
+                        "name": "kind",
                         "in": "query"
                     }
                 ],
@@ -2363,6 +2665,39 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "EventPageResponse": {
+            "type": "object",
+            "required": [
+                "events",
+                "limit",
+                "next_page",
+                "page"
+            ],
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Event"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "next_page": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "total_pages": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.AWSChaosAction": {
             "type": "string",
             "enum": [
@@ -2708,7 +3043,7 @@ const docTemplate = `{
                     ]
                 },
                 "concurrencyPolicy": {
-                    "description": "+optional\n+kubebuilder:validation:Enum=Forbid;Allow",
+                    "description": "+optional\n+kubebuilder:default=Forbid\n+kubebuilder:validation:Enum=Forbid;Allow",
                     "type": "string"
                 },
                 "dnsChaos": {
@@ -2791,7 +3126,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "startingDeadlineSeconds": {
-                    "description": "+optional\n+nullable\n+kubebuilder:validation:Minimum=0",
+                    "description": "+optional\n+nullable\n+kubebuilder:validation:Minimum=0\n+kubebuilder:validation:ExclusiveMinimum=true",
                     "type": "integer"
                 },
                 "stressChaos": {
@@ -2819,7 +3154,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "clock-ids-slice": {
-                    "description": "the identifier of the particular clock on which to act.\nMore clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.\nMuti clock ids should be split with \",\"",
+                    "description": "the identifier of the particular clock on which to act.\nMore clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.\nMuti clock ids should be split with \",\"\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "pid": {
@@ -2981,11 +3316,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "path": {
-                    "description": "specifies the location to fill data in. if path not provided,\npayload will read/write from/into a temp file, temp file will be deleted after writing",
+                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "size": {
-                    "description": "specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,\nK=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
                     "type": "string"
                 }
             }
@@ -2994,15 +3329,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "path": {
-                    "description": "specifies the location to fill data in. if path not provided,\npayload will read/write from/into a temp file, temp file will be deleted after writing",
+                    "description": "By default, disk-read-payload reads from the root filesystem device.\nThe disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "payload-process-num": {
-                    "description": "specifies the number of process work on writing, default 1, only 1-255 is valid value",
+                    "description": "Number of concurrent read or write processes. Specify a value from 1 to 255.",
                     "type": "integer"
                 },
                 "size": {
-                    "description": "specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,\nK=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
                     "type": "string"
                 }
             }
@@ -3055,7 +3390,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "count": {
-                    "description": "Count is the number of times to append the data.",
+                    "description": "Count is the number of times to append the data.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "data": {
@@ -3072,11 +3407,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dir-name": {
-                    "description": "DirName is the directory name to create or delete.",
+                    "description": "DirName is the directory name to create or delete.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -3085,11 +3420,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dir-name": {
-                    "description": "DirName is the directory name to create or delete.",
+                    "description": "DirName is the directory name to create or delete.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -3251,19 +3586,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is a rule to select target by http status code in response",
+                    "description": "Code is a rule to select target by http status code in response\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "method": {
-                    "description": "HTTP method",
+                    "description": "HTTP method\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "path": {
-                    "description": "Match path of Uri with wildcard matches",
+                    "description": "Match path of Uri with wildcard matches\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "port": {
-                    "description": "The TCP port that the target service listens on",
+                    "description": "The TCP port that the target service listens on\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "proxy_ports": {
@@ -3394,6 +3729,10 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPCriteria": {
             "type": "object",
             "properties": {
+                "expression": {
+                    "description": "Expression is an optional CEL expression evaluated against the response\nbody, which is decoded as JSON and exposed as ` + "`" + `response` + "`" + `.\nIt must evaluate to a bool, and the check only passes when both the\nstatus code matches and the expression returns true.\nFor example: ` + "`" + `double(response.data.result[0].value[1]) \u003c 0.15` + "`" + `.\n+optional",
+                    "type": "string"
+                },
                 "statusCode": {
                     "description": "StatusCode defines the expected http status code for the request.\nA statusCode string could be a single code (e.g. 200), or\nan inclusive range (e.g. 200-400, both ` + "`" + `200` + "`" + ` and ` + "`" + `400` + "`" + ` are included).",
                     "type": "string"
@@ -3404,7 +3743,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is a rule to select target by http status code in response",
+                    "description": "Code is a rule to select target by http status code in response\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "delay": {
@@ -3412,15 +3751,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "HTTP method",
+                    "description": "HTTP method\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "path": {
-                    "description": "Match path of Uri with wildcard matches",
+                    "description": "Match path of Uri with wildcard matches\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "port": {
-                    "description": "The TCP port that the target service listens on",
+                    "description": "The TCP port that the target service listens on\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "proxy_ports": {
@@ -3551,7 +3890,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "percent": {
-                    "description": "Percent defines the percentage of injection errors and provides a number from 0-100.\ndefault: 100.\n+optional\n+kubebuilder:default=100",
+                    "description": "Percent defines the percentage of injection errors and provides a number from 0-100.\ndefault: 100.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:XValidation:rule=\"self \u003e= 0 \u0026\u0026 self \u003c= 100\",message=\"percent field should be in 0-100\"",
                     "type": "integer"
                 },
                 "remoteCluster": {
@@ -3571,7 +3910,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "volumePath": {
-                    "description": "VolumePath represents the mount path of injected volume",
+                    "description": "VolumePath represents the mount path of injected volume\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -3695,7 +4034,7 @@ const docTemplate = `{
                     ]
                 },
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "containerNames": {
@@ -3730,7 +4069,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "mode": {
@@ -3795,7 +4134,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "exception": {
@@ -3803,7 +4142,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "pid": {
@@ -3811,7 +4150,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -3824,7 +4163,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -3833,7 +4172,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "latency": {
@@ -3841,7 +4180,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "pid": {
@@ -3849,7 +4188,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -3858,11 +4197,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
                     "type": "string"
                 },
                 "pid": {
@@ -3870,7 +4209,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "value": {
@@ -3887,7 +4226,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "rule-data": {
@@ -3912,7 +4251,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 }
             }
@@ -4105,11 +4444,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "oomScoreAdj": {
-                    "description": "OOMScoreAdj sets the oom_score_adj of the stress process. See ` + "`" + `man 5 proc` + "`" + ` to know more\nabout this option.\n+kubebuilder:validation:Minimum=-1000\n+kubebuilder:validation:Maximum=1000\n+kubebuilder:default=0\n+optional",
+                    "description": "OOMScoreAdj adjusts how likely the Linux out-of-memory (OOM) killer is to select the memStress process.\nHigher values make memStress more likely to be killed, and lower values make it less likely.\nThe default value of 0 uses the inherited adjustment.\nSee https://docs.kernel.org/filesystems/proc.html#proc-pid-oom-adj-proc-pid-oom-score-adj-adjust-the-oom-killer-score for details.\n+kubebuilder:validation:Minimum=-1000\n+kubebuilder:validation:Maximum=1000\n+kubebuilder:default=0\n+optional",
                     "type": "integer"
                 },
                 "options": {
-                    "description": "extend stress-ng options\n+optional",
+                    "description": "Options passes extra command-line arguments to memStress.\nWhen an option sets the same argument as a field, the option takes precedence.\n+optional",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -4117,6 +4456,10 @@ const docTemplate = `{
                 },
                 "size": {
                     "description": "Size specifies N bytes consumed per vm worker, default is the total available memory.\nOne can specify the size as % of total available memory or in units of B, KB/KiB,\nMB/MiB, GB/GiB, TB/TiB.\n+optional",
+                    "type": "string"
+                },
+                "time": {
+                    "description": "Time specifies how long it takes for the workers' total memory usage to grow linearly to Size.\nThe workers then hold that memory until the experiment ends.\nDuration controls how long the experiment runs.\nBy default, memory is allocated immediately.\n+optional",
                     "type": "string"
                 },
                 "workers": {
@@ -4150,7 +4493,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "buffer": {
-                    "description": "+kubebuilder:validation:Minimum=1",
+                    "description": "Burst size in bytes.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "device": {
@@ -4163,16 +4506,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "limit": {
-                    "description": "+kubebuilder:validation:Minimum=1",
+                    "description": "Queue limit in bytes.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "minburst": {
+                    "description": "Peak burst size in bytes. Requires peakrate.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "peakrate": {
+                    "description": "Peak rate in bits/s. Requires minburst.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "rate": {
+                    "description": "Byte rate limit, e.g. 10mbps.",
                     "type": "string"
                 }
             }
@@ -4341,7 +4687,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4349,7 +4695,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4369,7 +4715,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4378,15 +4724,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dns-domain-name": {
-                    "description": "map this host to specified IP",
+                    "description": "map this host to specified IP\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "dns-ip": {
-                    "description": "map specified host to this IP address",
+                    "description": "map specified host to this IP address\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "dns-server": {
-                    "description": "update the DNS server in /etc/resolv.conf with this value",
+                    "description": "update the DNS server in /etc/resolv.conf with this value\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -4395,11 +4741,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "accept-tcp-flags": {
-                    "description": "only the packet which match the tcp flag can be accepted, others will be dropped.\nonly set when the IPProtocol is tcp, used for partition.",
+                    "description": "The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.",
                     "type": "string"
                 },
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4407,7 +4753,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4423,7 +4769,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "jitter": {
-                    "description": "jitter time, time units: ns, us (or µs), ms, s, m, h.",
+                    "description": "jitter time, time units: ns, us (or µs), ms, s, m, h.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "latency": {
@@ -4431,7 +4777,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4444,7 +4790,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "duration": {
-                    "description": "NIC down time, time units: ns, us (or µs), ms, s, m, h.",
+                    "description": "Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.",
                     "type": "string"
                 }
             }
@@ -4453,7 +4799,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4461,7 +4807,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4481,7 +4827,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4490,7 +4836,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "duration": {
-                    "description": "The number of seconds to run the iperf test",
+                    "description": "Traffic duration, at least 10ms. A bare number means seconds.",
                     "type": "string"
                 },
                 "ip-address": {
@@ -4498,7 +4844,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "parallel": {
-                    "description": "The number of iperf parallel client threads to run",
+                    "description": "Parallel iperf streams. Defaults to 1.\n+kubebuilder:validation:Minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4506,7 +4852,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "rate": {
-                    "description": "The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second",
+                    "description": "Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.",
                     "type": "string"
                 }
             }
@@ -4515,7 +4861,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "correlation": {
-                    "description": "correlation is percentage (10 is 10%)",
+                    "description": "correlation is percentage (10 is 10%)\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "device": {
@@ -4523,7 +4869,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "egress-port": {
-                    "description": "only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 },
                 "hostname": {
@@ -4543,7 +4889,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "source-port": {
-                    "description": "only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.\nit can only be used in conjunction with -p tcp or -p udp",
+                    "description": "Source ports, e.g. 80,8001:8010. Requires TCP or UDP.",
                     "type": "string"
                 }
             }
@@ -4552,7 +4898,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "accept-tcp-flags": {
-                    "description": "only the packet which match the tcp flag can be accepted, others will be dropped.\nonly set when the IPProtocol is tcp, used for partition.",
+                    "description": "Allow TCP packets with matching flags through the partition.\nIf you set this field, set ip-protocol to tcp.",
                     "type": "string"
                 },
                 "device": {
@@ -4560,19 +4906,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "direction": {
-                    "description": "specifies the partition direction, values can be 'from', 'to'.\n'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,\n'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.",
+                    "description": "Block incoming (from), outgoing (to), or both directions.",
                     "type": "string"
                 },
                 "hostname": {
-                    "description": "only impact traffic to these hostnames",
+                    "description": "Hostnames to isolate.",
                     "type": "string"
                 },
                 "ip-address": {
-                    "description": "only impact egress traffic to these IP addresses",
+                    "description": "IP addresses or CIDRs to isolate.",
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "only impact egress traffic to these IP addresses",
+                    "description": "Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.",
                     "type": "string"
                 }
             }
@@ -4601,7 +4947,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "The agent server port. If omitted, chaosd uses 9288.\n+kubebuilder:validation:Minimum=1\n+kubebuilder:validation:Maximum=65535",
                     "type": "integer"
                 },
                 "sqlType": {
@@ -4661,7 +5007,7 @@ const docTemplate = `{
                     ]
                 },
                 "duration": {
-                    "description": "Duration represents the duration of the chaos action\n+optional",
+                    "description": "Optional experiment duration. If set, use a positive duration such as 30s.\n+optional",
                     "type": "string"
                 },
                 "file-append": {
@@ -4697,7 +5043,7 @@ const docTemplate = `{
                     ]
                 },
                 "file-rename": {
-                    "description": "+ui:form:when=action=='file-create'\n+optional",
+                    "description": "+ui:form:when=action=='file-rename'\n+optional",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec"
@@ -5367,7 +5713,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "cacheSize": {
-                    "description": "The size of ` + "`" + `maxmemory` + "`" + `",
+                    "description": "Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 },
                 "password": {
@@ -5375,7 +5721,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "percent": {
-                    "description": "Specifies maxmemory as a percentage of the original value",
+                    "description": "Specifies maxmemory as a percentage of the original value\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }
@@ -5434,7 +5780,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "flushConfig": {
-                    "description": "The control flag determines whether to flush config",
+                    "description": "Save the Sentinel configuration before shutdown. Defaults to true in chaosd.",
                     "type": "boolean"
                 },
                 "password": {
@@ -5459,7 +5805,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "flushConfig": {
-                    "description": "The control flag determines whether to flush config",
+                    "description": "Save the Sentinel configuration before shutdown. Defaults to true in chaosd.",
                     "type": "boolean"
                 },
                 "password": {
@@ -5858,7 +6204,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "load": {
-                    "description": "specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.",
+                    "description": "Target CPU load per worker, expressed as a percentage from 1 to 100.",
                     "type": "integer"
                 },
                 "options": {
@@ -5869,7 +6215,7 @@ const docTemplate = `{
                     }
                 },
                 "workers": {
-                    "description": "specifies N workers to apply the stressor.",
+                    "description": "Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.",
                     "type": "integer"
                 }
             }
@@ -5929,16 +6275,17 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressMemorySpec": {
             "type": "object",
             "properties": {
-                "options": {
-                    "description": "extend stress-ng options",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "size": {
-                    "description": "specifies N bytes consumed per vm worker, default is the total available memory.\nOne can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..",
+                    "description": "Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.",
                     "type": "string"
+                },
+                "time": {
+                    "description": "Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).\n+kubebuilder:validation:MinLength=1",
+                    "type": "string"
+                },
+                "workers": {
+                    "description": "Number of workers sharing the total allocation. Defaults to 1.\n+kubebuilder:validation:Minimum=1",
+                    "type": "integer"
                 }
             }
         },
@@ -6649,6 +6996,9 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleDetail": {
             "type": "object",
             "properties": {
+                "children_forbidden": {
+                    "type": "boolean"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -6944,6 +7294,9 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.Topology": {
             "type": "object",
             "properties": {
+                "forbidden": {
+                    "type": "boolean"
+                },
                 "nodes": {
                     "type": "array",
                     "items": {
@@ -7477,6 +7830,24 @@ const docTemplate = `{
                 "SIGRTMAXMINUS1",
                 "SIGRTMAX"
             ]
+        },
+        "pkg_dashboard_apiserver_common.QueryNamespaces": {
+            "type": "object",
+            "required": [
+                "all",
+                "namespaces"
+            ],
+            "properties": {
+                "all": {
+                    "type": "boolean"
+                },
+                "namespaces": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
         },
         "resource.Quantity": {
             "type": "object",

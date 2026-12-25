@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -178,11 +179,13 @@ func (in *{{.Type}}) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 	{{.Type}}WebhookLog.Info("validate update", "name", typedOldObj.GetName())
 
 	{{- if not .EnableUpdate}}
-	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, ErrCanNotUpdateChaos
+	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, nil
 	}
-	{{- end}}
+	return nil, ErrCanNotUpdateChaos
+	{{- else}}
 	return typedNewObj.Validate()
+	{{- end}}
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -206,7 +209,12 @@ func (in *{{.Type}}) Validate() ([]string, error) {
 
 var _ webhook.CustomDefaulter = &{{.Type}}{}
 
-func (in *{{.Type}}) Default(_ context.Context, obj runtime.Object) error {
+func (in *{{.Type}}) Default(ctx context.Context, obj runtime.Object) error {
+	{{- if not .EnableUpdate}}
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
+	{{- end}}
 	gw.Default(obj)
 	return nil
 }
