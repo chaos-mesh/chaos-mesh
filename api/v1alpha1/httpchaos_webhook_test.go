@@ -392,14 +392,264 @@ var _ = Describe("HTTPChaos Webhook", func() {
 					},
 					expect: "error",
 				},
+				{
+					name: "valid patch body JSON object and headers/queries",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo21",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpRequest,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Body: &PodHttpChaosPatchBodyAction{
+										Type:  "JSON",
+										Value: `{"status":"Failed"}`,
+									},
+									Headers: [][]string{{"X-Test", "1"}, {"X-Empty-Val", ""}},
+									Queries: [][]string{{"foo", "bar"}},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "ok",
+				},
+				{
+					name: "valid patch body non-object RFC 7396 JSON value",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo22",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpResponse,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Body: &PodHttpChaosPatchBodyAction{
+										Type:  "JSON",
+										Value: `["a", "b"]`,
+									},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "ok",
+				},
+				{
+					name: "empty patch body type",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo23",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpResponse,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Body: &PodHttpChaosPatchBodyAction{
+										Type:  "",
+										Value: `{"a":1}`,
+									},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "unsupported patch body type",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo24",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpResponse,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Body: &PodHttpChaosPatchBodyAction{
+										Type:  "TEXT",
+										Value: `{"a":1}`,
+									},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "empty patch body value",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo25",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpResponse,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Body: &PodHttpChaosPatchBodyAction{
+										Type:  "JSON",
+										Value: "",
+									},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "malformed patch body JSON value",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo26",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpResponse,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Body: &PodHttpChaosPatchBodyAction{
+										Type:  "JSON",
+										Value: `{invalid`,
+									},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "invalid patch header pair length",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo27",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpRequest,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Headers: [][]string{{"OnlyKey"}},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "empty patch header key",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo28",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpRequest,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Headers: [][]string{{"", "value"}},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "invalid patch query pair length",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo29",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpRequest,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Queries: [][]string{{"k", "v", "extra"}},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
+				{
+					name: "empty patch query key",
+					chaos: HTTPChaos{
+						ObjectMeta: metav1.ObjectMeta{
+							Namespace: metav1.NamespaceDefault,
+							Name:      "foo30",
+						},
+						Spec: HTTPChaosSpec{
+							Port:   80,
+							Target: PodHttpRequest,
+							PodHttpChaosActions: PodHttpChaosActions{
+								Patch: &PodHttpChaosPatchActions{
+									Queries: [][]string{{"", "bar"}},
+								},
+							},
+						},
+					},
+					execute: func(chaos *HTTPChaos) error {
+						_, err := chaos.ValidateCreate(context.Background(), chaos)
+						return err
+					},
+					expect: "error",
+				},
 			}
 
 			for _, tc := range tcs {
 				err := tc.execute(&tc.chaos)
 				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
+					Expect(err).To(HaveOccurred(), tc.name)
 				} else {
-					Expect(err).NotTo(HaveOccurred())
+					Expect(err).NotTo(HaveOccurred(), tc.name)
 				}
 			}
 		})

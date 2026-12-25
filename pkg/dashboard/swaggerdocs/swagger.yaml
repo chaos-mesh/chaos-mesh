@@ -2592,8 +2592,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PodHttpChaosPatchBodyAction:
     properties:
       type:
-        description: Type represents the patch type, only support `JSON` as [merge
-          patch json](https://tools.ietf.org/html/rfc7396) currently.
+        description: |-
+          Type represents the patch type, only support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.
+          +kubebuilder:validation:Enum=JSON
         type: string
       value:
         description: Value is the patch contents.
