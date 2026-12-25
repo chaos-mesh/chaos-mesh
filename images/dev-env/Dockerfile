@@ -33,8 +33,8 @@ ARG TARGETARCH
 
 RUN --mount=type=cache,id=chaos-mesh-debian-bookworm-apt-${TARGETARCH},target=/var/cache/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
-    apt-get -o Acquire::Retries=3 update && \
-    apt-get -o Acquire::Retries=3 install unzip git build-essential curl musl musl-dev ebtables -y && \
+    apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
+    apt-get -o Acquire::Retries=3 install -y unzip git build-essential curl musl musl-dev ebtables && \
     rm -rf /var/lib/apt/lists/*
 
 RUN update-alternatives --set ebtables /usr/sbin/ebtables-legacy
