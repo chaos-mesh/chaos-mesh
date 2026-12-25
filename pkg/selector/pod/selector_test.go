@@ -384,12 +384,13 @@ func TestCheckPodMeetSelector(t *testing.T) {
 		},
 		{
 			name: "meet annotation",
-			pod:  testutils.NewPod(testutils.PodArg{Name: "t1", Ans: map[string]string{"an": "n1", "an2": "n2"}, Labels: map[string]string{"app": "tidb"}}),
+			pod:  testutils.NewPod(testutils.PodArg{Name: "t1", Ans: map[string]string{"an": "n1", "an2": "n2", "prometheus.io/path": "/metrics"}, Labels: map[string]string{"app": "tidb"}}),
 			selector: v1alpha1.PodSelectorSpec{
 				GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
 					Namespaces: []string{metav1.NamespaceDefault},
 					AnnotationSelectors: map[string]string{
-						"an": "n1",
+						"an":                 "n1",
+						"prometheus.io/path": "/metrics",
 					},
 				},
 			},
@@ -407,19 +408,6 @@ func TestCheckPodMeetSelector(t *testing.T) {
 				},
 			},
 			expectedValue: false,
-		},
-		{
-			name: "meet annotation with slash value",
-			pod:  testutils.NewPod(testutils.PodArg{Name: "t1", Ans: map[string]string{"prometheus.io/path": "/metrics"}, Labels: map[string]string{"app": "tidb"}}),
-			selector: v1alpha1.PodSelectorSpec{
-				GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-					Namespaces: []string{metav1.NamespaceDefault},
-					AnnotationSelectors: map[string]string{
-						"prometheus.io/path": "/metrics",
-					},
-				},
-			},
-			expectedValue: true,
 		},
 		{
 			name: "meet field",
