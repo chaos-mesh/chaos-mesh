@@ -270,42 +270,39 @@ func TestTaskReconcileKeepsChildrenFromPartialCreation(t *testing.T) {
 
 func TestTaskReconcileRejectsNilContainerWithoutPanicking(t *testing.T) {
 	ctx := t.Context()
+	for _, tc := range []struct {
+		name      string
+		completed bool
+		wantErr   bool
+		wantEvent recorder.ChaosEvent
+	}{
+		{name: "during pod spawn", wantErr: true, wantEvent: recorder.TaskPodSpawnFailed{}},
+		{name: "after pod completion", completed: true, wantEvent: recorder.TaskPodPodCompleted{PodName: "completed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := NewWithT(t)
+			workflow, node := taskWorkflow()
+			node.Spec.Task = &v1alpha1.Task{}
+			objs := []client.Object{workflow, node}
+			if tc.completed {
+				objs = append(objs, &corev1.Pod{
+					ObjectMeta: metav1.ObjectMeta{Namespace: node.Namespace, Name: "completed", Labels: map[string]string{v1alpha1.LabelControlledBy: node.Name}},
+					Status:     corev1.PodStatus{Phase: corev1.PodSucceeded},
+				})
+			}
+			kube := workflowUnitClient(t, objs...)
+			events := recorder.NewDebugRecorder()
+			key := client.ObjectKeyFromObject(node)
 
-	t.Run("during pod spawn", func(t *testing.T) {
-		g := NewWithT(t)
-		workflow, node := taskWorkflow()
-		node.Spec.Task = &v1alpha1.Task{}
-		kube := workflowUnitClient(t, workflow, node)
-		events := recorder.NewDebugRecorder()
-		controller := NewTaskReconciler(kube, nil, events, logr.Discard())
-		key := client.ObjectKeyFromObject(node)
-
-		_, err := controller.Reconcile(ctx, reconcile.Request{NamespacedName: key})
-		g.Expect(err).To(MatchError(ContainSubstring("task container spec")))
-		g.Expect(events.Events[key]).To(ConsistOf(recorder.TaskPodSpawnFailed{}))
-	})
-
-	t.Run("after pod completion", func(t *testing.T) {
-		g := NewWithT(t)
-		workflow, node := taskWorkflow()
-		node.Spec.Task = &v1alpha1.Task{}
-		pod := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Namespace: node.Namespace,
-				Name:      "completed",
-				Labels:    map[string]string{v1alpha1.LabelControlledBy: node.Name},
-			},
-			Status: corev1.PodStatus{Phase: corev1.PodSucceeded},
-		}
-		kube := workflowUnitClient(t, workflow, node, pod)
-		events := recorder.NewDebugRecorder()
-		controller := NewTaskReconciler(kube, nil, events, logr.Discard())
-		key := client.ObjectKeyFromObject(node)
-
-		_, err := controller.Reconcile(ctx, reconcile.Request{NamespacedName: key})
-		g.Expect(err).NotTo(HaveOccurred())
-		g.Expect(kube.Get(ctx, key, node)).To(Succeed())
-		g.Expect(node.Status.ConditionalBranchesStatus).To(BeNil())
-		g.Expect(events.Events[key]).To(ConsistOf(recorder.TaskPodPodCompleted{PodName: pod.Name}))
-	})
+			_, err := NewTaskReconciler(kube, nil, events, logr.Discard()).Reconcile(ctx, reconcile.Request{NamespacedName: key})
+			if tc.wantErr {
+				g.Expect(err).To(MatchError(ContainSubstring("task container spec")))
+			} else {
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(kube.Get(ctx, key, node)).To(Succeed())
+				g.Expect(node.Status.ConditionalBranchesStatus).To(BeNil())
+			}
+			g.Expect(events.Events[key]).To(ConsistOf(tc.wantEvent))
+		})
+	}
 }
