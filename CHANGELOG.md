@@ -29,6 +29,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
+- Group [examples](https://github.com/chaos-mesh/chaos-mesh/tree/master/examples) by resource kind. Update scripts that use the old paths.
 - Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Replace PhysicalMachineChaos `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
@@ -74,6 +75,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Removed
 
+- Remove the legacy demo and its deployment script. The RemoteCluster example now uses nginx.
 - Remove Dashboard StatusCheck template helpers from `api/v1alpha1`. The ConfigMap format is unchanged. [#5309](https://github.com/chaos-mesh/chaos-mesh/pull/5309)
 - Remove unused `source_port` and `egress_port` fields from the daemon's `Tc` protobuf message. [#5056](https://github.com/chaos-mesh/chaos-mesh/pull/5056)
 - Remove the unused `CopyTaskMap` function. [#4983](https://github.com/chaos-mesh/chaos-mesh/pull/4983)
@@ -81,6 +83,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Fix the JVMChaos return value and missing RemoteCluster chart version in the examples.
 - Count HTTP StatusCheck response body read failures as failed checks instead of discarding them. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
