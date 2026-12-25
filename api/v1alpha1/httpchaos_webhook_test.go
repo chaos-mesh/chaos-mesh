@@ -403,5 +403,56 @@ var _ = Describe("HTTPChaos Webhook", func() {
 				}
 			}
 		})
+
+		DescribeTable("validates patch actions",
+			func(patch *PodHttpChaosPatchActions, wantErr string) {
+				chaos := &HTTPChaos{
+					ObjectMeta: metav1.ObjectMeta{Namespace: metav1.NamespaceDefault, Name: "patch-test"},
+					Spec: HTTPChaosSpec{
+						Port:                80,
+						Target:              PodHttpRequest,
+						PodHttpChaosActions: PodHttpChaosActions{Patch: patch},
+					},
+				}
+				_, err := chaos.ValidateCreate(context.Background(), chaos)
+				if wantErr == "" {
+					Expect(err).NotTo(HaveOccurred())
+				} else {
+					Expect(err).To(MatchError(ContainSubstring(wantErr)))
+				}
+			},
+			Entry("valid JSON object body, headers and queries", &PodHttpChaosPatchActions{
+				Body:    &PodHttpChaosPatchBodyAction{Type: "JSON", Value: `{"status":"Failed"}`},
+				Headers: [][]string{{"X-Test", "1"}, {"X-Empty-Val", ""}},
+				Queries: [][]string{{"foo", "bar"}},
+			}, ""),
+			Entry("valid non-object RFC 7396 JSON value", &PodHttpChaosPatchActions{
+				Body: &PodHttpChaosPatchBodyAction{Type: "JSON", Value: `["a", "b"]`},
+			}, ""),
+			Entry("empty patch body type", &PodHttpChaosPatchActions{
+				Body: &PodHttpChaosPatchBodyAction{Type: "", Value: `{"a":1}`},
+			}, "only JSON is supported"),
+			Entry("unsupported patch body type", &PodHttpChaosPatchActions{
+				Body: &PodHttpChaosPatchBodyAction{Type: "TEXT", Value: `{"a":1}`},
+			}, "only JSON is supported"),
+			Entry("empty patch body value", &PodHttpChaosPatchActions{
+				Body: &PodHttpChaosPatchBodyAction{Type: "JSON", Value: ""},
+			}, "patch body value must be valid JSON"),
+			Entry("malformed patch body JSON", &PodHttpChaosPatchActions{
+				Body: &PodHttpChaosPatchBodyAction{Type: "JSON", Value: `{invalid`},
+			}, "patch body value must be valid JSON"),
+			Entry("invalid patch header pair length", &PodHttpChaosPatchActions{
+				Headers: [][]string{{"OnlyKey"}},
+			}, "patch header must be a [key, value] pair"),
+			Entry("empty patch header key", &PodHttpChaosPatchActions{
+				Headers: [][]string{{"", "value"}},
+			}, "patch header key cannot be empty"),
+			Entry("invalid patch query pair length", &PodHttpChaosPatchActions{
+				Queries: [][]string{{"k", "v", "extra"}},
+			}, "patch query must be a [key, value] pair"),
+			Entry("empty patch query key", &PodHttpChaosPatchActions{
+				Queries: [][]string{{"", "bar"}},
+			}, "patch query key cannot be empty"),
+		)
 	})
 })
