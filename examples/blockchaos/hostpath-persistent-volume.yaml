@@ -23,4 +23,5 @@ spec:
   accessModes:
     - ReadWriteOnce
   hostPath:
-    path: "/mnt"
+    path: /mnt/hostpath-example
+    type: DirectoryOrCreate
