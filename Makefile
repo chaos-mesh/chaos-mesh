@@ -106,7 +106,10 @@ config: SHELL:=$(RUN_IN_DEV_SHELL)
 config: images/dev-env/.dockerbuilt ## Generate CRD manifests with controller-gen
 	cd ./api ;\
 		controller-gen crd:ignoreUnexportedFields=true,crdVersions=v1 rbac:roleName=manager-role paths="./..." output:crd:artifacts:config=../config/crd/bases ;\
-		rm ../helm/chaos-mesh/crds/* && cp ../config/crd/bases/* ../helm/chaos-mesh/crds
+		rm ../helm/chaos-mesh/files/crds/* ../helm/chaos-mesh-crds/files/crds/* ;\
+		cp ../config/crd/bases/* ../helm/chaos-mesh/files/crds/ ;\
+		cp ../config/crd/bases/* ../helm/chaos-mesh-crds/files/crds/ ;\
+		for f in ../helm/chaos-mesh/files/crds/*.yaml ../helm/chaos-mesh-crds/files/crds/*.yaml; do awk '/^  annotations:$$/{print; print "    helm.sh/resource-policy: \"keep\""; next}1' "$$f" > "$$f.tmp" && mv "$$f.tmp" "$$f"; done
 
 chaos-build: SHELL:=$(RUN_IN_DEV_SHELL)
 chaos-build: bin/chaos-builder ## Generate codes for CustomResource Kinds under api/v1alpha1
@@ -222,7 +225,10 @@ helm-values-schema: images/dev-env/.dockerbuilt
 helm-check: SHELL:=$(RUN_IN_DEV_SHELL)
 helm-check: helm-values-schema
 	helm lint helm/chaos-mesh
+	helm lint helm/chaos-mesh-crds
 	helm template chaos-mesh helm/chaos-mesh --namespace chaos-mesh > /dev/null
+	helm template chaos-mesh helm/chaos-mesh --namespace chaos-mesh --set crds.create=false > /dev/null
+	helm template chaos-mesh-crds helm/chaos-mesh-crds --namespace chaos-mesh > /dev/null
 
 ##@ Common used building targets
 
