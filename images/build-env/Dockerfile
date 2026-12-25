@@ -2,7 +2,7 @@
 
 FROM node:24.22.1-bookworm-slim AS node-runtime
 
-FROM golang:1.27.3-bookworm AS go-runtime
+FROM golang:1.27.5-bookworm AS go-runtime
 
 FROM debian:bookworm-slim
 
@@ -26,7 +26,7 @@ COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     npm install -g pnpm@12.14.0
-ENV GOLANG_VERSION=1.27.3
+ENV GOLANG_VERSION=1.27.5
 ENV GOTOOLCHAIN=local
 ENV PATH=/go/bin:/usr/local/go/bin:$PATH
 RUN mkdir -p /go/src /go/bin && chmod -R 1777 /go

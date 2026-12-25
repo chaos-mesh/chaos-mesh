@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.27.3 AS go_install
+FROM golang:1.27.5 AS go_install
 
 ENV GOPATH=/go
 ENV CGO_ENABLED=0

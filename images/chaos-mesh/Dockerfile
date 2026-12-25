@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG HTTPS_PROXY
 ARG HTTP_PROXY

@@ -1,6 +1,6 @@
 module github.com/chaos-mesh/chaos-mesh/api
 
-go 1.27.3
+go 1.27.5
 
 require (
 	cel.dev/cel-go v0.33.4
