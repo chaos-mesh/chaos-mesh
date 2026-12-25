@@ -122,6 +122,9 @@ func testBootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, r
 	}
 	eventRecorder := recorderBuilder.Build("statuscheck")
 	manager := NewManager(logger.WithName("statuscheck-manager"), eventRecorder, newFakeExecutor)
+	if err := mgr.Add(manager); err != nil {
+		return err
+	}
 
 	return builder.Default(mgr).
 		For(&v1alpha1.StatusCheck{}).
