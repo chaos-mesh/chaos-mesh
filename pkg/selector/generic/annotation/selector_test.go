@@ -35,6 +35,23 @@ func TestMatch(t *testing.T) {
 	emptySelector, err := New(v1alpha1.GenericSelectorSpec{}, generic.Option{})
 	g.Expect(err).ShouldNot(HaveOccurred())
 
+	pathSelector, err := New(v1alpha1.GenericSelectorSpec{AnnotationSelectors: map[string]string{
+		"prometheus.io/path": "/metrics",
+	}}, generic.Option{})
+	g.Expect(err).ShouldNot(HaveOccurred())
+
+	richValue := `{"url":"https://example.com/v1/health?a=1,b=2","note":"value longer than 63 characters with spaces and punctuation"}`
+	richSelector, err := New(v1alpha1.GenericSelectorSpec{AnnotationSelectors: map[string]string{
+		"prometheus.io/path": "/metrics",
+		"example.com/config": richValue,
+	}}, generic.Option{})
+	g.Expect(err).ShouldNot(HaveOccurred())
+
+	emptyValSelector, err := New(v1alpha1.GenericSelectorSpec{AnnotationSelectors: map[string]string{
+		"example.com/flag": "",
+	}}, generic.Option{})
+	g.Expect(err).ShouldNot(HaveOccurred())
+
 	tcs := []struct {
 		name     string
 		pod      v1.Pod
@@ -56,6 +73,44 @@ func TestMatch(t *testing.T) {
 			pod:      testutils.NewPod(testutils.PodArg{Name: "p1", Ans: map[string]string{"p1": "p1"}}),
 			selector: emptySelector,
 			match:    true,
+		}, {
+			name:     "filter slash path annotation, matched",
+			pod:      testutils.NewPod(testutils.PodArg{Name: "prom", Ans: map[string]string{"prometheus.io/path": "/metrics"}}),
+			selector: pathSelector,
+			match:    true,
+		}, {
+			name:     "filter slash path annotation, mismatched value",
+			pod:      testutils.NewPod(testutils.PodArg{Name: "prom", Ans: map[string]string{"prometheus.io/path": "/healthz"}}),
+			selector: pathSelector,
+			match:    false,
+		}, {
+			name: "filter multiple non-label annotation values, matched",
+			pod: testutils.NewPod(testutils.PodArg{Name: "rich", Ans: map[string]string{
+				"prometheus.io/path": "/metrics",
+				"example.com/config": richValue,
+			}}),
+			selector: richSelector,
+			match:    true,
+		}, {
+			name:     "filter multiple annotations, missing one key",
+			pod:      testutils.NewPod(testutils.PodArg{Name: "partial", Ans: map[string]string{"prometheus.io/path": "/metrics"}}),
+			selector: richSelector,
+			match:    false,
+		}, {
+			name:     "filter empty string annotation value, key exists with empty value",
+			pod:      testutils.NewPod(testutils.PodArg{Name: "empty-val", Ans: map[string]string{"example.com/flag": ""}}),
+			selector: emptyValSelector,
+			match:    true,
+		}, {
+			name:     "filter empty string annotation value, key absent",
+			pod:      testutils.NewPod(testutils.PodArg{Name: "no-key", Ans: map[string]string{"other": "value"}}),
+			selector: emptyValSelector,
+			match:    false,
+		}, {
+			name:     "filter empty string annotation value, nil annotations",
+			pod:      testutils.NewPod(testutils.PodArg{Name: "nil-ans"}),
+			selector: emptyValSelector,
+			match:    false,
 		},
 	}
 
