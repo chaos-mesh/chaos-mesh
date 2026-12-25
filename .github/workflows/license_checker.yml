@@ -41,7 +41,8 @@ on:
       - "**/*.pb.go"
       - "**/*_generated*"
       - "config/**"
-      - "helm/chaos-mesh/crds/*"
+      - "helm/chaos-mesh/files/crds/*"
+      - "helm/chaos-mesh-crds/files/crds/*"
       - "manifests/**"
       - "pkg/dashboard/swaggerdocs/docs.go"
       - "pkg/dashboard/swaggerdocs/swagger.yaml"
@@ -103,7 +104,8 @@ jobs:
             **/*.pb.go
             **/*_generated*
             config/**
-            helm/chaos-mesh/crds/*
+            helm/chaos-mesh/files/crds/*
+            helm/chaos-mesh-crds/files/crds/*
             manifests/**
             pkg/dashboard/swaggerdocs/docs.go
             pkg/dashboard/swaggerdocs/swagger.yaml

@@ -355,6 +355,14 @@
                 }
             }
         },
+        "crds": {
+            "type": "object",
+            "properties": {
+                "create": {
+                    "type": "boolean"
+                }
+            }
+        },
         "customLabels": {
             "type": "object"
         },

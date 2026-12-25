@@ -20,7 +20,8 @@ go:
   - 'tools/**'
   - 'test/**'
   - '!test/integration_test/**'
-  - 'helm/chaos-mesh/crds/**'
+  - 'helm/chaos-mesh/files/crds/**'
+  - 'helm/chaos-mesh-crds/**'
   - '.github/actions/build-chaos-mesh-build-env/**'
   - '!**/*.md'
 proto:
