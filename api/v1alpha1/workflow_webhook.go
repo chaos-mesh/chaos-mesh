@@ -176,6 +176,11 @@ func validateTemplate(path *field.Path, template Template, allTemplates []Templa
 		result = append(result, shouldBeNoConditionalBranches(path, template)...)
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 	case templateType == TypeTask:
+		if template.Task == nil {
+			result = append(result, field.Required(path.Child("task"), "task is required"))
+		} else if template.Task.Container == nil {
+			result = append(result, field.Required(path.Child("task").Child("container"), "container is required"))
+		}
 		result = append(result, shouldBeNoChildren(path, template)...)
 		result = append(result, shouldBeNoEmbedChaos(path, template)...)
 		result = append(result, shouldBeNoSchedule(path, template)...)
