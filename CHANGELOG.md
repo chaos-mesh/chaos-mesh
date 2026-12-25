@@ -83,7 +83,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Reject Workflow Task templates without a container and prevent controller panics.
+- Reject Workflow Task templates without a container and prevent controller panics. [#5379](https://github.com/chaos-mesh/chaos-mesh/pull/5379)
 - Fix the JVMChaos return value and missing RemoteCluster chart version in the examples. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Count HTTP StatusCheck response body read failures as failed checks instead of discarding them. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
