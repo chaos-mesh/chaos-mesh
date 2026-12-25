@@ -1,4 +1,4 @@
-FROM golang:1.27.3-alpine3.23
+FROM golang:1.27.3-alpine3.24
 
 WORKDIR /src
 
@@ -6,7 +6,7 @@ COPY . /src
 
 RUN go build -o test .
 
-FROM alpine:3.23
+FROM alpine:3.24
 
 COPY --from=0 /src/test /bin
 

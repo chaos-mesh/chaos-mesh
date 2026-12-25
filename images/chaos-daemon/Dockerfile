@@ -1,4 +1,4 @@
-FROM curlimages/curl:8.23.0 AS binaryimage
+FROM curlimages/curl:8.24.0 AS binaryimage
 
 USER root
 
@@ -41,8 +41,8 @@ ENV https_proxy=$HTTPS_PROXY
 
 RUN echo "deb http://security.debian.org/debian-security bookworm-security main contrib non-free" >> /etc/apt/sources.list && \
     echo "deb http://deb.debian.org/debian bookworm-proposed-updates main contrib non-free" >> /etc/apt/sources.list && \
-    apt update --allow-releaseinfo-change && apt upgrade -y && \
-    apt install -y tzdata iptables ebtables net-tools ipset stress-ng iproute2 fuse util-linux procps openjdk-17-jre-headless && \
+    apt-get update --allow-releaseinfo-change && apt-get upgrade -y && \
+    apt-get install -y tzdata iptables ebtables net-tools ipset stress-ng iproute2 fuse util-linux procps openjdk-17-jre-headless && \
     rm -rf /var/lib/apt/lists/*
 
 ENV RUST_BACKTRACE=1
