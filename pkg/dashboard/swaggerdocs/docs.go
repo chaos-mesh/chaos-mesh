@@ -5500,7 +5500,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "type": {
-                    "description": "Type represents the patch type, only support ` + "`" + `JSON` + "`" + ` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.",
+                    "description": "Type represents the patch type, only support ` + "`" + `JSON` + "`" + ` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.\n+kubebuilder:validation:Enum=JSON",
                     "type": "string"
                 },
                 "value": {
