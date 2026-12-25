@@ -27,6 +27,7 @@ import (
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/pkg/log"
+	"github.com/chaos-mesh/chaos-mesh/pkg/selector/generic"
 	"github.com/chaos-mesh/chaos-mesh/pkg/testutils"
 )
 
@@ -140,4 +141,11 @@ func TestSelectPhysicalMachines(t *testing.T) {
 		g.Expect(err).ShouldNot(HaveOccurred(), tc.name)
 		g.Expect(len(filtered)).To(Equal(len(tc.expected)), tc.name)
 	}
+
+	selection := &SelectImpl{c: c, logger: logger, Option: generic.Option{InjectionNamespaces: []string{"test-s"}}}
+	all := &v1alpha1.PhysicalMachineSelector{Mode: v1alpha1.AllMode}
+	g.Expect(selection.Select(t.Context(), all)).To(HaveLen(2))
+	all.Selector.PhysicalMachines = map[string][]string{"default": {"p3"}}
+	_, err = selection.Select(t.Context(), all)
+	g.Expect(err).To(MatchError(ContainSubstring("default")))
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/go-logr/logr"
 	lru "github.com/hashicorp/golang-lru/v2"
 	"go.uber.org/fx"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -94,12 +95,15 @@ func NewOption(logger logr.Logger, scheme *runtime.Scheme) *ctrl.Options {
 		setupLog.Info("Chaos controller manager is running in cluster scoped mode.")
 		// will not specific a certain namespace
 	} else {
-		setupLog.Info("Chaos controller manager is running in namespace scoped mode.", "targetNamespace", config.ControllerCfg.TargetNamespace)
-		options.NewCache = func(cfg *rest.Config, opts cache.Options) (cache.Cache, error) {
-			opts.DefaultNamespaces = map[string]cache.Config{
-				config.ControllerCfg.TargetNamespace: {},
-			}
-			return cache.New(cfg, opts)
+		namespaces := config.ControllerCfg.WatchNamespaces()
+		setupLog.Info("Chaos controller manager is running in namespace scoped mode.", "namespaces", namespaces)
+		options.Cache.DefaultNamespaces = make(map[string]cache.Config, len(namespaces))
+		for _, ns := range namespaces {
+			options.Cache.DefaultNamespaces[ns] = cache.Config{}
+		}
+		if config.ControllerCfg.ManagedNamespaces != nil && config.ControllerCfg.EnableFilterNamespace {
+			// Scoped RBAC permits individual namespace reads, not a cluster-wide informer.
+			options.Client.Cache = &client.CacheOptions{DisableFor: []client.Object{&corev1.Namespace{}}}
 		}
 	}
 

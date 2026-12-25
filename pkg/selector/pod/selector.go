@@ -64,7 +64,7 @@ func (impl *SelectImpl) Select(ctx context.Context, ps *v1alpha1.PodSelector) ([
 		return []*Pod{}, nil
 	}
 
-	pods, err := SelectAndFilterPods(ctx, impl.c, impl.r, ps, impl.ClusterScoped, impl.TargetNamespace, impl.EnableFilterNamespace)
+	pods, err := SelectWithOptions(ctx, impl.c, impl.r, ps, impl.Option)
 	if err != nil {
 		return nil, err
 	}
@@ -90,17 +90,19 @@ func New(params Params) *SelectImpl {
 	return &SelectImpl{
 		params.Client,
 		params.Reader,
-		generic.Option{
-			ClusterScoped:         config.ControllerCfg.ClusterScoped,
-			TargetNamespace:       config.ControllerCfg.TargetNamespace,
-			EnableFilterNamespace: config.ControllerCfg.EnableFilterNamespace,
-		},
+		generic.NewOption(config.ControllerCfg),
 	}
 }
 
 // SelectAndFilterPods returns the list of pods that filtered by selector and SelectorMode
 // Deprecated: use pod.SelectImpl as instead
 func SelectAndFilterPods(ctx context.Context, c client.Client, r client.Reader, spec *v1alpha1.PodSelector, clusterScoped bool, targetNamespace string, enableFilterNamespace bool) ([]v1.Pod, error) {
+	return SelectWithOptions(ctx, c, r, spec, generic.Option{
+		ClusterScoped: clusterScoped, TargetNamespace: targetNamespace, EnableFilterNamespace: enableFilterNamespace,
+	})
+}
+
+func SelectWithOptions(ctx context.Context, c client.Client, r client.Reader, spec *v1alpha1.PodSelector, option generic.Option) ([]v1.Pod, error) {
 	if pods := mock.On("MockSelectAndFilterPods"); pods != nil {
 		return pods.(func() []v1.Pod)(), nil
 	}
@@ -112,7 +114,7 @@ func SelectAndFilterPods(ctx context.Context, c client.Client, r client.Reader, 
 	mode := spec.Mode
 	value := spec.Value
 
-	pods, err := SelectPods(ctx, c, r, selector, clusterScoped, targetNamespace, enableFilterNamespace)
+	pods, err := selectPods(ctx, c, r, selector, option)
 	if err != nil {
 		return nil, err
 	}
@@ -135,49 +137,44 @@ func SelectAndFilterPods(ctx context.Context, c client.Client, r client.Reader, 
 // It returns all pods that match the configured label, annotation and namespace selectors.
 // If pods are specifically specified by `selector.Pods`, it just returns the selector.Pods.
 func SelectPods(ctx context.Context, c client.Client, r client.Reader, selector v1alpha1.PodSelectorSpec, clusterScoped bool, targetNamespace string, enableFilterNamespace bool) ([]v1.Pod, error) {
-	// pods are specifically specified
+	return selectPods(ctx, c, r, selector, generic.Option{
+		ClusterScoped: clusterScoped, TargetNamespace: targetNamespace, EnableFilterNamespace: enableFilterNamespace,
+	})
+}
+
+func selectPods(ctx context.Context, c client.Client, r client.Reader, selector v1alpha1.PodSelectorSpec, option generic.Option) ([]v1.Pod, error) {
 	if len(selector.Pods) > 0 {
-		return selectSpecifiedPods(ctx, c, selector, clusterScoped, targetNamespace, enableFilterNamespace)
+		return selectSpecifiedPods(ctx, c, selector, option)
 	}
 
+	if len(selector.Namespaces) == 0 {
+		selector.Namespaces = option.InjectionNamespaces
+	}
 	selectorRegistry := newSelectorRegistry(ctx, c, selector)
-	selectorChain, err := registry.Parse(selectorRegistry, selector.GenericSelectorSpec, generic.Option{
-		ClusterScoped:         clusterScoped,
-		TargetNamespace:       targetNamespace,
-		EnableFilterNamespace: enableFilterNamespace,
-	})
+	selectorChain, err := registry.Parse(selectorRegistry, selector.GenericSelectorSpec, option)
 	if err != nil {
 		return nil, err
 	}
 
-	return listPods(ctx, c, r, selector, selectorChain, enableFilterNamespace)
+	return listPods(ctx, c, r, selector, selectorChain, option.EnableFilterNamespace)
 }
 
 func selectSpecifiedPods(ctx context.Context, c client.Client, spec v1alpha1.PodSelectorSpec,
-	clusterScoped bool, targetNamespace string, enableFilterNamespace bool) ([]v1.Pod, error) {
+	option generic.Option) ([]v1.Pod, error) {
 	var pods []v1.Pod
-	namespaceCheck := make(map[string]bool)
 	logger, err := log.NewDefaultZapLogger()
 	if err != nil {
 		return pods, errors.Wrap(err, "failed to create logger")
 	}
 	for ns, names := range spec.Pods {
-		if !clusterScoped {
-			if targetNamespace != ns {
-				log.L().WithName("pod-selector").Info("skip namespace because ns is out of scope within namespace scoped mode", "namespace", ns)
-				continue
-			}
+		if err := genericnamespace.ValidateInjection(ns, option.InjectionNamespaces); err != nil {
+			return nil, err
 		}
-
-		if enableFilterNamespace {
-			allow, ok := namespaceCheck[ns]
-			if !ok {
-				allow = genericnamespace.CheckNamespace(ctx, c, ns, logger)
-				namespaceCheck[ns] = allow
-			}
-			if !allow {
-				continue
-			}
+		if option.InjectionNamespaces == nil && !option.ClusterScoped && option.TargetNamespace != ns {
+			continue
+		}
+		if option.EnableFilterNamespace && !genericnamespace.CheckNamespace(ctx, c, ns, logger) {
+			continue
 		}
 		for _, name := range names {
 			var pod v1.Pod

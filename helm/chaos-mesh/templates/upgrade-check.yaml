@@ -111,7 +111,9 @@ limitations under the License.
 {{- if and .Release.IsUpgrade (gt $revision 1) (ne (toString $revision) (toString .Values.skipCheckForRevision)) -}}
   {{- $namespaces := list "" -}}
   {{- if not .Values.clusterScoped -}}
-    {{- $namespaces = list (required "Set controllerManager.targetNamespace for a namespace-scoped upgrade." .Values.controllerManager.targetNamespace) -}}
+    {{- $scope := include "chaos-mesh.namespaceScope" . | fromJson -}}
+    {{- $namespaces = $scope.managedNamespaces -}}
+    {{- $_ := required "Set controllerManager.targetNamespace for a namespace-scoped upgrade." (first $namespaces) -}}
   {{- end -}}
 
   {{- /* Standalone StatusChecks resume after controller restart. Their parent workflows are checked separately. */ -}}

@@ -43,7 +43,7 @@ import (
 var _ impltypes.ChaosImpl = (*Impl)(nil)
 
 type Impl struct {
-	client.Client
+	client.Reader
 	Log logr.Logger
 
 	decoder *utils.ContainerRecordDecoder
@@ -221,7 +221,7 @@ func (impl *Impl) cancelDNSServerRules(dnsServerIP string, port int, name string
 // getService get k8s service by service name
 func (impl *Impl) getService(ctx context.Context, namespace string, serviceName string) (*v1.Service, error) {
 	service := &v1.Service{}
-	err := impl.Client.Get(ctx, client.ObjectKey{
+	err := impl.Reader.Get(ctx, client.ObjectKey{
 		Namespace: namespace,
 		Name:      serviceName,
 	}, service)
@@ -240,7 +240,7 @@ func (impl *Impl) getPodsFromSelector(ctx context.Context, namespace string, lab
 		LabelSelector: lSelector,
 	}
 	podsList := &v1.PodList{}
-	err := impl.Client.List(ctx, podsList, listOptions)
+	err := impl.Reader.List(ctx, podsList, listOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -248,12 +248,12 @@ func (impl *Impl) getPodsFromSelector(ctx context.Context, namespace string, lab
 	return podsList.Items, nil
 }
 
-func NewImpl(c client.Client, log logr.Logger, decoder *utils.ContainerRecordDecoder) *impltypes.ChaosImplPair {
+func NewImpl(c client.Reader, log logr.Logger, decoder *utils.ContainerRecordDecoder) *impltypes.ChaosImplPair {
 	return &impltypes.ChaosImplPair{
 		Name:   "dnschaos",
 		Object: &v1alpha1.DNSChaos{},
 		Impl: &Impl{
-			Client:  c,
+			Reader:  c,
 			Log:     log.WithName("dnschaos"),
 			decoder: decoder,
 		},
@@ -261,10 +261,8 @@ func NewImpl(c client.Client, log logr.Logger, decoder *utils.ContainerRecordDec
 }
 
 var Module = fx.Provide(
-	fx.Annotated{
-		Group:  "impl",
-		Target: NewImpl,
-	},
+	// DNS pods and their Service live in the installation namespace, outside the managed cache.
+	fx.Annotate(NewImpl, fx.ParamTags(`name:"no-cache"`), fx.ResultTags(`group:"impl"`)),
 )
 
 func convertDomainIPList(domainIPList []string) ([]*dnspb.IpDomainMap, error) {

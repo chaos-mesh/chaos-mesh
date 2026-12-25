@@ -20,6 +20,8 @@ import (
 	"strings"
 
 	"github.com/pkg/errors"
+	"k8s.io/apimachinery/pkg/api/validation"
+	"k8s.io/apimachinery/pkg/util/sets"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
@@ -49,13 +51,28 @@ func init() {
 	ControllerCfg = &conf
 }
 
-func validate(config *config.ChaosControllerConfig) error {
-
-	if !config.ClusterScoped {
-		if strings.TrimSpace(config.TargetNamespace) == "" {
+func validate(cfg *config.ChaosControllerConfig) error {
+	if cfg.ManagedNamespaces == nil && cfg.InjectionNamespaces == nil {
+		if !cfg.ClusterScoped && strings.TrimSpace(cfg.TargetNamespace) == "" {
 			return errors.New("no target namespace specified with namespace scoped mode")
 		}
+		return nil
 	}
-
+	if cfg.ClusterScoped || len(cfg.ManagedNamespaces) == 0 {
+		return errors.New("namespace scope requires CLUSTER_SCOPED=false and non-empty MANAGED_NAMESPACES")
+	}
+	managed := sets.New[string]()
+	for _, ns := range cfg.ManagedNamespaces {
+		if len(validation.ValidateNamespaceName(ns, false)) != 0 || managed.Has(ns) {
+			return errors.Errorf("invalid or duplicate managed namespace %q", ns)
+		}
+		managed.Insert(ns)
+	}
+	for _, ns := range cfg.InjectionNamespaces {
+		if !managed.Has(ns) {
+			return errors.Errorf("unmanaged or duplicate injection namespace %q", ns)
+		}
+		managed.Delete(ns)
+	}
 	return nil
 }

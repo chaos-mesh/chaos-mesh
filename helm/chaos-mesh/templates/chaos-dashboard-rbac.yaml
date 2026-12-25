@@ -100,27 +100,28 @@ rules:
       - "*"
     verbs: [ "get", "list", "watch", "create", "update", "patch", "delete", "deletecollection" ]
 
+{{- $scope := include "chaos-mesh.namespaceScope" . | fromJson }}
+{{- range $namespace := $scope.managedNamespaces }}
 ---
-# binding ClusterRole to ServiceAccount for componnet chaos dashboard
-{{- if .Values.clusterScoped }}
+{{- if $.Values.clusterScoped }}
 kind: ClusterRoleBinding
 {{- else }}
 kind: RoleBinding
 {{- end }}
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: {{ .Release.Name }}-chaos-dashboard-target-namespace
-  # TODO: notice that the targetNamespace is still defined as .Values.controllerManager.targetNamespace, .Values.targetNamespace would be better.
-  namespace: {{ .Values.controllerManager.targetNamespace | quote }}
+  name: {{ $.Release.Name }}-chaos-dashboard-target-namespace
+  namespace: {{ $namespace | quote }}
   labels:
-    {{- include "chaos-mesh.labels" . | nindent 4 }}
+    {{- include "chaos-mesh.labels" $ | nindent 4 }}
     app.kubernetes.io/component: chaos-dashboard
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ .Release.Name }}-chaos-dashboard-target-namespace
+  name: {{ $.Release.Name }}-chaos-dashboard-target-namespace
 subjects:
   - kind: ServiceAccount
-    name: {{ .Values.dashboard.serviceAccount }}
-    namespace: {{ .Release.Namespace | quote }}
+    name: {{ $.Values.dashboard.serviceAccount }}
+    namespace: {{ $.Release.Namespace | quote }}
+{{- end }}
 {{- end }}

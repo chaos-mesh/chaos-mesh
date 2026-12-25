@@ -59,10 +59,12 @@ func (r *Reconciler) setupWithManager(mgr ctrl.Manager, controlPlane cache.Cache
 
 	cfg := config.ControllerCfg
 	if !cfg.ClusterScoped {
-		r.secretReaders = map[string]client.Reader{cfg.TargetNamespace: r.Client}
-		// The manager already watches the target namespace. Keep the extra
-		// watch local to RemoteCluster when the installation is elsewhere.
-		if cfg.Namespace != "" && cfg.Namespace != cfg.TargetNamespace {
+		r.secretReaders = make(map[string]client.Reader)
+		for _, ns := range cfg.WatchNamespaces() {
+			r.secretReaders[ns] = r.Client
+		}
+		// Only add a separate Secret watch when the installation is outside the manager cache.
+		if cfg.Namespace != "" && r.secretReaders[cfg.Namespace] == nil {
 			r.secretReaders[cfg.Namespace] = controlPlane
 			b.WatchesRawSource(source.Kind[client.Object](controlPlane, &corev1.Secret{},
 				handler.EnqueueRequestsFromMapFunc(r.requestsForSecret)))

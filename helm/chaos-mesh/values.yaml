@@ -30,6 +30,13 @@ customLabels: {}
 # Also see rbac.create and controllerManager.serviceAccount
 clusterScoped: true
 
+# With clusterScoped=false, manage experiments in these namespaces instead of targetNamespace.
+namespaceScope: # @schema additionalProperties: false
+  # For example, [team-a, team-b].
+  managedNamespaces: null # @schema type: [array, null]; item: string; minItems: 1; uniqueItems
+  # Defaults to all managed namespaces. Set [] to disable injection in all namespaces.
+  injectionNamespaces: null # @schema type: [array, null]; item: string; uniqueItems
+
 # Creating rbac API Objects. Also see clusterScoped and controllerManager.serviceAccount
 rbac:
   create: true
@@ -97,8 +104,7 @@ controllerManager:
     METRICS_PORT: 10080
   # If enabled, only pods in the namespace annotated with `"chaos-mesh.org/inject": "enabled"` could be injected
   enableFilterNamespace: false
-  # targetNamespace only works with clusterScoped is false(namespace scoped mode).
-  # It means namespace which will be injected chaos
+  # Single namespace to manage when clusterScoped=false and managedNamespaces is unset.
   targetNamespace: chaos-mesh
 
   service:

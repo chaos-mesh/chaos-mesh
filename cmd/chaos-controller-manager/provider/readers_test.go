@@ -19,11 +19,15 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
+	. "github.com/onsi/gomega"
 	"go.uber.org/fx"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/chaos-mesh/chaos-mesh/controllers/config"
 )
 
 func TestNamedReaderProviders(t *testing.T) {
@@ -46,4 +50,24 @@ func TestNamedReaderProviders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("named reader dependencies did not resolve: %v", err)
 	}
+}
+
+func TestWatchNamespaces(t *testing.T) {
+	g := NewWithT(t)
+	previous := config.ControllerCfg
+	cfg := *previous
+	config.ControllerCfg = &cfg
+	t.Cleanup(func() { config.ControllerCfg = previous })
+
+	cfg.ClusterScoped, cfg.TargetNamespace = true, "legacy"
+	g.Expect(NewOption(logr.Discard(), scheme).Cache.DefaultNamespaces).To(BeEmpty())
+	cfg.ClusterScoped = false
+	g.Expect(NewOption(logr.Discard(), scheme).Cache.DefaultNamespaces).To(Equal(map[string]cache.Config{"legacy": {}}))
+
+	cfg.ManagedNamespaces = []string{"team-a", "team-b"}
+	cfg.InjectionNamespaces = []string{"team-b"}
+	cfg.EnableFilterNamespace = true
+	opts := NewOption(logr.Discard(), scheme)
+	g.Expect(opts.Cache.DefaultNamespaces).To(Equal(map[string]cache.Config{"team-a": {}, "team-b": {}}))
+	g.Expect(opts.Client.Cache.DisableFor).To(ContainElement(&corev1.Namespace{}))
 }

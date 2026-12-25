@@ -125,10 +125,6 @@ func New(params Params) *SelectImpl {
 		params.Client,
 		params.Reader,
 		params.ContainerSelector,
-		generic.Option{
-			ClusterScoped:         config.ControllerCfg.ClusterScoped,
-			TargetNamespace:       config.ControllerCfg.TargetNamespace,
-			EnableFilterNamespace: config.ControllerCfg.EnableFilterNamespace,
-		},
+		generic.NewOption(config.ControllerCfg),
 	}
 }

@@ -281,3 +281,24 @@ func TestRecordReadErrorRequeuesWithoutApplying(t *testing.T) {
 	g.Expect(kube.Get(ctx, req.NamespacedName, obj)).To(Succeed())
 	g.Expect(obj.Status.Experiment.Records[0].Phase).To(Equal(v1alpha1.Injected))
 }
+
+func TestSavedTargetOutsideInjectionScope(t *testing.T) {
+	g := NewWithT(t)
+	obj, kube := recordFixture(t, 5)
+	controllerconfig.ControllerCfg.InjectionNamespaces = []string{"team-b"}
+	impl := &contextImpl{phase: v1alpha1.NotInjected}
+	r := recordsReconciler(kube, impl)
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)}
+	g.Expect(r.Reconcile(t.Context(), req)).To(Equal(ctrl.Result{Requeue: true}))
+	g.Expect(impl.calls).To(BeZero())
+
+	for _, phase := range []v1alpha1.Phase{v1alpha1.Injected, "Not Injected/Wait"} {
+		g.Expect(kube.Get(t.Context(), req.NamespacedName, obj)).To(Succeed())
+		obj.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		obj.Status.Experiment.Records[0].Phase = phase
+		g.Expect(kube.Update(t.Context(), obj)).To(Succeed())
+		impl.operation = Nothing
+		g.Expect(r.Reconcile(t.Context(), req)).To(Equal(ctrl.Result{}))
+		g.Expect(impl.operation).To(Equal(Recover))
+	}
+}

@@ -89,8 +89,9 @@ spec:
             {{- end }}
             - name: CLUSTER_SCOPED
               value: "{{ .Values.clusterScoped }}"
+            {{- $scope := include "chaos-mesh.namespaceScope" . | fromJson }}
             - name: TARGET_NAMESPACE
-              value: {{ .Values.controllerManager.targetNamespace | quote }}
+              value: {{ first $scope.managedNamespaces | quote }}
             - name: ENABLE_FILTER_NAMESPACE
               value: "{{ .Values.controllerManager.enableFilterNamespace }}"
             - name: SECURITY_MODE
