@@ -34,6 +34,12 @@ clusterScoped: true
 rbac:
   create: true
 
+# crds.create is whether this chart installs the Chaos Mesh CRDs.
+# Set it to false and install the CRDs separately, for example with the
+# chaos-mesh-crds chart, when they are managed by another process.
+crds:
+  create: true
+
 # timezone is the timezone where controller-manager, chaos-daemon and dashboard uses.
 # For example: "UTC" or "Asia/Shanghai"
 # This value will be set on controller-manager and dashboard container's

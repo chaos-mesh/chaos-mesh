@@ -94,7 +94,7 @@ make generate-makefile
 - The root `binary.generated.mk`, `local-binary.generated.mk`, and `container-image.generated.mk` files say `DO NOT EDIT`. Change the generator under `cmd/generate-makefile/` and run `make generate-makefile` instead.
 - Files named `zz_generated.*`, `pkg/client/**`, protobuf outputs, Swagger docs, and UI files carrying an auto-generated header must be regenerated from their source rather than patched by hand.
 
-After an API/CRD change, inspect all generated Go, `config/crd/bases/`, `helm/chaos-mesh/crds/`, and `manifests/crd.yaml` changes together.
+After an API/CRD change, inspect all generated Go, `config/crd/bases/`, `helm/chaos-mesh/files/crds/`, `helm/chaos-mesh-crds/files/crds/`, and `manifests/crd.yaml` changes together.
 
 ### Building binaries and images
 

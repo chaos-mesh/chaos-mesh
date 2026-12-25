@@ -79,7 +79,7 @@ Remove the Helm-managed resources with:
 helm uninstall chaos-mesh --namespace chaos-mesh
 ```
 
-Helm does not upgrade or delete CRDs placed in the chart's `crds/` directory. See [CRD lifecycle](#crd-lifecycle) before upgrading or removing an installation.
+The chart's CRDs carry the `helm.sh/resource-policy: "keep"` annotation, so Helm upgrades them with the release but does not delete them on uninstall. See [CRD lifecycle](#crd-lifecycle) before upgrading or removing an installation.
 
 ### Upgrade safety check
 
@@ -109,7 +109,7 @@ First installs, `helm rollback` and offline rendering such as `helm template` do
 | BPF kernel helper | DaemonSet sidecar | Disabled | Enables kernel fault injection through `chaos-kernel` |
 | Delve sidecars | Sidecars | Disabled | Support remote debugging of Chaos Mesh components |
 
-The chart also creates the required Services, RBAC resources, certificate Secrets or cert-manager resources, admission webhook configurations, and the CRDs stored in [`crds/`](crds/).
+The chart also creates the required Services, RBAC resources, certificate Secrets or cert-manager resources, admission webhook configurations, and, unless `crds.create=false`, the CRDs stored in [`files/crds/`](files/crds/).
 
 ## Configuration
 
@@ -123,6 +123,7 @@ The most important top-level settings are summarized below.
 | `images.tag` | `latest` | Global image tag used unless a component overrides it |
 | `imagePullSecrets` | `[]` | Registry credentials added to component Pods |
 | `clusterScoped` | `true` | Controls cluster-wide versus namespace-scoped reconciliation and RBAC |
+| `crds.create` | `true` | Installs the CRDs from this chart. Set `false` when CRDs are managed separately, for example by the `chaos-mesh-crds` chart |
 | `rbac.create` | `true` | Creates chart RBAC resources and, subject to component settings, ServiceAccounts |
 | `timezone` | `UTC` | Sets the component time zone |
 | `enableProfiling` | `true` | Enables profiling endpoints in supported components |
@@ -413,19 +414,19 @@ extraObjects:
 
 ## CRD lifecycle
 
-The CRDs in [`crds/`](crds/) are installed before chart templates on the first `helm install`. If a CRD already exists, Helm leaves it in place. Helm does not template, upgrade, or delete CRDs from this directory.
+The CRDs in [`files/crds/`](files/crds/) are rendered by `templates/crds.yaml` when `crds.create=true` (the default), so Helm installs and upgrades them with the release, before the workloads that use them. Each CRD carries the `helm.sh/resource-policy: "keep"` annotation.
 
 Consequences for operators:
 
-- Run the [upgrade safety check](#upgrade-safety-check) with `--dry-run=server`, then review and apply changed CRDs separately before upgrading the controller workloads.
+- Run the [upgrade safety check](#upgrade-safety-check) with `--dry-run=server`, and review CRD changes before upgrading, because an upgrade now applies changed CRDs as part of the release.
 - `helm uninstall` intentionally leaves the CRDs and all Chaos Mesh custom resources in the cluster.
 - Treat CRD deletion as a separate, destructive operation; deleting a CRD also deletes its custom resources.
-- `helm install --skip-crds` is appropriate only when CRDs are managed through another process.
+- Set `crds.create=false` on this chart when CRDs are managed through another process, for example the dedicated [`chaos-mesh-crds`](../chaos-mesh-crds/README.md) chart. Installing CRDs from a separate release lets GitOps tooling sync them independently from the controller workloads.
 
 When testing this source tree, update installed CRDs with:
 
 ```bash
-kubectl apply --filename helm/chaos-mesh/crds/
+kubectl apply --filename helm/chaos-mesh/files/crds/
 ```
 
 ## Developing the chart
@@ -435,7 +436,7 @@ Chart files have distinct sources of truth:
 - `values.yaml` defines documented defaults and supported values.
 - `values.schema.json` is generated from `values.yaml`; do not update it by hand.
 - `templates/` contains rendered Kubernetes resources and helpers.
-- `crds/` is generated from API definitions under `api/` and `config/crd/bases/`.
+- `files/crds/` in this chart and in `chaos-mesh-crds` is generated from API definitions under `api/` and `config/crd/bases/`.
 - `Chart.yaml` contains chart metadata. Its `version` and `appVersion` are development placeholders in this source tree, not released version numbers.
 
 Run focused checks for the part you changed:
@@ -458,6 +459,13 @@ helm template chaos-mesh helm/chaos-mesh \
   --namespace chaos-mesh \
   --set webhook.certManager.enabled=true \
   --api-versions cert-manager.io/v1
+
+helm template chaos-mesh helm/chaos-mesh \
+  --namespace chaos-mesh \
+  --set crds.create=false
+
+helm template chaos-mesh-crds helm/chaos-mesh-crds \
+  --namespace chaos-mesh
 ```
 
 After changing `values.yaml`, regenerate and inspect the schema:
@@ -467,6 +475,6 @@ make helm-values-schema
 git diff -- helm/chaos-mesh/values.schema.json
 ```
 
-After changing CRD API definitions, run the relevant generation target. `make generate` includes CRD generation and refreshes `config/crd/bases/`, `helm/chaos-mesh/crds/`, and `manifests/crd.yaml`; inspect those outputs together.
+After changing CRD API definitions, run the relevant generation target. `make generate` includes CRD generation and refreshes `config/crd/bases/`, `helm/chaos-mesh/files/crds/`, `helm/chaos-mesh-crds/files/crds/`, and `manifests/crd.yaml`; inspect those outputs together.
 
 The full `make check` target is the final repository-wide verification. During chart development, prefer the focused Helm commands above plus tests for the code you changed, then run `make check` before submitting the final change when practical.
