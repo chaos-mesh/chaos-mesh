@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest an idea for this project
+description: Suggest an improvement to Chaos Mesh.
 title: '[Feature]: '
 labels:
   - feature/new
@@ -10,27 +10,23 @@ body:
   - type: markdown
     attributes:
       value: |
-        > [!TIP]
-        > Thanks for suggesting a feature! Please fill out the sections below to help us understand your request better.
-        >
-        > If you have a question or need help, please open a discussion instead.
+        Check for existing issues and read our [AI-assisted contribution guidelines](https://github.com/chaos-mesh/chaos-mesh/issues/5376). If you used AI substantially, briefly describe its role and what you personally verified below.
   - type: textarea
     id: feature
     attributes:
-      label: Feature request
-      description: Please describe the feature you'd like to see added to the project.
-      placeholder: I'd like to see [...]
+      label: Feature request and use case
+      description: What would you like to improve, and why is it useful? Explain the gap in existing functionality.
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Proposed solution
-      description: Please describe a possible solution to the feature request.
-      placeholder: I think we could [...]
-  - type: textarea
-    id: context
+      label: Proposed solution (optional)
+      description: Share a possible solution or relevant context if available.
+  - type: checkboxes
+    id: contributor-confirmation
     attributes:
-      label: Additional context
-      description: Add any other context or screenshots about the feature request here.
-      placeholder: I have an idea [...]
+      label: Contributor confirmation
+      options:
+        - label: I have personally reviewed and verified this submission, understand it, and take responsibility for it.
+          required: true
