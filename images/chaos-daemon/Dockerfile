@@ -47,7 +47,11 @@ ENV https_proxy=$HTTPS_PROXY
 
 RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
     apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
-    apt-get -o Acquire::Retries=3 install -y --no-install-recommends dpkg-dev gcc make libc6-dev && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        dpkg-dev gcc make libc6-dev \
+        libacl1-dev libbsd-dev libcap-dev libgmp-dev \
+        libjpeg62-turbo-dev libjudy-dev libkeyutils-dev libkmod-dev \
+        libmpfr-dev libsctp-dev libxxhash-dev zlib1g-dev && \
     mkdir -p /tmp/stress-ng && \
     cd /tmp/stress-ng && \
     apt-get -o Acquire::Retries=3 source stress-ng && \
@@ -69,7 +73,9 @@ ENV https_proxy=$HTTPS_PROXY
 
 RUN apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
     apt-get -o Acquire::Retries=3 upgrade -y && \
-    apt-get -o Acquire::Retries=3 install -y --no-install-recommends tzdata iptables ebtables kmod net-tools ipset iproute2 fuse util-linux procps openjdk-21-jre-headless && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        tzdata iptables ebtables kmod net-tools ipset iproute2 fuse util-linux procps openjdk-21-jre-headless \
+        libacl1 libbsd0 libgmp10 libjpeg62-turbo libjudydebian1 libmpfr6 libsctp1 libxxhash0 zlib1g && \
     rm -rf /var/lib/apt/lists/*
 
 ENV RUST_BACKTRACE=1
