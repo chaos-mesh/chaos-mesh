@@ -61,7 +61,7 @@ This command combines Orval's `ui/app/src/openapi/index.schemas.ts` with the mat
 `v1alpha1` schema in `config/crd/bases/`. The CRD supplies required fields, ranges,
 lengths, patterns, formats, enum choices and server defaults. Array choices only
 present in TypeScript are suggestions and allow custom entries. Regenerate the CRDs
-after changing their markers. CEL and cross-field admission rules stay on the server.
+after changing their markers. The generator does not interpret CEL or run admission webhooks.
 
 Use `+ui:form:enum=to;from;both` to supply choices for an unconstrained string field
 and `+ui:form:default=to` to prefill a new form. UI defaults are scalar values
@@ -69,8 +69,14 @@ without spaces, parsed according to the field type. They do not affect the API.
 A CRD default is a hint (`serverDefault`), never a value to submit. An empty input
 means unset, while `0` and `false` are explicit values.
 
-Keep using `+ui:form:when` for action-specific fields and `+ui:form:ignore` to
-hide fields. Format generated files with `pnpm exec prettier --write 'app/src/formik/*.ts'`
+Use `+ui:form:multiline` on free-form strings such as Byteman rules or JSON patches
+to render a text area that preserves line breaks.
+Use `+ui:form:when` for action-specific fields and `+ui:form:ignore` to hide fields.
+For checks enforced by admission but missing from the field schema, use
+`+ui:form:required`, `+ui:form:minimum=1` or `+ui:form:maximum=100`.
+These rules apply to visible fields. For example, IOChaos requires `errno`
+only when its `when` condition selects the fault action.
+Format generated files with `pnpm exec prettier --write 'app/src/formik/*.ts'`
 from `ui/`.
 
 The output destination is `ui/app/src/formik`. Here is an example of what is generated:
@@ -96,7 +102,8 @@ export const actions = ['ec2-stop', 'ec2-restart', 'detach-volume'],
       field: 'text',
       label: 'deviceName',
       value: '',
-      helperText: 'Optional. DeviceName indicates the name of the device. Needed in detach-volume.',
+      helperText: 'DeviceName indicates the name of the device. Needed in detach-volume.',
+      required: true,
       when: "action=='detach-volume'",
     },
     {
@@ -122,7 +129,8 @@ export const actions = ['ec2-stop', 'ec2-restart', 'detach-volume'],
       field: 'text',
       label: 'volumeID',
       value: '',
-      helperText: 'Optional. EbsVolume indicates the ID of the EBS volume. Needed in detach-volume.',
+      helperText: 'EbsVolume indicates the ID of the EBS volume. Needed in detach-volume.',
+      required: true,
       when: "action=='detach-volume'",
     },
   ]

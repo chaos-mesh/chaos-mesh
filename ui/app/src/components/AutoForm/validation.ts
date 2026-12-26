@@ -29,10 +29,23 @@ export function formFieldName(kind: string, label: string) {
   return kind === 'JVMChaos' && label === 'name' ? 'ruleName' : label
 }
 
-function fieldError(field: AtomFormData, value: unknown, explicitEmpty: boolean) {
-  if (!explicitEmpty && isDeepEmpty(value)) return field.required ? 'This field is required.' : undefined
+// The physical machine webhook trims enum values before validating them.
+// Keep the original YAML value until the user changes the selection.
+export function selectValue(kind: string, items: unknown[] | undefined, value: unknown) {
+  return kind === 'PhysicalMachineChaos' && typeof items?.[0] === 'string' && typeof value === 'string'
+    ? value.trim()
+    : value
+}
 
+function fieldError(field: AtomFormData, value: unknown, explicitEmpty: boolean) {
   const options = field.items
+  if (isDeepEmpty(value)) {
+    if (field.required) return 'This field is required.'
+    // Optional physical machine string enums accept an explicit empty string.
+    // Other fields still need their type and length checks on YAML import.
+    if (!explicitEmpty || (field.field === 'select' && typeof options?.[0] === 'string')) return
+  }
+
   if (options && !field.freeSolo && (Array.isArray(value) ? value : [value]).some((v) => !options.includes(v))) {
     return 'Select a listed value.'
   }
@@ -61,7 +74,8 @@ export function validateFields(form: AtomFormData[], values: FormikValues, kind:
   function visit(fields: AtomFormData[], parent = '') {
     for (const field of fields) {
       const path = parent ? `${parent}.${field.label}` : formFieldName(kind, field.label)
-      const value = getIn(values, path)
+      const raw = getIn(values, path)
+      const value = field.field === 'select' ? selectValue(kind, field.items, raw) : raw
       if (field.field === 'ref') {
         // A selected action has an active parameter group. Other optional
         // objects (such as HTTP TLS) only exist once a value is supplied.

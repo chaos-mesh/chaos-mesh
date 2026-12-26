@@ -10,6 +10,8 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       label: 'class',
       value: '',
       helperText: 'Target class. Required for exception, latency and return.',
+      required: true,
+      when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
     },
     {
       field: 'label',
@@ -23,12 +25,14 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       label: 'cpuCount',
       value: '',
       helperText: 'Optional. the CPU core number needs to use, only set it when action is stress',
+      when: "action=='stress'",
     },
     {
       field: 'text',
       label: 'database',
       value: '',
       helperText: 'the match database default value is "", means match all database',
+      when: "action=='mysql'||action=='jvm-mysql'",
     },
     {
       field: 'text',
@@ -36,6 +40,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       value: '',
       helperText:
         'Optional. the exception which needs to throw for action `exception` or the exception message needs to throw in action `mysql`',
+      when: "action=='exception'||action=='mysql'",
     },
     {
       field: 'number',
@@ -43,25 +48,33 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       value: '',
       helperText:
         "Optional. the latency duration for action 'latency', unit ms or the latency duration in action `mysql`",
+      when: "action=='latency'||action=='mysql'",
     },
     {
-      field: 'text',
+      field: 'select',
       label: 'memType',
       value: '',
+      items: ['stack', 'heap'],
       helperText:
         "Optional. the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'",
+      when: "action=='stress'",
     },
     {
       field: 'text',
       label: 'method',
       value: '',
       helperText: 'Target method. Required for exception, latency and return.',
+      required: true,
+      when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
     },
     {
-      field: 'text',
+      field: 'select',
       label: 'mysqlConnectorVersion',
       value: '',
+      items: ['5', '8'],
       helperText: 'the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now',
+      required: true,
+      when: "action=='mysql'||action=='jvm-mysql'",
     },
     {
       field: 'text',
@@ -78,7 +91,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
     {
       field: 'number',
       label: 'port',
-      value: '',
+      value: 9277,
       helperText: 'Optional. the port of agent server, default 9277',
       format: 'int32',
     },
@@ -92,13 +105,18 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       field: 'text',
       label: 'returnValue',
       value: '',
-      helperText: "Optional. the return value for action 'return'",
+      helperText: "the return value for action 'return'",
+      required: true,
+      when: "action=='return'",
     },
     {
       field: 'text',
       label: 'ruleData',
       value: '',
-      helperText: "Optional. the byteman rule's data for action 'ruleData'",
+      helperText: "the byteman rule's data for action 'ruleData'",
+      required: true,
+      multiline: true,
+      when: "action=='ruleData'",
     },
     {
       field: 'text',
@@ -106,11 +124,13 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       value: '',
       helperText:
         "the match sql type default value is \"\", means match all SQL type. The value can be 'select', 'insert', 'update', 'delete', 'replace'.",
+      when: "action=='mysql'||action=='jvm-mysql'",
     },
     {
       field: 'text',
       label: 'table',
       value: '',
       helperText: 'the match table default value is "", means match all table',
+      when: "action=='mysql'||action=='jvm-mysql'",
     },
   ]

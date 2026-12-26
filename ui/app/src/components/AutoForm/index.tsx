@@ -33,7 +33,7 @@ import Scope from '@/components/Scope'
 import Mode from '@/components/Scope/Mode'
 import { T } from '@/components/T'
 
-import { concatKindAction, physicalMachineParams } from '@/lib/utils'
+import { concatKindAction, isDeepEmpty, physicalMachineParams } from '@/lib/utils'
 
 import Info from './Info'
 import Schedule from './Schedule'
@@ -44,7 +44,7 @@ import {
   scopeInitialValues,
   workflowNodeInfoInitialValues,
 } from './data'
-import { chooseSchemaByBelong, formFieldName, isInstant, validateFields } from './validation'
+import { chooseSchemaByBelong, formFieldName, isInstant, selectValue, validateFields } from './validation'
 
 export interface AutoFormProps {
   belong?: Belong
@@ -69,6 +69,7 @@ export interface AtomFormData {
   items?: any[]
   children?: AtomFormData[]
   multiple?: boolean
+  multiline?: boolean
   freeSolo?: boolean
   helperText?: string
   when?: string
@@ -133,23 +134,35 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
 
       const { data }: { data: AtomFormData[] } = await import(`../../formik/${kind}.ts`)
       const form = action
-        ? data.filter((d) => {
+        ? data.flatMap((d) => {
             // Since some selectors are not yet supported, ignore target for now.
             if (kind === 'NetworkChaos' && d.label === 'target') {
-              return false
+              return []
             }
 
             if (kind === 'PhysicalMachineChaos' && hasSelector && d.label === 'address') {
-              return false
+              return []
             }
 
             if (d.when) {
               const parsed = parse(d.when)
 
-              return expEval(parsed, { action })
+              if (!expEval(parsed, { action })) {
+                // JVMChaos controller applies existing ruleData for every action.
+                // Keep a non-empty ruleData visible on edit so it can be updated or cleared.
+                if (
+                  kind === 'JVMChaos' &&
+                  d.label === 'ruleData' &&
+                  !isDeepEmpty(formikProps.initialValues?.ruleData)
+                ) {
+                  return [{ ...d, required: false }]
+                }
+
+                return []
+              }
             }
 
-            return true
+            return [d]
           })
         : data
 
@@ -170,7 +183,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   ): React.ReactNode[] => {
     const { values, errors, touched, setFieldValue, submitCount } = props
 
-    return form.map(({ field, label, items, helperText, children, multiple, serverDefault, freeSolo }) => {
+    return form.map(({ field, label, items, helperText, children, multiple, multiline, serverDefault, freeSolo }) => {
       const prefix = index === undefined ? parent : `${parent}[${index}]`
       const _label = prefix ? `${prefix}.${label}` : formFieldName(kind, label)
       const error = (submitCount || getIn(touched, _label)) && getIn(errors, _label)
@@ -190,6 +203,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               key={_label}
               {...fieldProps}
               type={field}
+              {...(multiline && { multiline, minRows: 3, maxRows: 12 })}
               value={value ?? ''}
               placeholder={serverDefault !== undefined ? `Default (${serverDefault})` : undefined}
             />
@@ -198,7 +212,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
           const fallback =
             serverDefault ?? (kind === 'PhysicalMachineChaos' && label === 'flushConfig' ? true : undefined)
           return (
-            <SelectField key={_label} {...fieldProps} value={value ?? ''} displayEmpty>
+            <SelectField key={_label} {...fieldProps} value={selectValue(kind, items, value) ?? ''} displayEmpty>
               <MenuItem value="">{fallback === undefined ? 'Unset' : `Default (${fallback})`}</MenuItem>
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
