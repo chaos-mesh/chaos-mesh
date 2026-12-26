@@ -33,7 +33,9 @@ RUN case "$TARGET_PLATFORM" in \
     curl -L https://github.com/chaos-mesh/memStress/releases/download/v0.4.0/memStress_v0.4.0-$NSEXEC_ARCH-linux-gnu.tar.gz | tar xz -C /tmp/bin
 
 # ---
-FROM debian:bookworm-slim
+# Build stress-ng from Debian Trixie source without Mesa/EGL/LLVM GPU dependencies
+# (Debian's prebuilt stress-ng pulls ~230MB of libllvm19/mesa-libgallium/libz3-4/libxml2).
+FROM debian:trixie-slim AS stress-ng-builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -43,23 +45,50 @@ ARG HTTP_PROXY
 ENV http_proxy=$HTTP_PROXY
 ENV https_proxy=$HTTPS_PROXY
 
-RUN echo "deb http://security.debian.org/debian-security bookworm-security main contrib non-free" >> /etc/apt/sources.list && \
-    echo "deb http://deb.debian.org/debian bookworm-proposed-updates main contrib non-free" >> /etc/apt/sources.list && \
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
     apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        dpkg-dev gcc make libc6-dev \
+        libacl1-dev libbsd-dev libcap-dev libgmp-dev \
+        libjpeg62-turbo-dev libjudy-dev libkeyutils-dev libkmod-dev \
+        libmpfr-dev libsctp-dev libxxhash-dev zlib1g-dev && \
+    mkdir -p /tmp/stress-ng && \
+    cd /tmp/stress-ng && \
+    apt-get -o Acquire::Retries=3 source stress-ng && \
+    cd stress-ng-* && \
+    make -j"$(nproc)" && \
+    install -s -m 0755 stress-ng /usr/local/bin/stress-ng && \
+    rm -rf /tmp/stress-ng /var/lib/apt/lists/*
+
+# ---
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+ARG HTTPS_PROXY
+ARG HTTP_PROXY
+
+ENV http_proxy=$HTTP_PROXY
+ENV https_proxy=$HTTPS_PROXY
+
+RUN apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
     apt-get -o Acquire::Retries=3 upgrade -y && \
-    apt-get -o Acquire::Retries=3 install -y --no-install-recommends tzdata iptables ebtables kmod net-tools ipset stress-ng iproute2 fuse util-linux procps openjdk-17-jre-headless && \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        tzdata iptables ebtables kmod net-tools ipset iproute2 fuse util-linux procps openjdk-21-jre-headless \
+        libacl1 libbsd0 libgmp10 libjpeg62-turbo libjudydebian1 libmpfr6 libsctp1 libxxhash0 zlib1g && \
     rm -rf /var/lib/apt/lists/*
 
 ENV RUST_BACKTRACE=1
 ENV BYTEMAN_HOME=/usr/local/byteman
 ENV PATH=$PATH:/usr/local/byteman/bin
-RUN ln -s /usr/lib/jvm/java-17-openjdk-$(dpkg --print-architecture) /usr/local/java
+RUN ln -s /usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture) /usr/local/java
 ENV JAVA_HOME=/usr/local/java
 ENV PATH=$PATH:/usr/local/bin
 
 COPY bin/chaos-daemon /usr/local/bin/chaos-daemon
 COPY bin/pause /usr/local/bin/pause
 COPY bin/cdh /usr/local/bin/cdh
+COPY --from=stress-ng-builder /usr/local/bin/stress-ng /usr/local/bin/stress-ng
 COPY --from=binaryimage /tmp/byteman /usr/local/byteman
 COPY --from=binaryimage /tmp/bin/* /usr/local/bin/
 

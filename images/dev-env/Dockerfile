@@ -19,7 +19,7 @@ RUN go install github.com/golang/protobuf/protoc-gen-go@v1.5.4
 RUN go install github.com/swaggo/swag/cmd/swag@v1.16.6
 RUN go install github.com/onsi/ginkgo/v2/ginkgo@v2.32.0
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -31,7 +31,7 @@ ENV https_proxy=$HTTPS_PROXY
 
 ARG TARGETARCH
 
-RUN --mount=type=cache,id=chaos-mesh-debian-bookworm-apt-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+RUN --mount=type=cache,id=chaos-mesh-debian-trixie-apt-${TARGETARCH},target=/var/cache/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get -o Acquire::Retries=3 update --allow-releaseinfo-change && \
     apt-get -o Acquire::Retries=3 install -y unzip git build-essential curl musl musl-dev ebtables && \
