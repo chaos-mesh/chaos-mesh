@@ -43,6 +43,7 @@ const UI_FORM_ENUM = /\+ui:form:enum=([^\s]+)/
 const KUBEBUILDER_VALIDATION_ENUM = /\+kubebuilder:validation:Enum=([^\s]+)/
 const UI_FORM_DEFAULT = /\+ui:form:default=([^\s]*)/
 const UI_FORM_REQUIRED = /\+ui:form:required(?=\s|$)/
+const UI_FORM_MULTILINE = /\+ui:form:multiline(?=\s|$)/
 const UI_FORM_LIMIT = /\+ui:form:(minimum|maximum)=([^\s]*)/g
 const UI_FORM_WHEN = /\+ui:form:when=([^\n]+?)(?=\s+\+|\n|$)/
 
@@ -70,6 +71,12 @@ export function getUIFormDefault(comment, type, items) {
 // They must not override constraints already defined by the CRD.
 export function getUIFormRules(comment, schema, label) {
   const rules = UI_FORM_REQUIRED.test(comment) ? { required: true } : {}
+  if (UI_FORM_MULTILINE.test(comment)) {
+    if (schema.type !== 'string' || schema.format === 'byte' || schema.enum || getUIFormEnum(comment).length) {
+      throw new Error(`Expected a text field for +ui:form:multiline on ${label}`)
+    }
+    rules.multiline = true
+  }
   for (const [, key, raw] of comment.matchAll(UI_FORM_LIMIT)) {
     const limit = Number(raw)
     if (
@@ -101,6 +108,7 @@ export function cleanMarkers(s) {
     .replace(UI_FORM_ENUM, '')
     .replace(UI_FORM_DEFAULT, '')
     .replace(UI_FORM_REQUIRED, '')
+    .replace(UI_FORM_MULTILINE, '')
     .replace(UI_FORM_LIMIT, '')
     .replace(/\+optional/g, '')
     .replace(/\n/g, ' ')

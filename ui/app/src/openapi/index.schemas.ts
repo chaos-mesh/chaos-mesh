@@ -556,7 +556,10 @@ export interface V1alpha1PodHttpChaosPatchBodyAction {
    * +kubebuilder:validation:Enum=JSON
    */
   type?: string
-  /** Value is the patch contents. */
+  /**
+   * Value is the patch contents.
+   * +ui:form:multiline
+   */
   value?: string
 }
 
@@ -1064,6 +1067,7 @@ export interface V1alpha1JVMChaosSpec {
    * +optional
    * +ui:form:when=action=='ruleData'
    * +ui:form:required
+   * +ui:form:multiline
    */
   ruleData?: string
   /** Selector is used to select pods that are used to inject chaos action. */
@@ -1461,6 +1465,7 @@ export interface V1alpha1FileAppendSpec {
   /**
    * Data is the data for append.
    * +ui:form:required
+   * +ui:form:multiline
    */
   data?: string
   /**
@@ -1818,6 +1823,7 @@ export interface V1alpha1JVMRuleDataSpec {
   /**
    * RuleData used to save the rule file's data, will use it when recover
    * +ui:form:required
+   * +ui:form:multiline
    */
   'rule-data'?: string
 }
@@ -1887,6 +1893,7 @@ export interface V1alpha1KafkaFillSpec {
   /**
    * The command to reload kafka config
    * +ui:form:required
+   * +ui:form:multiline
    */
   reloadCommand?: string
   /**
@@ -2227,7 +2234,10 @@ export interface V1alpha1ProcessSpec {
    * +ui:form:required
    */
   process?: string
-  /** the command to be run when recovering experiment */
+  /**
+   * the command to be run when recovering experiment
+   * +ui:form:multiline
+   */
   recoverCmd?: string
   /**
    * the signal number to send
@@ -2441,11 +2451,13 @@ export interface V1alpha1UserDefinedSpec {
   /**
    * The command to be executed when attack
    * +ui:form:required
+   * +ui:form:multiline
    */
   attackCmd?: string
   /**
    * The command to be executed when recover
    * +ui:form:required
+   * +ui:form:multiline
    */
   recoverCmd?: string
 }

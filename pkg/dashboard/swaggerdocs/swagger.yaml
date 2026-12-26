@@ -672,6 +672,7 @@ definitions:
         description: |-
           Data is the data for append.
           +ui:form:required
+          +ui:form:multiline
         type: string
       file-name:
         description: |-
@@ -1435,6 +1436,7 @@ definitions:
           +optional
           +ui:form:when=action=='ruleData'
           +ui:form:required
+          +ui:form:multiline
         type: string
       selector:
         allOf:
@@ -1597,6 +1599,7 @@ definitions:
         description: |-
           RuleData used to save the rule file's data, will use it when recover
           +ui:form:required
+          +ui:form:multiline
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMStressSpec:
@@ -1667,6 +1670,7 @@ definitions:
         description: |-
           The command to reload kafka config
           +ui:form:required
+          +ui:form:multiline
         type: string
       topic:
         description: |-
@@ -2821,7 +2825,9 @@ definitions:
           +kubebuilder:validation:Enum=JSON
         type: string
       value:
-        description: Value is the patch contents.
+        description: |-
+          Value is the patch contents.
+          +ui:form:multiline
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PodHttpChaosReplaceActions:
@@ -3004,7 +3010,9 @@ definitions:
           +ui:form:required
         type: string
       recoverCmd:
-        description: the command to be run when recovering experiment
+        description: |-
+          the command to be run when recovering experiment
+          +ui:form:multiline
         type: string
       signal:
         description: |-
@@ -3848,11 +3856,13 @@ definitions:
         description: |-
           The command to be executed when attack
           +ui:form:required
+          +ui:form:multiline
         type: string
       recoverCmd:
         description: |-
           The command to be executed when recover
           +ui:form:required
+          +ui:form:multiline
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.VMSpec:

@@ -572,6 +572,7 @@ type ProcessSpec struct {
 	Signal int `json:"signal,omitempty"`
 
 	// the command to be run when recovering experiment
+	// +ui:form:multiline
 	RecoverCmd string `json:"recoverCmd,omitempty"`
 }
 
@@ -635,6 +636,7 @@ type JVMRuleDataSpec struct {
 
 	// RuleData used to save the rule file's data, will use it when recover
 	// +ui:form:required
+	// +ui:form:multiline
 	RuleData string `json:"rule-data,omitempty"`
 }
 
@@ -764,6 +766,7 @@ type KafkaFillSpec struct {
 	MaxBytes uint64 `json:"maxBytes,omitempty"`
 	// The command to reload kafka config
 	// +ui:form:required
+	// +ui:form:multiline
 	ReloadCommand string `json:"reloadCommand,omitempty"`
 }
 
@@ -901,6 +904,7 @@ type FileAppendSpec struct {
 	FileName string `json:"file-name,omitempty"`
 	// Data is the data for append.
 	// +ui:form:required
+	// +ui:form:multiline
 	Data string `json:"data,omitempty"`
 	// Count is the number of times to append the data.
 	// +kubebuilder:validation:Minimum=1
@@ -931,8 +935,10 @@ type VMSpec struct {
 type UserDefinedSpec struct {
 	// The command to be executed when attack
 	// +ui:form:required
+	// +ui:form:multiline
 	AttackCmd string `json:"attackCmd,omitempty"`
 	// The command to be executed when recover
 	// +ui:form:required
+	// +ui:form:multiline
 	RecoverCmd string `json:"recoverCmd,omitempty"`
 }

@@ -115,6 +115,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       value: '',
       helperText: "the byteman rule's data for action 'ruleData'",
       required: true,
+      multiline: true,
       when: "action=='ruleData'",
     },
     {

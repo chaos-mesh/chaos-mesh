@@ -3394,7 +3394,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "data": {
-                    "description": "Data is the data for append.\n+ui:form:required",
+                    "description": "Data is the data for append.\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "file-name": {
@@ -4105,7 +4105,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ruleData": {
-                    "description": "the byteman rule's data for action 'ruleData'\n+optional\n+ui:form:when=action=='ruleData'\n+ui:form:required",
+                    "description": "the byteman rule's data for action 'ruleData'\n+optional\n+ui:form:when=action=='ruleData'\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "selector": {
@@ -4230,7 +4230,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "rule-data": {
-                    "description": "RuleData used to save the rule file's data, will use it when recover\n+ui:form:required",
+                    "description": "RuleData used to save the rule file's data, will use it when recover\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 }
             }
@@ -4288,7 +4288,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "reloadCommand": {
-                    "description": "The command to reload kafka config\n+ui:form:required",
+                    "description": "The command to reload kafka config\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "topic": {
@@ -5505,7 +5505,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "value": {
-                    "description": "Value is the patch contents.",
+                    "description": "Value is the patch contents.\n+ui:form:multiline",
                     "type": "string"
                 }
             }
@@ -5688,7 +5688,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "recoverCmd": {
-                    "description": "the command to be run when recovering experiment",
+                    "description": "the command to be run when recovering experiment\n+ui:form:multiline",
                     "type": "string"
                 },
                 "signal": {
@@ -6637,11 +6637,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "attackCmd": {
-                    "description": "The command to be executed when attack\n+ui:form:required",
+                    "description": "The command to be executed when attack\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "recoverCmd": {
-                    "description": "The command to be executed when recover\n+ui:form:required",
+                    "description": "The command to be executed when recover\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 }
             }

@@ -69,6 +69,8 @@ without spaces, parsed according to the field type. They do not affect the API.
 A CRD default is a hint (`serverDefault`), never a value to submit. An empty input
 means unset, while `0` and `false` are explicit values.
 
+Use `+ui:form:multiline` on free-form strings such as Byteman rules or JSON patches
+to render a text area that preserves line breaks.
 Use `+ui:form:when` for action-specific fields and `+ui:form:ignore` to hide fields.
 For checks enforced by admission but missing from the field schema, use
 `+ui:form:required`, `+ui:form:minimum=1` or `+ui:form:maximum=100`.

@@ -69,6 +69,7 @@ export interface AtomFormData {
   items?: any[]
   children?: AtomFormData[]
   multiple?: boolean
+  multiline?: boolean
   freeSolo?: boolean
   helperText?: string
   when?: string
@@ -182,7 +183,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   ): React.ReactNode[] => {
     const { values, errors, touched, setFieldValue, submitCount } = props
 
-    return form.map(({ field, label, items, helperText, children, multiple, serverDefault, freeSolo }) => {
+    return form.map(({ field, label, items, helperText, children, multiple, multiline, serverDefault, freeSolo }) => {
       const prefix = index === undefined ? parent : `${parent}[${index}]`
       const _label = prefix ? `${prefix}.${label}` : formFieldName(kind, label)
       const error = (submitCount || getIn(touched, _label)) && getIn(errors, _label)
@@ -202,6 +203,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               key={_label}
               {...fieldProps}
               type={field}
+              {...(multiline && { multiline, minRows: 3, maxRows: 12 })}
               value={value ?? ''}
               placeholder={serverDefault !== undefined ? `Default (${serverDefault})` : undefined}
             />

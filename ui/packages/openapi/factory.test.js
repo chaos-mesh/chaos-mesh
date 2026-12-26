@@ -127,7 +127,7 @@ describe('generated form fields', () => {
     expect(field('JVMChaos', 'port').value).toBe(9277)
     expect(field('JVMChaos', 'exception').required).toBeUndefined()
     const ruleData = field('JVMChaos', 'ruleData')
-    expect(ruleData).toMatchObject({ when: "action=='ruleData'", required: true })
+    expect(ruleData).toMatchObject({ when: "action=='ruleData'", required: true, multiline: true })
     expect(ruleData.helperText).not.toMatch(/Optional|\+ui:/)
     expect(field('AzureChaos', 'lun')).toMatchObject({ when: "action=='disk-detach'", required: true })
   })
@@ -138,11 +138,43 @@ describe('generated form fields', () => {
     expect(body.required).toBeUndefined()
     expect(body.children).toMatchObject([
       { label: 'type', field: 'select', items: ['JSON'], value: '', required: true },
-      { label: 'value', required: true },
+      { label: 'value', required: true, multiline: true },
     ])
     expect(field('HTTPChaos', 'replace').children).toContainEqual(
       expect.objectContaining({ label: 'body', field: 'text', format: 'byte' }),
     )
+  })
+
+  test('marks only the annotated physical machine parameters as multiline', () => {
+    for (const [action, name] of [
+      ['jvm-rule-data', 'rule-data'],
+      ['file-append', 'data'],
+      ['process', 'recoverCmd'],
+      ['kafka-fill', 'reloadCommand'],
+      ['user_defined', 'attackCmd'],
+      ['user_defined', 'recoverCmd'],
+    ]) {
+      const param = machine(action, name)
+      expect(param).toMatchObject({ field: 'text', multiline: true, value: '' })
+      expect(param.helperText).not.toContain('+ui:')
+    }
+    expect(machine('file-append', 'file-name').multiline).toBeUndefined()
+  })
+
+  test('rejects multiline markers on non-text fields', () => {
+    const file = ts.createSourceFile(
+      'fields.ts',
+      `interface Fields {
+      /** +ui:form:multiline */
+      value: string
+    }`,
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    const node = file.statements[0].members[0]
+    for (const value of [{ type: 'integer' }, { type: 'string', enum: ['to'] }, { type: 'string', format: 'byte' }]) {
+      expect(() => fieldData(node, { properties: { value } }, checker)).toThrow('+ui:form:multiline')
+    }
   })
 
   test('retains array enums and the original regular expression', () => {

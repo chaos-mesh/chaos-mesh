@@ -116,6 +116,7 @@ type JVMParameter struct {
 	// +optional
 	// +ui:form:when=action=='ruleData'
 	// +ui:form:required
+	// +ui:form:multiline
 	RuleData string `json:"ruleData"`
 }
 

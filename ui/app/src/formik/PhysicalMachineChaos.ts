@@ -193,6 +193,7 @@ export const actions = [
           value: '',
           helperText: 'Data is the data for append.',
           required: true,
+          multiline: true,
         },
         {
           field: 'text',
@@ -743,6 +744,7 @@ export const actions = [
           value: '',
           helperText: "RuleData used to save the rule file's data, will use it when recover",
           required: true,
+          multiline: true,
         },
       ],
       when: "action=='jvm-rule-data'",
@@ -849,6 +851,7 @@ export const actions = [
           value: '',
           helperText: 'The command to reload kafka config',
           required: true,
+          multiline: true,
         },
         {
           field: 'text',
@@ -1473,6 +1476,7 @@ export const actions = [
           label: 'recoverCmd',
           value: '',
           helperText: 'the command to be run when recovering experiment',
+          multiline: true,
         },
         {
           field: 'number',
@@ -1741,6 +1745,7 @@ export const actions = [
           value: '',
           helperText: 'The command to be executed when attack',
           required: true,
+          multiline: true,
         },
         {
           field: 'text',
@@ -1748,6 +1753,7 @@ export const actions = [
           value: '',
           helperText: 'The command to be executed when recover',
           required: true,
+          multiline: true,
         },
       ],
       when: "action=='user_defined'",
