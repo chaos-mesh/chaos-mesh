@@ -28,6 +28,8 @@ type Interface interface {
 	Azurechaos() TypedAzureChaosInformer
 	// Blockchaos returns a BlockChaosInformer.
 	Blockchaos() TypedBlockChaosInformer
+	// Envoygatewaychaos returns a EnvoyGatewayChaosInformer.
+	Envoygatewaychaos() TypedEnvoyGatewayChaosInformer
 	// Gcpchaos returns a GCPChaosInformer.
 	Gcpchaos() TypedGCPChaosInformer
 	// Httpchaos returns a HTTPChaosInformer.
@@ -78,6 +80,11 @@ func (v *version) Azurechaos() TypedAzureChaosInformer {
 // Blockchaos returns a TypedBlockChaosInformer.
 func (v *version) Blockchaos() TypedBlockChaosInformer {
 	return &blockChaosInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
+}
+
+// Envoygatewaychaos returns a TypedEnvoyGatewayChaosInformer.
+func (v *version) Envoygatewaychaos() TypedEnvoyGatewayChaosInformer {
+	return &envoyGatewayChaosInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
 }
 
 // Gcpchaos returns a TypedGCPChaosInformer.

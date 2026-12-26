@@ -98,6 +98,11 @@ IOChaos:
   metadata: {namespace: lab, name: deleting, deletionTimestamp: "2026-01-01T00:00:00Z", finalizers: [chaos-mesh/records]}
   status:
     experiment: {desiredPhase: Stop, containerRecords: [{phase: Not Injected}]}
+EnvoyGatewayChaos:
+- kind: EnvoyGatewayChaos
+  metadata: {namespace: lab, name: gateway-abort}
+  status:
+    experiment: {desiredPhase: Run, containerRecords: [{phase: Injected}]}
 PodChaos:
 - kind: PodChaos
   metadata: {namespace: lab, name: retry}
@@ -124,6 +129,7 @@ WorkflowNode:
 		Expect(err.Error()).To(And(
 			ContainSubstring("IOChaos lab/partial - recovery unconfirmed"),
 			ContainSubstring("IOChaos lab/deleting - deletion or recovery pending"),
+			ContainSubstring("EnvoyGatewayChaos lab/gateway-abort - fault injected"),
 			ContainSubstring("PodChaos lab/retry - one-shot action incomplete"),
 			ContainSubstring("IOChaos lab/unknown - missing or unknown"),
 			ContainSubstring("PodIOChaos lab/writer - I/O mount cleanup unconfirmed"),
