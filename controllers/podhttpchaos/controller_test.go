@@ -147,6 +147,21 @@ func TestHTTPChaosTLSFailureThenRepair(t *testing.T) {
 	}
 }
 
+func TestHTTPChaosTLSRecoveryWithoutSecret(t *testing.T) {
+	f := newHTTPChaosFixture(t, testHTTPChaosTLS())
+	obj := &v1alpha1.PodHttpChaos{}
+	require.NoError(t, f.client.Get(context.Background(), f.key, obj))
+	obj.Spec.Rules = nil
+	require.NoError(t, f.client.Update(context.Background(), obj))
+
+	f.reconcile(t, false)
+	require.Len(t, f.daemon.requests, 1)
+	req := <-f.daemon.requests
+	require.JSONEq(t, "[]", req.Rules)
+	require.Empty(t, req.ProxyPorts)
+	require.Empty(t, req.Tls)
+}
+
 func TestHTTPChaosTLSRejectedThenSecretRepair(t *testing.T) {
 	tlsConfig := testHTTPChaosTLS()
 	f := newHTTPChaosFixture(t, tlsConfig)

@@ -88,6 +88,52 @@ var _ = Describe("HTTP chaos synchronization", func() {
 		updateFailure = nil
 	})
 
+	It("clears TLS with the last rule", func() {
+		chaos.Spec.TLS = &v1alpha1.PodHttpChaosTLS{SecretName: "certificate", SecretNamespace: key.Namespace}
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child := &v1alpha1.PodHttpChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.TLS).To(Equal(chaos.Spec.TLS))
+
+		record.Phase = v1alpha1.Injected
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		child = &v1alpha1.PodHttpChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Rules).To(BeEmpty())
+		Expect(child.Spec.TLS).To(BeNil())
+	})
+
+	It("does not inherit TLS left by a finished experiment", func() {
+		child := &v1alpha1.PodHttpChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec:       v1alpha1.PodHttpChaosSpec{TLS: &v1alpha1.PodHttpChaosTLS{SecretName: "certificate"}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		child = &v1alpha1.PodHttpChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Rules).To(HaveLen(1))
+		Expect(child.Spec.TLS).To(BeNil())
+	})
+
+	It("keeps TLS while another experiment has a rule on the pod", func() {
+		tls := &v1alpha1.PodHttpChaosTLS{SecretName: "certificate", SecretNamespace: key.Namespace}
+		child := &v1alpha1.PodHttpChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
+			Spec: v1alpha1.PodHttpChaosSpec{
+				Rules: []v1alpha1.PodHttpChaosRule{{Source: source, Port: 8080}, {Source: "test/other", Port: 9090}},
+				TLS:   tls,
+			},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		record.Phase = v1alpha1.Injected
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		child = &v1alpha1.PodHttpChaos{}
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Rules).To(HaveLen(1))
+		Expect(child.Spec.TLS).To(Equal(tls))
+	})
+
 	It("waits for both generations and preserves rules owned by other experiments", func() {
 		otherRule := v1alpha1.PodHttpChaosRule{Source: "test/other", Port: 9090}
 		child := &v1alpha1.PodHttpChaos{
