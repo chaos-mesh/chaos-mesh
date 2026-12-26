@@ -16,6 +16,7 @@
 package v1alpha1
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -79,6 +80,42 @@ func (in *PodHttpChaosTarget) Validate(_ any, path *field.Path) field.ErrorList 
 	case PodHttpResponse:
 	default:
 		allErrs = append(allErrs, field.Invalid(path, in, fmt.Sprintf("target %s is not supported", *in)))
+	}
+	return allErrs
+}
+
+func (in *PodHttpChaosPatchBodyAction) Validate(_ any, path *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+	if in == nil {
+		return allErrs
+	}
+	if in.Type != "JSON" {
+		allErrs = append(allErrs, field.Invalid(path.Child("type"), in.Type, fmt.Sprintf("patch body type %q is not supported, only JSON is supported", in.Type)))
+	}
+	if !json.Valid([]byte(in.Value)) {
+		allErrs = append(allErrs, field.Invalid(path.Child("value"), in.Value, "patch body value must be valid JSON"))
+	}
+	return allErrs
+}
+
+func (in *PodHttpChaosPatchActions) Validate(_ any, path *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+	if in == nil {
+		return allErrs
+	}
+	for i, pair := range in.Headers {
+		if len(pair) != 2 {
+			allErrs = append(allErrs, field.Invalid(path.Child("headers").Index(i), pair, "patch header must be a [key, value] pair"))
+		} else if pair[0] == "" {
+			allErrs = append(allErrs, field.Invalid(path.Child("headers").Index(i).Index(0), pair[0], "patch header key cannot be empty"))
+		}
+	}
+	for i, pair := range in.Queries {
+		if len(pair) != 2 {
+			allErrs = append(allErrs, field.Invalid(path.Child("queries").Index(i), pair, "patch query must be a [key, value] pair"))
+		} else if pair[0] == "" {
+			allErrs = append(allErrs, field.Invalid(path.Child("queries").Index(i).Index(0), pair[0], "patch query key cannot be empty"))
+		}
 	}
 	return allErrs
 }

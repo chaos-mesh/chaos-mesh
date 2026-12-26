@@ -61,7 +61,7 @@ const TargetGenerated: ReactFCWithChildren<TargetGeneratedProps> = ({
   let initialValues = Object.entries(data).reduce(
     (acc, [k, v]) => {
       if (v instanceof Object && v.field) {
-        acc = setIn(acc, k, env === 'physic' && v.value === 0 ? '' : v.value)
+        acc = setIn(acc, k, v.value)
       } else {
         acc[k] = v
       }

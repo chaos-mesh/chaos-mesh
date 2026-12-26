@@ -23,7 +23,7 @@ spec:
       templateType: Task
       task:
         container:
-          name: main-contaienr
+          name: main-container
           image: busybox
           command:
             - echo
@@ -64,20 +64,15 @@ spec:
           cpu:
             workers: 1
             load: 20
-            options: [ "--cpu 1", "--timeout 600" ]
     - name: on-failed
       templateType: Task
       task:
         container:
-          name: main-contaienr
-          image: curlimages/curl
-          # for example: your webhook for sending notify
+          name: main-container
+          image: busybox
           command:
-            - curl
-            - -XPOST
-            - -d
-            - k1=v1&k2=v2
-            - https://jsonplaceholder.typicode.com/posts
+            - echo
+            - The entry task failed
         # Optional: nodeSelector to schedule the pod on specific nodes
         # nodeSelector:
         #   kubernetes.io/os: linux

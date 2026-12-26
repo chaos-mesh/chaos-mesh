@@ -139,6 +139,9 @@ func (it *TaskReconciler) Reconcile(ctx context.Context, request reconcile.Reque
 				}
 
 				// TODO: update related condition
+				if nodeNeedUpdate.Spec.Task == nil || nodeNeedUpdate.Spec.Task.Container == nil {
+					return errors.Errorf("node %s/%s does not contain task container spec", nodeNeedUpdate.Namespace, nodeNeedUpdate.Name)
+				}
 				defaultCollector := collector.DefaultCollector(it.kubeClient, it.restConfig, pods[0].Namespace, pods[0].Name, nodeNeedUpdate.Spec.Task.Container.Name)
 				env, err := defaultCollector.CollectContext(ctx)
 				if err != nil {
@@ -395,6 +398,9 @@ func (it *TaskReconciler) FetchPodControlledByThisWorkflowNode(ctx context.Conte
 func (it *TaskReconciler) SpawnTaskPod(ctx context.Context, node *v1alpha1.WorkflowNode, workflow *v1alpha1.Workflow) (*corev1.Pod, error) {
 	if node.Spec.Task == nil {
 		return nil, errors.Errorf("node %s/%s does not contains spec of Target", node.Namespace, node.Name)
+	}
+	if node.Spec.Task.Container == nil {
+		return nil, errors.Errorf("node %s/%s does not contain task container spec", node.Namespace, node.Name)
 	}
 	podSpec, err := task.SpawnPodForTask(*node.Spec.Task)
 	if err != nil {

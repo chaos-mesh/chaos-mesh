@@ -2727,7 +2727,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "deviceName": {
-                    "description": "DeviceName indicates the name of the device.\nNeeded in detach-volume.\n+ui:form:when=action=='detach-volume'\n+optional",
+                    "description": "DeviceName indicates the name of the device.\nNeeded in detach-volume.\n+ui:form:when=action=='detach-volume'\n+optional\n+ui:form:required",
                     "type": "string"
                 },
                 "duration": {
@@ -2751,7 +2751,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "volumeID": {
-                    "description": "EbsVolume indicates the ID of the EBS volume.\nNeeded in detach-volume.\n+ui:form:when=action=='detach-volume'\n+optional",
+                    "description": "EbsVolume indicates the ID of the EBS volume.\nNeeded in detach-volume.\n+ui:form:when=action=='detach-volume'\n+optional\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -2850,7 +2850,7 @@ const docTemplate = `{
                     ]
                 },
                 "diskName": {
-                    "description": "DiskName indicates the name of the disk.\nNeeded in disk-detach.\n+optional",
+                    "description": "DiskName indicates the name of the disk.\nNeeded in disk-detach.\n+optional\n+ui:form:when=action=='disk-detach'\n+ui:form:required",
                     "type": "string"
                 },
                 "duration": {
@@ -2858,7 +2858,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lun": {
-                    "description": "LUN indicates the Logical Unit Number of the data disk.\nNeeded in disk-detach.\n+optional",
+                    "description": "LUN indicates the Logical Unit Number of the data disk.\nNeeded in disk-detach.\n+optional\n+ui:form:when=action=='disk-detach'\n+ui:form:required",
                     "type": "integer"
                 },
                 "remoteCluster": {
@@ -3166,11 +3166,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "pid": {
-                    "description": "the pid of target program.",
+                    "description": "the pid of target program.\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "time-offset": {
-                    "description": "specifies the length of time offset.",
+                    "description": "specifies the length of time offset.\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3233,7 +3233,7 @@ const docTemplate = `{
                     }
                 },
                 "domainIpMapping": {
-                    "description": "DomainIPMappingList maps exact domain names to IP addresses for the static action.\nEach entry has the form example.com=192.0.2.1 or example.com=2001:db8::1.\nNames are case-insensitive and may end with a dot. Each name must be unique.\nPatterns also filter static responses. Unmapped names use normal DNS resolution.\n+optional",
+                    "description": "DomainIPMappingList maps exact domain names to IP addresses for the static action.\nEach entry has the form example.com=192.0.2.1 or example.com=2001:db8::1.\nNames are case-insensitive and may end with a dot. Each name must be unique.\nPatterns also filter static responses. Unmapped names use normal DNS resolution.\n+optional\n+ui:form:when=action=='static'\n+ui:form:required",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -3320,7 +3320,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "fill-by-fallocate": {
-                    "description": "fill disk by fallocate",
+                    "description": "fill disk by fallocate\n+ui:form:default=true",
                     "type": "boolean"
                 },
                 "path": {
@@ -3328,7 +3328,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "size": {
-                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3341,11 +3341,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "payload-process-num": {
-                    "description": "Number of concurrent read or write processes. Specify a value from 1 to 255.",
+                    "description": "Number of concurrent read or write processes. Specify a value from 1 to 255.\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=255\n+ui:form:default=1",
                     "type": "integer"
                 },
                 "size": {
-                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.",
+                    "description": "Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3486,7 +3486,7 @@ const docTemplate = `{
                     }
                 },
                 "failtype": {
-                    "description": "FailType indicates what to fail, can be set to '0' / '1' / '2'\nIf ` + "`" + `0` + "`" + `, indicates slab to fail (should_failslab)\nIf ` + "`" + `1` + "`" + `, indicates alloc_page to fail (should_fail_alloc_page)\nIf ` + "`" + `2` + "`" + `, indicates bio to fail (should_fail_bio)\nYou can read:\n  1. https://www.kernel.org/doc/html/latest/fault-injection/fault-injection.html\n  2. http://github.com/iovisor/bcc/blob/master/tools/inject_example.txt\nto learn more\n+kubebuilder:validation:Maximum=2\n+kubebuilder:validation:Minimum=0",
+                    "description": "FailType indicates what to fail, can be set to '0' / '1' / '2'\nIf ` + "`" + `0` + "`" + `, indicates slab to fail (should_failslab)\nIf ` + "`" + `1` + "`" + `, indicates alloc_page to fail (should_fail_alloc_page)\nIf ` + "`" + `2` + "`" + `, indicates bio to fail (should_fail_bio)\nYou can read:\n  1. https://www.kernel.org/doc/html/latest/fault-injection/fault-injection.html\n  2. http://github.com/iovisor/bcc/blob/master/tools/inject_example.txt\nto learn more\n+kubebuilder:validation:Maximum=2\n+kubebuilder:validation:Minimum=0\n+ui:form:enum=0;1;2\n+ui:form:default=0",
                     "type": "integer"
                 },
                 "headers": {
@@ -3514,11 +3514,11 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "data": {
-                    "description": "Data is the data for append.",
+                    "description": "Data is the data for append.\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3553,11 +3553,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+ui:form:required",
                     "type": "string"
                 },
                 "privilege": {
-                    "description": "Privilege is the file privilege to be set.",
+                    "description": "Privilege is the file privilege to be set.\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=7777",
                     "type": "integer"
                 }
             }
@@ -3566,11 +3566,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dest-file": {
-                    "description": "DestFile is the name to be renamed.",
+                    "description": "DestFile is the name to be renamed.\n+ui:form:required",
                     "type": "string"
                 },
                 "source-file": {
-                    "description": "SourceFile is the name need to be renamed.",
+                    "description": "SourceFile is the name need to be renamed.\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3579,19 +3579,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "dest-string": {
-                    "description": "DestStr is the destination string of the file.",
+                    "description": "DestStr is the destination string of the file.\n+ui:form:required",
                     "type": "string"
                 },
                 "file-name": {
-                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.",
+                    "description": "FileName is the name of the file to be created, modified, deleted, renamed, or appended.\n+ui:form:required",
                     "type": "string"
                 },
                 "line": {
-                    "description": "Line is the line number of the file to be replaced.",
+                    "description": "Line is the line number of the file to be replaced.\n+ui:form:minimum=0",
                     "type": "integer"
                 },
                 "origin-string": {
-                    "description": "OriginStr is the origin string of the file.",
+                    "description": "OriginStr is the origin string of the file.\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3670,7 +3670,7 @@ const docTemplate = `{
                     ]
                 },
                 "deviceNames": {
-                    "description": "The device name of disks to detach.\nNeeded in disk-loss.\n+ui:form:when=action=='disk-loss'\n+optional",
+                    "description": "The device name of disks to detach.\nNeeded in disk-loss.\n+ui:form:when=action=='disk-loss'\n+optional\n+ui:form:required",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -3729,7 +3729,7 @@ const docTemplate = `{
                     }
                 },
                 "target": {
-                    "description": "HTTP target: Request or Response",
+                    "description": "HTTP target: Request or Response\n+ui:form:enum=Request;Response",
                     "type": "string"
                 }
             }
@@ -3774,11 +3774,11 @@ const docTemplate = `{
                     ]
                 },
                 "path": {
-                    "description": "Path is a rule to select target by uri path in http request.\n+optional",
+                    "description": "Path is a rule to select target by uri path in http request.\n+optional\n+ui:form:default=*",
                     "type": "string"
                 },
                 "port": {
-                    "description": "Port represents the target port to be proxy of.",
+                    "description": "Port represents the target port to be proxy of.\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:default=80",
                     "type": "integer"
                 },
                 "remoteCluster": {
@@ -3841,7 +3841,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "file_path": {
-                    "description": "The config file path",
+                    "description": "The config file path\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3890,7 +3890,7 @@ const docTemplate = `{
                     }
                 },
                 "target": {
-                    "description": "HTTP target: Request or Response",
+                    "description": "HTTP target: Request or Response\n+ui:form:enum=Request;Response",
                     "type": "string"
                 }
             }
@@ -3899,7 +3899,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "count": {
-                    "description": "The number of requests to send",
+                    "description": "The number of requests to send\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "enable-conn-pool": {
@@ -3907,7 +3907,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "url": {
-                    "description": "Request to send\"",
+                    "description": "Request to send\"\n+ui:form:required",
                     "type": "string"
                 }
             }
@@ -3979,7 +3979,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "errno": {
-                    "description": "Errno defines the error code that returned by I/O action.\nrefer to: https://www-numi.fnal.gov/offline_software/srt_public_context/WebDocs/Errors/unix_system_errors.html\n+ui:form:when=action=='fault'\n+optional",
+                    "description": "Errno defines the error code that returned by I/O action.\nrefer to: https://www-numi.fnal.gov/offline_software/srt_public_context/WebDocs/Errors/unix_system_errors.html\n+ui:form:when=action=='fault'\n+optional\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=4294967295",
                     "type": "integer"
                 },
                 "methods": {
@@ -4010,7 +4010,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "percent": {
-                    "description": "Percent defines the percentage of injection errors and provides a number from 0-100.\ndefault: 100.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:XValidation:rule=\"self \u003e= 0 \u0026\u0026 self \u003c= 100\",message=\"percent field should be in 0-100\"",
+                    "description": "Percent defines the percentage of injection errors and provides a number from 0-100.\ndefault: 100.\n+optional\n+kubebuilder:default=100\n+kubebuilder:validation:XValidation:rule=\"self \u003e= 0 \u0026\u0026 self \u003c= 100\",message=\"percent field should be in 0-100\"\n+ui:form:minimum=0\n+ui:form:maximum=100\n+ui:form:default=100",
                     "type": "integer"
                 },
                 "remoteCluster": {
@@ -4154,7 +4154,7 @@ const docTemplate = `{
                     ]
                 },
                 "class": {
-                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "containerNames": {
@@ -4165,11 +4165,11 @@ const docTemplate = `{
                     }
                 },
                 "cpuCount": {
-                    "description": "the CPU core number needs to use, only set it when action is stress\n+optional",
+                    "description": "the CPU core number needs to use, only set it when action is stress\n+optional\n+ui:form:when=action=='stress'",
                     "type": "integer"
                 },
                 "database": {
-                    "description": "the match database\ndefault value is \"\", means match all database",
+                    "description": "the match database\ndefault value is \"\", means match all database\n+ui:form:when=action=='mysql'||action=='jvm-mysql'",
                     "type": "string"
                 },
                 "duration": {
@@ -4177,19 +4177,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "exception": {
-                    "description": "the exception which needs to throw for action ` + "`" + `exception` + "`" + `\nor the exception message needs to throw in action ` + "`" + `mysql` + "`" + `\n+optional",
+                    "description": "the exception which needs to throw for action ` + "`" + `exception` + "`" + `\nor the exception message needs to throw in action ` + "`" + `mysql` + "`" + `\n+optional\n+ui:form:when=action=='exception'||action=='mysql'",
                     "type": "string"
                 },
                 "latency": {
-                    "description": "the latency duration for action 'latency', unit ms\nor the latency duration in action ` + "`" + `mysql` + "`" + `\n+optional",
+                    "description": "the latency duration for action 'latency', unit ms\nor the latency duration in action ` + "`" + `mysql` + "`" + `\n+optional\n+ui:form:when=action=='latency'||action=='mysql'",
                     "type": "integer"
                 },
                 "memType": {
-                    "description": "the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'\n+optional",
+                    "description": "the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'\n+optional\n+ui:form:when=action=='stress'\n+ui:form:enum=stack;heap",
                     "type": "string"
                 },
                 "method": {
-                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "mode": {
@@ -4201,7 +4201,7 @@ const docTemplate = `{
                     ]
                 },
                 "mysqlConnectorVersion": {
-                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now",
+                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now\n+ui:form:when=action=='mysql'||action=='jvm-mysql'\n+ui:form:required\n+ui:form:enum=5;8",
                     "type": "string"
                 },
                 "name": {
@@ -4213,7 +4213,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "the port of agent server, default 9277\n+optional",
+                    "description": "the port of agent server, default 9277\n+optional\n+ui:form:default=9277",
                     "type": "integer"
                 },
                 "remoteCluster": {
@@ -4221,11 +4221,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "returnValue": {
-                    "description": "the return value for action 'return'\n+optional",
+                    "description": "the return value for action 'return'\n+optional\n+ui:form:when=action=='return'\n+ui:form:required",
                     "type": "string"
                 },
                 "ruleData": {
-                    "description": "the byteman rule's data for action 'ruleData'\n+optional",
+                    "description": "the byteman rule's data for action 'ruleData'\n+optional\n+ui:form:when=action=='ruleData'\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "selector": {
@@ -4237,11 +4237,11 @@ const docTemplate = `{
                     ]
                 },
                 "sqlType": {
-                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.",
+                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.\n+ui:form:when=action=='mysql'||action=='jvm-mysql'",
                     "type": "string"
                 },
                 "table": {
-                    "description": "the match table\ndefault value is \"\", means match all table",
+                    "description": "the match table\ndefault value is \"\", means match all table\n+ui:form:when=action=='mysql'||action=='jvm-mysql'",
                     "type": "string"
                 },
                 "value": {
@@ -4254,19 +4254,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "exception": {
-                    "description": "the exception which needs to throw for action ` + "`" + `exception` + "`" + `",
+                    "description": "the exception which needs to throw for action ` + "`" + `exception` + "`" + `\n+ui:form:required",
                     "type": "string"
                 },
                 "method": {
-                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4279,7 +4279,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4292,19 +4292,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "latency": {
-                    "description": "the latency duration for action 'latency', unit ms",
+                    "description": "the latency duration for action 'latency', unit ms\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "method": {
-                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4317,15 +4317,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target class. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "method": {
-                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional",
+                    "description": "Target method. Required for exception, latency and return.\n+kubebuilder:validation:Optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'\n+ui:form:required",
                     "type": "string"
                 },
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4342,7 +4342,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4350,7 +4350,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "rule-data": {
-                    "description": "RuleData used to save the rule file's data, will use it when recover",
+                    "description": "RuleData used to save the rule file's data, will use it when recover\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 }
             }
@@ -4359,15 +4359,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "cpu-count": {
-                    "description": "the CPU core number need to use, only set it when action is stress",
+                    "description": "the CPU core number need to use, only set it when action is stress\n+ui:form:minimum=0",
                     "type": "integer"
                 },
                 "mem-type": {
-                    "description": "the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'",
+                    "description": "the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'\n+ui:form:enum=heap;stack",
                     "type": "string"
                 },
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -4380,23 +4380,23 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "authMechanism": {
-                    "description": "The authentication mechanism of kafka client",
+                    "description": "The authentication mechanism of kafka client\n+ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512",
                     "type": "string"
                 },
                 "configFile": {
-                    "description": "The path of server config",
+                    "description": "The path of server config\n+ui:form:required",
                     "type": "string"
                 },
                 "host": {
-                    "description": "The host of kafka server",
+                    "description": "The host of kafka server\n+ui:form:required",
                     "type": "string"
                 },
                 "maxBytes": {
-                    "description": "The max bytes to fill",
+                    "description": "The max bytes to fill\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "messageSize": {
-                    "description": "The size of each message",
+                    "description": "The size of each message\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "password": {
@@ -4404,15 +4404,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "port": {
-                    "description": "The port of kafka server",
+                    "description": "The port of kafka server\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=65535",
                     "type": "integer"
                 },
                 "reloadCommand": {
-                    "description": "The command to reload kafka config",
+                    "description": "The command to reload kafka config\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "topic": {
-                    "description": "The topic to attack",
+                    "description": "The topic to attack\n+ui:form:required",
                     "type": "string"
                 },
                 "username": {
@@ -4425,15 +4425,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "authMechanism": {
-                    "description": "The authentication mechanism of kafka client",
+                    "description": "The authentication mechanism of kafka client\n+ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512",
                     "type": "string"
                 },
                 "host": {
-                    "description": "The host of kafka server",
+                    "description": "The host of kafka server\n+ui:form:required",
                     "type": "string"
                 },
                 "messageSize": {
-                    "description": "The size of each message",
+                    "description": "The size of each message\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "password": {
@@ -4441,15 +4441,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "port": {
-                    "description": "The port of kafka server",
+                    "description": "The port of kafka server\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=65535",
                     "type": "integer"
                 },
                 "threads": {
-                    "description": "The number of worker threads",
+                    "description": "The number of worker threads\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "topic": {
-                    "description": "The topic to attack",
+                    "description": "The topic to attack\n+ui:form:required",
                     "type": "string"
                 },
                 "username": {
@@ -4462,15 +4462,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "authMechanism": {
-                    "description": "The authentication mechanism of kafka client",
+                    "description": "The authentication mechanism of kafka client\n+ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512",
                     "type": "string"
                 },
                 "configFile": {
-                    "description": "The path of server config",
+                    "description": "The path of server config\n+ui:form:required",
                     "type": "string"
                 },
                 "host": {
-                    "description": "The host of kafka server",
+                    "description": "The host of kafka server\n+ui:form:required",
                     "type": "string"
                 },
                 "nonReadable": {
@@ -4486,11 +4486,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "port": {
-                    "description": "The port of kafka server",
+                    "description": "The port of kafka server\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=65535",
                     "type": "integer"
                 },
                 "topic": {
-                    "description": "The topic to attack",
+                    "description": "The topic to attack\n+ui:form:required",
                     "type": "string"
                 },
                 "username": {
@@ -4617,6 +4617,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "device": {
+                    "description": "+ui:form:required",
                     "type": "string"
                 },
                 "hostname": {
@@ -4715,7 +4716,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "direction": {
-                    "description": "Direction represents the direction, this applies on netem and network partition action\n+optional\n+kubebuilder:validation:Enum=to;from;both\n+kubebuilder:default=to",
+                    "description": "Direction represents the direction, this applies on netem and network partition action\n+optional\n+kubebuilder:validation:Enum=to;from;both\n+kubebuilder:default=to\n+ui:form:default=to",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Direction"
@@ -4811,7 +4812,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "device": {
-                    "description": "the network interface to impact",
+                    "description": "the network interface to impact\n+ui:form:required",
                     "type": "string"
                 },
                 "egress-port": {
@@ -4827,11 +4828,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all",
+                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all\n+ui:form:enum=tcp;udp;icmp;all\n+ui:form:default=all",
                     "type": "string"
                 },
                 "percent": {
-                    "description": "percentage of packets to corrupt (10 is 10%)",
+                    "description": "percentage of packets to corrupt (10 is 10%)\n+ui:form:required\n+ui:form:default=1",
                     "type": "string"
                 },
                 "source-port": {
@@ -4869,7 +4870,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "device": {
-                    "description": "the network interface to impact",
+                    "description": "the network interface to impact\n+ui:form:required",
                     "type": "string"
                 },
                 "egress-port": {
@@ -4885,7 +4886,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all",
+                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all\n+ui:form:enum=tcp;udp;icmp;all\n+ui:form:default=all",
                     "type": "string"
                 },
                 "jitter": {
@@ -4893,7 +4894,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "latency": {
-                    "description": "delay egress time, time units: ns, us (or µs), ms, s, m, h.",
+                    "description": "delay egress time, time units: ns, us (or µs), ms, s, m, h.\n+ui:form:required",
                     "type": "string"
                 },
                 "source-port": {
@@ -4923,7 +4924,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "device": {
-                    "description": "the network interface to impact",
+                    "description": "the network interface to impact\n+ui:form:required",
                     "type": "string"
                 },
                 "egress-port": {
@@ -4939,11 +4940,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all",
+                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all\n+ui:form:enum=tcp;udp;icmp;all\n+ui:form:default=all",
                     "type": "string"
                 },
                 "percent": {
-                    "description": "percentage of packets to duplicate (10 is 10%)",
+                    "description": "percentage of packets to duplicate (10 is 10%)\n+ui:form:required\n+ui:form:default=1",
                     "type": "string"
                 },
                 "source-port": {
@@ -4960,7 +4961,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-address": {
-                    "description": "Generate traffic to this IP address",
+                    "description": "Generate traffic to this IP address\n+ui:form:required",
                     "type": "string"
                 },
                 "parallel": {
@@ -4968,7 +4969,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "port": {
-                    "description": "Generate traffic to this port on the IP address",
+                    "description": "Generate traffic to this port on the IP address\n+ui:form:required",
                     "type": "string"
                 },
                 "rate": {
@@ -4985,7 +4986,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "device": {
-                    "description": "the network interface to impact",
+                    "description": "the network interface to impact\n+ui:form:required",
                     "type": "string"
                 },
                 "egress-port": {
@@ -5001,11 +5002,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all",
+                    "description": "only impact traffic using this IP protocol, supported: tcp, udp, icmp, all\n+ui:form:enum=tcp;udp;icmp;all\n+ui:form:default=all",
                     "type": "string"
                 },
                 "percent": {
-                    "description": "percentage of packets to loss (10 is 10%)",
+                    "description": "percentage of packets to loss (10 is 10%)\n+ui:form:required\n+ui:form:default=1",
                     "type": "string"
                 },
                 "source-port": {
@@ -5022,11 +5023,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "device": {
-                    "description": "the network interface to impact",
+                    "description": "the network interface to impact\n+ui:form:required",
                     "type": "string"
                 },
                 "direction": {
-                    "description": "Block incoming (from), outgoing (to), or both directions.",
+                    "description": "Block incoming (from), outgoing (to), or both directions.\n+ui:form:required\n+ui:form:enum=to;from;both\n+ui:form:default=to",
                     "type": "string"
                 },
                 "hostname": {
@@ -5038,7 +5039,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ip-protocol": {
-                    "description": "Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.",
+                    "description": "Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.\n+ui:form:enum=tcp;udp;icmp;all\n+ui:form:default=all",
                     "type": "string"
                 }
             }
@@ -5047,7 +5048,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "database": {
-                    "description": "the match database\ndefault value is \"\", means match all database",
+                    "description": "the match database\ndefault value is \"\", means match all database\n+ui:form:when=action=='mysql'||action=='jvm-mysql'",
                     "type": "string"
                 },
                 "exception": {
@@ -5055,15 +5056,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "latency": {
-                    "description": "The latency duration for action 'latency'\nor the latency duration in action ` + "`" + `mysql` + "`" + `",
+                    "description": "The latency duration for action 'latency'\nor the latency duration in action ` + "`" + `mysql` + "`" + `\n+ui:form:minimum=0",
                     "type": "integer"
                 },
                 "mysqlConnectorVersion": {
-                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now",
+                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now\n+ui:form:when=action=='mysql'||action=='jvm-mysql'\n+ui:form:required\n+ui:form:enum=5;8",
                     "type": "string"
                 },
                 "pid": {
-                    "description": "the pid of Java process which needs to attach",
+                    "description": "the pid of Java process which needs to attach\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 },
                 "port": {
@@ -5071,11 +5072,11 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "sqlType": {
-                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.",
+                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.\n+ui:form:when=action=='mysql'||action=='jvm-mysql'",
                     "type": "string"
                 },
                 "table": {
-                    "description": "the match table\ndefault value is \"\", means match all table",
+                    "description": "the match table\ndefault value is \"\", means match all table\n+ui:form:when=action=='mysql'||action=='jvm-mysql'",
                     "type": "string"
                 }
             }
@@ -5554,7 +5555,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "gracePeriod": {
-                    "description": "GracePeriod is used in pod-kill action. It represents the duration in seconds before the pod should be deleted.\nValue must be non-negative integer. The default value is zero that indicates delete immediately.\n+optional\n+kubebuilder:validation:Minimum=0",
+                    "description": "GracePeriod is used in pod-kill action. It represents the duration in seconds before the pod should be deleted.\nValue must be non-negative integer. The default value is zero that indicates delete immediately.\n+optional\n+kubebuilder:validation:Minimum=0\n+ui:form:when=action=='pod-kill'",
                     "type": "integer"
                 },
                 "mode": {
@@ -5620,11 +5621,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "type": {
-                    "description": "Type represents the patch type, only support ` + "`" + `JSON` + "`" + ` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.",
+                    "description": "Type represents the patch type, only support ` + "`" + `JSON` + "`" + ` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.\n+kubebuilder:validation:Enum=JSON",
                     "type": "string"
                 },
                 "value": {
-                    "description": "Value is the patch contents.",
+                    "description": "Value is the patch contents.\n+ui:form:multiline",
                     "type": "string"
                 }
             }
@@ -5803,15 +5804,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "process": {
-                    "description": "the process name or the process ID",
+                    "description": "the process name or the process ID\n+ui:form:required",
                     "type": "string"
                 },
                 "recoverCmd": {
-                    "description": "the command to be run when recovering experiment",
+                    "description": "the command to be run when recovering experiment\n+ui:form:multiline",
                     "type": "string"
                 },
                 "signal": {
-                    "description": "the signal number to send",
+                    "description": "the signal number to send\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 }
             }
@@ -5829,7 +5830,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "addr": {
-                    "description": "The adress of Redis server",
+                    "description": "The adress of Redis server\n+ui:form:required",
                     "type": "string"
                 },
                 "cacheSize": {
@@ -5850,11 +5851,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "addr": {
-                    "description": "The adress of Redis server",
+                    "description": "The adress of Redis server\n+ui:form:required",
                     "type": "string"
                 },
                 "expiration": {
-                    "description": "The expiration of the keys",
+                    "description": "The expiration of the keys\n+ui:form:required",
                     "type": "string"
                 },
                 "key": {
@@ -5862,7 +5863,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "option": {
-                    "description": "Additional options for ` + "`" + `expiration` + "`" + `",
+                    "description": "Additional options for ` + "`" + `expiration` + "`" + `\n+ui:form:enum=XX;NX;GT;LT",
                     "type": "string"
                 },
                 "password": {
@@ -5875,7 +5876,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "addr": {
-                    "description": "The adress of Redis server",
+                    "description": "The adress of Redis server\n+ui:form:required",
                     "type": "string"
                 },
                 "password": {
@@ -5883,7 +5884,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "requestNum": {
-                    "description": "The number of requests to be sent",
+                    "description": "The number of requests to be sent\n+ui:form:required\n+ui:form:minimum=1",
                     "type": "integer"
                 }
             }
@@ -5892,11 +5893,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "addr": {
-                    "description": "The adress of Redis server",
+                    "description": "The adress of Redis server\n+ui:form:required",
                     "type": "string"
                 },
                 "conf": {
-                    "description": "The path of Sentinel conf",
+                    "description": "The path of Sentinel conf\n+ui:form:required",
                     "type": "string"
                 },
                 "flushConfig": {
@@ -5917,11 +5918,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "addr": {
-                    "description": "The adress of Redis server",
+                    "description": "The adress of Redis server\n+ui:form:required",
                     "type": "string"
                 },
                 "conf": {
-                    "description": "The path of Sentinel conf",
+                    "description": "The path of Sentinel conf\n+ui:form:required",
                     "type": "string"
                 },
                 "flushConfig": {
@@ -6334,7 +6335,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "load": {
-                    "description": "Target CPU load per worker, expressed as a percentage from 1 to 100.",
+                    "description": "Target CPU load per worker, expressed as a percentage from 1 to 100.\n+ui:form:required\n+ui:form:minimum=1\n+ui:form:maximum=100",
                     "type": "integer"
                 },
                 "options": {
@@ -6345,7 +6346,7 @@ const docTemplate = `{
                     }
                 },
                 "workers": {
-                    "description": "Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.",
+                    "description": "Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.\n+ui:form:required",
                     "type": "integer"
                 }
             }
@@ -6406,7 +6407,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "size": {
-                    "description": "Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.",
+                    "description": "Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.\n+ui:form:required",
                     "type": "string"
                 },
                 "time": {
@@ -6776,11 +6777,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "attackCmd": {
-                    "description": "The command to be executed when attack",
+                    "description": "The command to be executed when attack\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 },
                 "recoverCmd": {
-                    "description": "The command to be executed when recover",
+                    "description": "The command to be executed when recover\n+ui:form:required\n+ui:form:multiline",
                     "type": "string"
                 }
             }
@@ -6789,7 +6790,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "vm-name": {
-                    "description": "The name of the VM to be injected",
+                    "description": "The name of the VM to be injected\n+ui:form:required",
                     "type": "string"
                 }
             }

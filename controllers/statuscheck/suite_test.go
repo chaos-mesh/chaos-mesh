@@ -97,7 +97,7 @@ var _ = BeforeSuite(func(_ SpecContext) {
 	startCtx, cancel := context.WithTimeout(context.Background(), app.StartTimeout())
 	defer cancel()
 
-	if err := app.Start(startCtx); err != nil {
+	if err = app.Start(startCtx); err != nil {
 		setupLog.Error(err, "fail to start manager")
 	}
 	Expect(err).ToNot(HaveOccurred())
@@ -122,6 +122,9 @@ func testBootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, r
 	}
 	eventRecorder := recorderBuilder.Build("statuscheck")
 	manager := NewManager(logger.WithName("statuscheck-manager"), eventRecorder, newFakeExecutor)
+	if err := mgr.Add(manager); err != nil {
+		return err
+	}
 
 	return builder.Default(mgr).
 		For(&v1alpha1.StatusCheck{}).

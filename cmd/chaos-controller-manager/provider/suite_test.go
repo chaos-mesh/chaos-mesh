@@ -98,7 +98,7 @@ var _ = BeforeSuite(func(_ SpecContext) {
 	Expect(err).ToNot(HaveOccurred())
 	Expect(k8sClient).ToNot(BeNil())
 
-	if err := app.Start(startCtx); err != nil {
+	if err = app.Start(startCtx); err != nil {
 		setupLog.Error(err, "fail to start manager")
 	}
 	Expect(err).ToNot(HaveOccurred())
