@@ -52,6 +52,7 @@ definitions:
           Needed in detach-volume.
           +ui:form:when=action=='detach-volume'
           +optional
+          +ui:form:required
         type: string
       duration:
         description: |-
@@ -83,6 +84,7 @@ definitions:
           Needed in detach-volume.
           +ui:form:when=action=='detach-volume'
           +optional
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.AttrOverrideSpec:
@@ -153,6 +155,8 @@ definitions:
           DiskName indicates the name of the disk.
           Needed in disk-detach.
           +optional
+          +ui:form:when=action=='disk-detach'
+          +ui:form:required
         type: string
       duration:
         description: |-
@@ -164,6 +168,8 @@ definitions:
           LUN indicates the Logical Unit Number of the data disk.
           Needed in disk-detach.
           +optional
+          +ui:form:when=action=='disk-detach'
+          +ui:form:required
         type: integer
       remoteCluster:
         description: |-
@@ -411,10 +417,15 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       pid:
-        description: the pid of target program.
+        description: |-
+          the pid of target program.
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       time-offset:
-        description: specifies the length of time offset.
+        description: |-
+          specifies the length of time offset.
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.ConditionalBranch:
@@ -473,6 +484,8 @@ definitions:
           Names are case-insensitive and may end with a dot. Each name must be unique.
           Patterns also filter static responses. Unmapped names use normal DNS resolution.
           +optional
+          +ui:form:when=action=='static'
+          +ui:form:required
         items:
           type: string
         type: array
@@ -548,7 +561,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DiskFillSpec:
     properties:
       fill-by-fallocate:
-        description: fill disk by fallocate
+        description: |-
+          fill disk by fallocate
+          +ui:form:default=true
         type: boolean
       path:
         description: |-
@@ -557,8 +572,9 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       size:
-        description: Amount of data to read, write, or allocate, for example 1MiB
-          or 512kB. Bare integers are MiB.
+        description: |-
+          Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DiskPayloadSpec:
@@ -570,12 +586,17 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       payload-process-num:
-        description: Number of concurrent read or write processes. Specify a value
-          from 1 to 255.
+        description: |-
+          Number of concurrent read or write processes. Specify a value from 1 to 255.
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=255
+          +ui:form:default=1
         type: integer
       size:
-        description: Amount of data to read, write, or allocate, for example 1MiB
-          or 512kB. Bare integers are MiB.
+        description: |-
+          Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DuplicateSpec:
@@ -617,6 +638,8 @@ definitions:
           to learn more
           +kubebuilder:validation:Maximum=2
           +kubebuilder:validation:Minimum=0
+          +ui:form:enum=0;1;2
+          +ui:form:default=0
         type: integer
       headers:
         description: |-
@@ -646,11 +669,15 @@ definitions:
           +kubebuilder:validation:Minimum=1
         type: integer
       data:
-        description: Data is the data for append.
+        description: |-
+          Data is the data for append.
+          +ui:form:required
+          +ui:form:multiline
         type: string
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileCreateSpec:
@@ -682,36 +709,52 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileModifyPrivilegeSpec:
     properties:
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +ui:form:required
         type: string
       privilege:
-        description: Privilege is the file privilege to be set.
+        description: |-
+          Privilege is the file privilege to be set.
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=7777
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec:
     properties:
       dest-file:
-        description: DestFile is the name to be renamed.
+        description: |-
+          DestFile is the name to be renamed.
+          +ui:form:required
         type: string
       source-file:
-        description: SourceFile is the name need to be renamed.
+        description: |-
+          SourceFile is the name need to be renamed.
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileReplaceSpec:
     properties:
       dest-string:
-        description: DestStr is the destination string of the file.
+        description: |-
+          DestStr is the destination string of the file.
+          +ui:form:required
         type: string
       file-name:
-        description: FileName is the name of the file to be created, modified, deleted,
-          renamed, or appended.
+        description: |-
+          FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+          +ui:form:required
         type: string
       line:
-        description: Line is the line number of the file to be replaced.
+        description: |-
+          Line is the line number of the file to be replaced.
+          +ui:form:minimum=0
         type: integer
       origin-string:
-        description: OriginStr is the origin string of the file.
+        description: |-
+          OriginStr is the origin string of the file.
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileType:
@@ -786,6 +829,7 @@ definitions:
           Needed in disk-loss.
           +ui:form:when=action=='disk-loss'
           +optional
+          +ui:form:required
         items:
           type: string
         type: array
@@ -844,7 +888,9 @@ definitions:
           type: integer
         type: array
       target:
-        description: 'HTTP target: Request or Response'
+        description: |-
+          HTTP target: Request or Response
+          +ui:form:enum=Request;Response
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPChaosSpec:
@@ -895,9 +941,14 @@ definitions:
         description: |-
           Path is a rule to select target by uri path in http request.
           +optional
+          +ui:form:default=*
         type: string
       port:
-        description: Port represents the target port to be proxy of.
+        description: |-
+          Port represents the target port to be proxy of.
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:default=80
         type: integer
       remoteCluster:
         description: |-
@@ -956,7 +1007,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPConfigSpec:
     properties:
       file_path:
-        description: The config file path
+        description: |-
+          The config file path
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPCriteria:
@@ -1010,19 +1063,26 @@ definitions:
           type: integer
         type: array
       target:
-        description: 'HTTP target: Request or Response'
+        description: |-
+          HTTP target: Request or Response
+          +ui:form:enum=Request;Response
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPRequestSpec:
     properties:
       count:
-        description: The number of requests to send
+        description: |-
+          The number of requests to send
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       enable-conn-pool:
         description: Enable connection pool
         type: boolean
       url:
-        description: Request to send"
+        description: |-
+          Request to send"
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPStatusCheck:
@@ -1097,6 +1157,9 @@ definitions:
           refer to: https://www-numi.fnal.gov/offline_software/srt_public_context/WebDocs/Errors/unix_system_errors.html
           +ui:form:when=action=='fault'
           +optional
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=4294967295
         type: integer
       methods:
         description: |-
@@ -1132,6 +1195,9 @@ definitions:
           +optional
           +kubebuilder:default=100
           +kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100",message="percent field should be in 0-100"
+          +ui:form:minimum=0
+          +ui:form:maximum=100
+          +ui:form:default=100
         type: integer
       remoteCluster:
         description: |-
@@ -1268,6 +1334,8 @@ definitions:
         description: |-
           Target class. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       containerNames:
         description: |-
@@ -1281,11 +1349,13 @@ definitions:
         description: |-
           the CPU core number needs to use, only set it when action is stress
           +optional
+          +ui:form:when=action=='stress'
         type: integer
       database:
         description: |-
           the match database
           default value is "", means match all database
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
         type: string
       duration:
         description: |-
@@ -1297,22 +1367,28 @@ definitions:
           the exception which needs to throw for action `exception`
           or the exception message needs to throw in action `mysql`
           +optional
+          +ui:form:when=action=='exception'||action=='mysql'
         type: string
       latency:
         description: |-
           the latency duration for action 'latency', unit ms
           or the latency duration in action `mysql`
           +optional
+          +ui:form:when=action=='latency'||action=='mysql'
         type: integer
       memType:
         description: |-
           the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'
           +optional
+          +ui:form:when=action=='stress'
+          +ui:form:enum=stack;heap
         type: string
       method:
         description: |-
           Target method. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       mode:
         allOf:
@@ -1322,8 +1398,11 @@ definitions:
           Supported mode: one / all / fixed / fixed-percent / random-max-percent
           +kubebuilder:validation:Enum=one;all;fixed;fixed-percent;random-max-percent
       mysqlConnectorVersion:
-        description: the version of mysql-connector-java, only support 5.X.X(set to
-          "5") and 8.X.X(set to "8") now
+        description: |-
+          the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
+          +ui:form:required
+          +ui:form:enum=5;8
         type: string
       name:
         description: |-
@@ -1337,6 +1416,7 @@ definitions:
         description: |-
           the port of agent server, default 9277
           +optional
+          +ui:form:default=9277
         type: integer
       remoteCluster:
         description: |-
@@ -1347,11 +1427,16 @@ definitions:
         description: |-
           the return value for action 'return'
           +optional
+          +ui:form:when=action=='return'
+          +ui:form:required
         type: string
       ruleData:
         description: |-
           the byteman rule's data for action 'ruleData'
           +optional
+          +ui:form:when=action=='ruleData'
+          +ui:form:required
+          +ui:form:multiline
         type: string
       selector:
         allOf:
@@ -1363,11 +1448,13 @@ definitions:
           the match sql type
           default value is "", means match all SQL type.
           The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
         type: string
       table:
         description: |-
           the match table
           default value is "", means match all table
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
         type: string
       value:
         description: |-
@@ -1384,17 +1471,26 @@ definitions:
         description: |-
           Target class. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       exception:
-        description: the exception which needs to throw for action `exception`
+        description: |-
+          the exception which needs to throw for action `exception`
+          +ui:form:required
         type: string
       method:
         description: |-
           Target method. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -1406,7 +1502,10 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMGCSpec:
     properties:
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -1421,17 +1520,27 @@ definitions:
         description: |-
           Target class. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       latency:
-        description: the latency duration for action 'latency', unit ms
+        description: |-
+          the latency duration for action 'latency', unit ms
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       method:
         description: |-
           Target method. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -1446,14 +1555,21 @@ definitions:
         description: |-
           Target class. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       method:
         description: |-
           Target method. Required for exception, latency and return.
           +kubebuilder:validation:Optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+          +ui:form:required
         type: string
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -1468,7 +1584,10 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMRuleDataSpec:
     properties:
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -1477,21 +1596,29 @@ definitions:
           +kubebuilder:validation:Maximum=65535
         type: integer
       rule-data:
-        description: RuleData used to save the rule file's data, will use it when
-          recover
+        description: |-
+          RuleData used to save the rule file's data, will use it when recover
+          +ui:form:required
+          +ui:form:multiline
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.JVMStressSpec:
     properties:
       cpu-count:
-        description: the CPU core number need to use, only set it when action is stress
+        description: |-
+          the CPU core number need to use, only set it when action is stress
+          +ui:form:minimum=0
         type: integer
       mem-type:
-        description: the memory type need to locate, only set it when action is stress,
-          the value can be 'stack' or 'heap'
+        description: |-
+          the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'
+          +ui:form:enum=heap;stack
         type: string
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -1503,31 +1630,52 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.KafkaFillSpec:
     properties:
       authMechanism:
-        description: The authentication mechanism of kafka client
+        description: |-
+          The authentication mechanism of kafka client
+          +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
         type: string
       configFile:
-        description: The path of server config
+        description: |-
+          The path of server config
+          +ui:form:required
         type: string
       host:
-        description: The host of kafka server
+        description: |-
+          The host of kafka server
+          +ui:form:required
         type: string
       maxBytes:
-        description: The max bytes to fill
+        description: |-
+          The max bytes to fill
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       messageSize:
-        description: The size of each message
+        description: |-
+          The size of each message
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       password:
         description: The password of kafka client
         type: string
       port:
-        description: The port of kafka server
+        description: |-
+          The port of kafka server
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=65535
         type: integer
       reloadCommand:
-        description: The command to reload kafka config
+        description: |-
+          The command to reload kafka config
+          +ui:form:required
+          +ui:form:multiline
         type: string
       topic:
-        description: The topic to attack
+        description: |-
+          The topic to attack
+          +ui:form:required
         type: string
       username:
         description: The username of kafka client
@@ -1536,25 +1684,41 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.KafkaFloodSpec:
     properties:
       authMechanism:
-        description: The authentication mechanism of kafka client
+        description: |-
+          The authentication mechanism of kafka client
+          +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
         type: string
       host:
-        description: The host of kafka server
+        description: |-
+          The host of kafka server
+          +ui:form:required
         type: string
       messageSize:
-        description: The size of each message
+        description: |-
+          The size of each message
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       password:
         description: The password of kafka client
         type: string
       port:
-        description: The port of kafka server
+        description: |-
+          The port of kafka server
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=65535
         type: integer
       threads:
-        description: The number of worker threads
+        description: |-
+          The number of worker threads
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       topic:
-        description: The topic to attack
+        description: |-
+          The topic to attack
+          +ui:form:required
         type: string
       username:
         description: The username of kafka client
@@ -1563,13 +1727,19 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.KafkaIOSpec:
     properties:
       authMechanism:
-        description: The authentication mechanism of kafka client
+        description: |-
+          The authentication mechanism of kafka client
+          +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
         type: string
       configFile:
-        description: The path of server config
+        description: |-
+          The path of server config
+          +ui:form:required
         type: string
       host:
-        description: The host of kafka server
+        description: |-
+          The host of kafka server
+          +ui:form:required
         type: string
       nonReadable:
         description: Make kafka cluster non-readable
@@ -1581,10 +1751,16 @@ definitions:
         description: The password of kafka client
         type: string
       port:
-        description: The port of kafka server
+        description: |-
+          The port of kafka server
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=65535
         type: integer
       topic:
-        description: The topic to attack
+        description: |-
+          The topic to attack
+          +ui:form:required
         type: string
       username:
         description: The username of kafka client
@@ -1715,6 +1891,7 @@ definitions:
           +kubebuilder:validation:Minimum=1
         type: integer
       device:
+        description: +ui:form:required
         type: string
       hostname:
         type: string
@@ -1809,6 +1986,7 @@ definitions:
           +optional
           +kubebuilder:validation:Enum=to;from;both
           +kubebuilder:default=to
+          +ui:form:default=to
       duplicate:
         allOf:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.DuplicateSpec'
@@ -1896,7 +2074,9 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       device:
-        description: the network interface to impact
+        description: |-
+          the network interface to impact
+          +ui:form:required
         type: string
       egress-port:
         description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -1908,11 +2088,16 @@ definitions:
         description: only impact egress traffic to these IP addresses
         type: string
       ip-protocol:
-        description: 'only impact traffic using this IP protocol, supported: tcp,
-          udp, icmp, all'
+        description: |-
+          only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+          +ui:form:enum=tcp;udp;icmp;all
+          +ui:form:default=all
         type: string
       percent:
-        description: percentage of packets to corrupt (10 is 10%)
+        description: |-
+          percentage of packets to corrupt (10 is 10%)
+          +ui:form:required
+          +ui:form:default=1
         type: string
       source-port:
         description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -1948,7 +2133,9 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       device:
-        description: the network interface to impact
+        description: |-
+          the network interface to impact
+          +ui:form:required
         type: string
       egress-port:
         description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -1960,8 +2147,10 @@ definitions:
         description: only impact egress traffic to these IP addresses
         type: string
       ip-protocol:
-        description: 'only impact traffic using this IP protocol, supported: tcp,
-          udp, icmp, all'
+        description: |-
+          only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+          +ui:form:enum=tcp;udp;icmp;all
+          +ui:form:default=all
         type: string
       jitter:
         description: |-
@@ -1969,7 +2158,9 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       latency:
-        description: 'delay egress time, time units: ns, us (or µs), ms, s, m, h.'
+        description: |-
+          delay egress time, time units: ns, us (or µs), ms, s, m, h.
+          +ui:form:required
         type: string
       source-port:
         description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -1993,7 +2184,9 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       device:
-        description: the network interface to impact
+        description: |-
+          the network interface to impact
+          +ui:form:required
         type: string
       egress-port:
         description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -2005,11 +2198,16 @@ definitions:
         description: only impact egress traffic to these IP addresses
         type: string
       ip-protocol:
-        description: 'only impact traffic using this IP protocol, supported: tcp,
-          udp, icmp, all'
+        description: |-
+          only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+          +ui:form:enum=tcp;udp;icmp;all
+          +ui:form:default=all
         type: string
       percent:
-        description: percentage of packets to duplicate (10 is 10%)
+        description: |-
+          percentage of packets to duplicate (10 is 10%)
+          +ui:form:required
+          +ui:form:default=1
         type: string
       source-port:
         description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -2021,7 +2219,9 @@ definitions:
         description: Traffic duration, at least 10ms. A bare number means seconds.
         type: string
       ip-address:
-        description: Generate traffic to this IP address
+        description: |-
+          Generate traffic to this IP address
+          +ui:form:required
         type: string
       parallel:
         description: |-
@@ -2029,7 +2229,9 @@ definitions:
           +kubebuilder:validation:Minimum=1
         type: integer
       port:
-        description: Generate traffic to this port on the IP address
+        description: |-
+          Generate traffic to this port on the IP address
+          +ui:form:required
         type: string
       rate:
         description: Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets
@@ -2044,7 +2246,9 @@ definitions:
           +kubebuilder:validation:MinLength=1
         type: string
       device:
-        description: the network interface to impact
+        description: |-
+          the network interface to impact
+          +ui:form:required
         type: string
       egress-port:
         description: Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -2056,11 +2260,16 @@ definitions:
         description: only impact egress traffic to these IP addresses
         type: string
       ip-protocol:
-        description: 'only impact traffic using this IP protocol, supported: tcp,
-          udp, icmp, all'
+        description: |-
+          only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+          +ui:form:enum=tcp;udp;icmp;all
+          +ui:form:default=all
         type: string
       percent:
-        description: percentage of packets to loss (10 is 10%)
+        description: |-
+          percentage of packets to loss (10 is 10%)
+          +ui:form:required
+          +ui:form:default=1
         type: string
       source-port:
         description: Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
@@ -2074,10 +2283,16 @@ definitions:
           If you set this field, set ip-protocol to tcp.
         type: string
       device:
-        description: the network interface to impact
+        description: |-
+          the network interface to impact
+          +ui:form:required
         type: string
       direction:
-        description: Block incoming (from), outgoing (to), or both directions.
+        description: |-
+          Block incoming (from), outgoing (to), or both directions.
+          +ui:form:required
+          +ui:form:enum=to;from;both
+          +ui:form:default=to
         type: string
       hostname:
         description: Hostnames to isolate.
@@ -2086,8 +2301,10 @@ definitions:
         description: IP addresses or CIDRs to isolate.
         type: string
       ip-protocol:
-        description: Protocol affected by the partition. Supported values are tcp,
-          udp, icmp, and all.
+        description: |-
+          Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
+          +ui:form:enum=tcp;udp;icmp;all
+          +ui:form:default=all
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PMJVMMySQLSpec:
@@ -2096,6 +2313,7 @@ definitions:
         description: |-
           the match database
           default value is "", means match all database
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
         type: string
       exception:
         description: |-
@@ -2106,13 +2324,20 @@ definitions:
         description: |-
           The latency duration for action 'latency'
           or the latency duration in action `mysql`
+          +ui:form:minimum=0
         type: integer
       mysqlConnectorVersion:
-        description: the version of mysql-connector-java, only support 5.X.X(set to
-          "5") and 8.X.X(set to "8") now
+        description: |-
+          the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
+          +ui:form:required
+          +ui:form:enum=5;8
         type: string
       pid:
-        description: the pid of Java process which needs to attach
+        description: |-
+          the pid of Java process which needs to attach
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
       port:
         description: |-
@@ -2125,11 +2350,13 @@ definitions:
           the match sql type
           default value is "", means match all SQL type.
           The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
         type: string
       table:
         description: |-
           the match table
           default value is "", means match all table
+          +ui:form:when=action=='mysql'||action=='jvm-mysql'
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PhysicalMachineChaosSpec:
@@ -2533,6 +2760,7 @@ definitions:
           Value must be non-negative integer. The default value is zero that indicates delete immediately.
           +optional
           +kubebuilder:validation:Minimum=0
+          +ui:form:when=action=='pod-kill'
         type: integer
       mode:
         allOf:
@@ -2592,11 +2820,14 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PodHttpChaosPatchBodyAction:
     properties:
       type:
-        description: Type represents the patch type, only support `JSON` as [merge
-          patch json](https://tools.ietf.org/html/rfc7396) currently.
+        description: |-
+          Type represents the patch type, only support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.
+          +kubebuilder:validation:Enum=JSON
         type: string
       value:
-        description: Value is the patch contents.
+        description: |-
+          Value is the patch contents.
+          +ui:form:multiline
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PodHttpChaosReplaceActions:
@@ -2774,13 +3005,20 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.ProcessSpec:
     properties:
       process:
-        description: the process name or the process ID
+        description: |-
+          the process name or the process ID
+          +ui:form:required
         type: string
       recoverCmd:
-        description: the command to be run when recovering experiment
+        description: |-
+          the command to be run when recovering experiment
+          +ui:form:multiline
         type: string
       signal:
-        description: the signal number to send
+        description: |-
+          the signal number to send
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RateSpec:
@@ -2793,7 +3031,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisCacheLimitSpec:
     properties:
       addr:
-        description: The adress of Redis server
+        description: |-
+          The adress of Redis server
+          +ui:form:required
         type: string
       cacheSize:
         description: |-
@@ -2812,16 +3052,22 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisExpirationSpec:
     properties:
       addr:
-        description: The adress of Redis server
+        description: |-
+          The adress of Redis server
+          +ui:form:required
         type: string
       expiration:
-        description: The expiration of the keys
+        description: |-
+          The expiration of the keys
+          +ui:form:required
         type: string
       key:
         description: The keys to be expired
         type: string
       option:
-        description: Additional options for `expiration`
+        description: |-
+          Additional options for `expiration`
+          +ui:form:enum=XX;NX;GT;LT
         type: string
       password:
         description: The password of Redis server
@@ -2830,22 +3076,31 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisPenetrationSpec:
     properties:
       addr:
-        description: The adress of Redis server
+        description: |-
+          The adress of Redis server
+          +ui:form:required
         type: string
       password:
         description: The password of Redis server
         type: string
       requestNum:
-        description: The number of requests to be sent
+        description: |-
+          The number of requests to be sent
+          +ui:form:required
+          +ui:form:minimum=1
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisSentinelRestartSpec:
     properties:
       addr:
-        description: The adress of Redis server
+        description: |-
+          The adress of Redis server
+          +ui:form:required
         type: string
       conf:
-        description: The path of Sentinel conf
+        description: |-
+          The path of Sentinel conf
+          +ui:form:required
         type: string
       flushConfig:
         description: Save the Sentinel configuration before shutdown. Defaults to
@@ -2862,10 +3117,14 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisSentinelStopSpec:
     properties:
       addr:
-        description: The adress of Redis server
+        description: |-
+          The adress of Redis server
+          +ui:form:required
         type: string
       conf:
-        description: The path of Sentinel conf
+        description: |-
+          The path of Sentinel conf
+          +ui:form:required
         type: string
       flushConfig:
         description: Save the Sentinel configuration before shutdown. Defaults to
@@ -3231,8 +3490,11 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressCPUSpec:
     properties:
       load:
-        description: Target CPU load per worker, expressed as a percentage from 1
-          to 100.
+        description: |-
+          Target CPU load per worker, expressed as a percentage from 1 to 100.
+          +ui:form:required
+          +ui:form:minimum=1
+          +ui:form:maximum=100
         type: integer
       options:
         description: extend stress-ng options
@@ -3240,8 +3502,9 @@ definitions:
           type: string
         type: array
       workers:
-        description: Number of CPU workers to run. A negative value starts one worker
-          per online CPU. Zero is invalid.
+        description: |-
+          Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.
+          +ui:form:required
         type: integer
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressChaosSpec:
@@ -3306,8 +3569,9 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.StressMemorySpec:
     properties:
       size:
-        description: Total memory across all workers. Use a fixed size such as 100MiB.
-          Bare numbers are bytes.
+        description: |-
+          Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
+          +ui:form:required
         type: string
       time:
         description: |-
@@ -3589,16 +3853,24 @@ definitions:
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.UserDefinedSpec:
     properties:
       attackCmd:
-        description: The command to be executed when attack
+        description: |-
+          The command to be executed when attack
+          +ui:form:required
+          +ui:form:multiline
         type: string
       recoverCmd:
-        description: The command to be executed when recover
+        description: |-
+          The command to be executed when recover
+          +ui:form:required
+          +ui:form:multiline
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.VMSpec:
     properties:
       vm-name:
-        description: The name of the VM to be injected
+        description: |-
+          The name of the VM to be injected
+          +ui:form:required
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Workflow:

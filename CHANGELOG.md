@@ -11,6 +11,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 ### Added
 
 - Add live blast-radius previews to Dashboard experiment target selection [#5065](https://github.com/chaos-mesh/chaos-mesh/pull/5065).
+- Apply action-specific constraints, presets and multiline inputs to Dashboard workflow forms. [#5388](https://github.com/chaos-mesh/chaos-mesh/pull/5388)
+- Validate generated Workflow experiment fields against Kubernetes constraints in the Dashboard. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
 - Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
 - Block Helm upgrades during active experiments, workflows, pending recoveries or enabled schedules. Emergency overrides apply per revision. [#5334](https://github.com/chaos-mesh/chaos-mesh/pull/5334)
 - Make the IOChaos startup timeout configurable via `chaosDaemon.todaStartupTimeout` and raise its default from 2s to 10s. [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
@@ -30,6 +32,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
+- Group [examples](https://github.com/chaos-mesh/chaos-mesh/tree/master/examples) by resource kind. Update scripts that use the old paths. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Replace PhysicalMachineChaos `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
@@ -47,7 +50,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Support multi-value filters and time sorting for Dashboard events. Use `GET /events/page` for pagination. [#5229](https://github.com/chaos-mesh/chaos-mesh/pull/5229), [#5222](https://github.com/chaos-mesh/chaos-mesh/pull/5222)
 - Helm now pulls from `cr.chaos-mesh.dev` by default. Set `images.registry=ghcr.io` to keep using GHCR. [#5226](https://github.com/chaos-mesh/chaos-mesh/pull/5226)
 - Drop the redundant `SYS_PTRACE` capability from privileged daemon Helm manifests. [#5215](https://github.com/chaos-mesh/chaos-mesh/pull/5215)
-- Adopt Gherkin for PodChaos, NetworkDelay and JVM end-to-end tests. [#5197](https://github.com/chaos-mesh/chaos-mesh/pull/5197), [#5059](https://github.com/chaos-mesh/chaos-mesh/pull/5059), [#5055](https://github.com/chaos-mesh/chaos-mesh/pull/5055), [#5054](https://github.com/chaos-mesh/chaos-mesh/pull/5054), [#5028](https://github.com/chaos-mesh/chaos-mesh/pull/5028), [#5013](https://github.com/chaos-mesh/chaos-mesh/pull/5013)
+- Adopt Gherkin for PodChaos, NetworkChaos and JVM end-to-end tests. [#5348](https://github.com/chaos-mesh/chaos-mesh/pull/5348), [#5197](https://github.com/chaos-mesh/chaos-mesh/pull/5197), [#5059](https://github.com/chaos-mesh/chaos-mesh/pull/5059), [#5055](https://github.com/chaos-mesh/chaos-mesh/pull/5055), [#5054](https://github.com/chaos-mesh/chaos-mesh/pull/5054), [#5028](https://github.com/chaos-mesh/chaos-mesh/pull/5028), [#5013](https://github.com/chaos-mesh/chaos-mesh/pull/5013)
 - Upgrade the containerd Go client to v2.3.7. [#5167](https://github.com/chaos-mesh/chaos-mesh/pull/5167)
 - Switch to the Moby SDK. Automatic API negotiation requires Docker Engine 19.03 or later. [#5165](https://github.com/chaos-mesh/chaos-mesh/pull/5165)
 - Upgrade Helm tooling and the Go SDK to v4.3.1. [#5156](https://github.com/chaos-mesh/chaos-mesh/pull/5156)
@@ -75,6 +78,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Removed
 
+- Remove the legacy demo and its deployment script. The RemoteCluster example now uses nginx. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Remove Dashboard StatusCheck template helpers from `api/v1alpha1`. The ConfigMap format is unchanged. [#5309](https://github.com/chaos-mesh/chaos-mesh/pull/5309)
 - Remove unused `source_port` and `egress_port` fields from the daemon's `Tc` protobuf message. [#5056](https://github.com/chaos-mesh/chaos-mesh/pull/5056)
 - Remove the unused `CopyTaskMap` function. [#4983](https://github.com/chaos-mesh/chaos-mesh/pull/4983)
@@ -82,6 +86,13 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Preserve explicit zero and false values in Dashboard experiments, schedules and workflows. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
+- Stop StatusCheck worker goroutines when `chaos-controller-manager` loses leadership or shuts down. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
+- Reject invalid HTTPChaos patch body, header and query configurations during admission. [#5381](https://github.com/chaos-mesh/chaos-mesh/pull/5381)
+- Match annotation selectors directly without rejecting valid non-label annotation values. [#5380](https://github.com/chaos-mesh/chaos-mesh/pull/5380)
+- Reject Workflow Task templates without a container and prevent controller panics. [#5379](https://github.com/chaos-mesh/chaos-mesh/pull/5379)
+- Fix the JVMChaos return value and missing RemoteCluster chart version in the examples. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
+- Count HTTP StatusCheck response body read failures as failed checks instead of discarding them. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Trim structured PhysicalMachineChaos inputs and send only the selected action's settings to chaosd. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
@@ -92,6 +103,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Forward `jvm-mysql` settings `mysqlConnectorVersion` and `sqlType` to chaosd. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Preserve selectors, JVM return values, network source ports and Workflow settings in Dashboard forms. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Enforce resource and namespace permissions in the Dashboard. Direct experiment links still work with `get` alone. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347), [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345), [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
+- Reject Workflow StatusCheck templates with missing or invalid `statusCheck` specs on admission. [#5342](https://github.com/chaos-mesh/chaos-mesh/pull/5342)
 - Shut down the Controller Manager and Dashboard gracefully on a single termination signal. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
 - Report Dashboard listener failures at startup and record API request durations. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
 - Respect namespace permissions for Dashboard archives. Deleting archives preserves unarchived experiments and their events. [#5338](https://github.com/chaos-mesh/chaos-mesh/pull/5338)

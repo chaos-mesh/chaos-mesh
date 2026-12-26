@@ -16,18 +16,24 @@
 package statuscheck
 
 import (
+	"context"
 	"sync"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/types"
+	ctrlmanager "sigs.k8s.io/controller-runtime/pkg/manager"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/statuscheck/http"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 )
 
+var errManagerShutDown = errors.New("status check manager is shut down")
+
 type Manager interface {
+	ctrlmanager.Runnable
+	ctrlmanager.LeaderElectionRunnable
 	// Add creates new workers for every status check.
 	Add(statusCheck v1alpha1.StatusCheck) error
 	// Get returns the cached results about the status check.
@@ -56,13 +62,27 @@ func NewManager(logger logr.Logger, eventRecorder recorder.ChaosRecorder, newExe
 	return &manager{
 		logger:        logger,
 		eventRecorder: eventRecorder,
-		workers:       workerCache{workers: sync.Map{}},
+		workers:       workerCache{workers: make(map[types.NamespacedName]*worker)},
 		results:       resultCache{results: make(map[types.NamespacedName]Result)},
 		newExecutor:   newExecutorFunc,
 	}
 }
 
+func (m *manager) Start(ctx context.Context) error {
+	<-ctx.Done()
+	m.logger.Info("shutting down status check manager")
+	m.workers.shutdown()
+	return nil
+}
+
+func (m *manager) NeedLeaderElection() bool {
+	return true
+}
+
 func (m *manager) Add(statusCheck v1alpha1.StatusCheck) error {
+	if m.workers.isClosed() {
+		return errManagerShutDown
+	}
 	key := types.NamespacedName{Namespace: statusCheck.Namespace, Name: statusCheck.Name}
 	if _, ok := m.results.get(key); ok {
 		return nil
@@ -79,7 +99,10 @@ func (m *manager) Add(statusCheck v1alpha1.StatusCheck) error {
 		return errors.Wrap(err, "new executor")
 	}
 	worker := newWorker(m.logger.WithName("worker").WithValues("statuscheck", key), m.eventRecorder, m, statusCheck, executor)
-	m.workers.add(key, worker)
+	if err := m.workers.add(key, worker); err != nil {
+		m.results.delete(key)
+		return err
+	}
 	return nil
 }
 
@@ -105,23 +128,62 @@ func (m *manager) Complete(statusCheck v1alpha1.StatusCheck) {
 // workerCache provides cached workers.
 type workerCache struct {
 	// Map of NamespacedName of StatusCheck -> *worker
-	workers sync.Map
+	workers map[types.NamespacedName]*worker
+	lock    sync.Mutex
+	closed  bool
+	wg      sync.WaitGroup
 }
 
-func (c *workerCache) add(key types.NamespacedName, worker *worker) {
-	_, ok := c.workers.LoadOrStore(key, worker)
-	if !ok {
-		go worker.run()
+func (c *workerCache) isClosed() bool {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.closed
+}
+
+func (c *workerCache) add(key types.NamespacedName, w *worker) error {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.closed {
+		return errManagerShutDown
 	}
+	if _, ok := c.workers[key]; ok {
+		return nil
+	}
+	c.workers[key] = w
+	c.wg.Add(1)
+	go func() {
+		defer c.wg.Done()
+		w.run()
+	}()
+	return nil
 }
 
 func (c *workerCache) delete(key types.NamespacedName) {
-	obj, ok := c.workers.LoadAndDelete(key)
-	if !ok {
-		return
+	c.lock.Lock()
+	w, ok := c.workers[key]
+	if ok {
+		delete(c.workers, key)
 	}
-	worker := obj.(*worker)
-	worker.stop()
+	c.lock.Unlock()
+	if ok {
+		w.stop()
+	}
+}
+
+func (c *workerCache) shutdown() {
+	c.lock.Lock()
+	c.closed = true
+	active := make([]*worker, 0, len(c.workers))
+	for k, w := range c.workers {
+		active = append(active, w)
+		delete(c.workers, k)
+	}
+	c.lock.Unlock()
+
+	for _, w := range active {
+		w.stop()
+	}
+	c.wg.Wait()
 }
 
 // resultCache provides cached status check results.

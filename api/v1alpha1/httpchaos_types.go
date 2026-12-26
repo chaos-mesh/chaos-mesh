@@ -49,10 +49,14 @@ type HTTPChaosSpec struct {
 	PodHttpChaosActions `json:",inline"`
 
 	// Port represents the target port to be proxy of.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:default=80
 	Port int32 `json:"port,omitempty" webhook:"Port"`
 
 	// Path is a rule to select target by uri path in http request.
 	// +optional
+	// +ui:form:default=*
 	Path *string `json:"path,omitempty"`
 
 	// Method is a rule to select target by http method in request.
