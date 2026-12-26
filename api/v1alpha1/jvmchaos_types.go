@@ -114,6 +114,8 @@ type JVMParameter struct {
 
 	// the byteman rule's data for action 'ruleData'
 	// +optional
+	// +ui:form:when=action=='ruleData'
+	// +ui:form:required
 	RuleData string `json:"ruleData"`
 }
 

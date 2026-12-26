@@ -126,6 +126,9 @@ describe('generated form fields', () => {
     expect(field('JVMChaos', 'mysqlConnectorVersion')).toMatchObject({ items: ['5', '8'], required: true })
     expect(field('JVMChaos', 'port').value).toBe(9277)
     expect(field('JVMChaos', 'exception').required).toBeUndefined()
+    const ruleData = field('JVMChaos', 'ruleData')
+    expect(ruleData).toMatchObject({ when: "action=='ruleData'", required: true })
+    expect(ruleData.helperText).not.toMatch(/Optional|\+ui:/)
     expect(field('AzureChaos', 'lun')).toMatchObject({ when: "action=='disk-detach'", required: true })
   })
 

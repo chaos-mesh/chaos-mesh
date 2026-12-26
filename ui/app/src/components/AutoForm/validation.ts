@@ -31,8 +31,10 @@ export function formFieldName(kind: string, label: string) {
 
 // The physical machine webhook trims enum values before validating them.
 // Keep the original YAML value until the user changes the selection.
-export function selectValue(kind: string, value: unknown) {
-  return kind === 'PhysicalMachineChaos' && typeof value === 'string' ? value.trim() : value
+export function selectValue(kind: string, items: unknown[] | undefined, value: unknown) {
+  return kind === 'PhysicalMachineChaos' && typeof items?.[0] === 'string' && typeof value === 'string'
+    ? value.trim()
+    : value
 }
 
 function fieldError(field: AtomFormData, value: unknown, explicitEmpty: boolean) {
@@ -73,7 +75,7 @@ export function validateFields(form: AtomFormData[], values: FormikValues, kind:
     for (const field of fields) {
       const path = parent ? `${parent}.${field.label}` : formFieldName(kind, field.label)
       const raw = getIn(values, path)
-      const value = field.field === 'select' ? selectValue(kind, raw) : raw
+      const value = field.field === 'select' ? selectValue(kind, field.items, raw) : raw
       if (field.field === 'ref') {
         // A selected action has an active parameter group. Other optional
         // objects (such as HTTP TLS) only exist once a value is supplied.

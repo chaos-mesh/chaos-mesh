@@ -1433,6 +1433,8 @@ definitions:
         description: |-
           the byteman rule's data for action 'ruleData'
           +optional
+          +ui:form:when=action=='ruleData'
+          +ui:form:required
         type: string
       selector:
         allOf:

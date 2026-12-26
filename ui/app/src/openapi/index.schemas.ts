@@ -1062,6 +1062,8 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * the byteman rule's data for action 'ruleData'
    * +optional
+   * +ui:form:when=action=='ruleData'
+   * +ui:form:required
    */
   ruleData?: string
   /** Selector is used to select pods that are used to inject chaos action. */

@@ -113,7 +113,9 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
       field: 'text',
       label: 'ruleData',
       value: '',
-      helperText: "Optional. the byteman rule's data for action 'ruleData'",
+      helperText: "the byteman rule's data for action 'ruleData'",
+      required: true,
+      when: "action=='ruleData'",
     },
     {
       field: 'text',

@@ -4105,7 +4105,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ruleData": {
-                    "description": "the byteman rule's data for action 'ruleData'\n+optional",
+                    "description": "the byteman rule's data for action 'ruleData'\n+optional\n+ui:form:when=action=='ruleData'\n+ui:form:required",
                     "type": "string"
                 },
                 "selector": {

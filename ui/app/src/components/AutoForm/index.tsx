@@ -198,7 +198,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
           const fallback =
             serverDefault ?? (kind === 'PhysicalMachineChaos' && label === 'flushConfig' ? true : undefined)
           return (
-            <SelectField key={_label} {...fieldProps} value={selectValue(kind, value) ?? ''} displayEmpty>
+            <SelectField key={_label} {...fieldProps} value={selectValue(kind, items, value) ?? ''} displayEmpty>
               <MenuItem value="">{fallback === undefined ? 'Unset' : `Default (${fallback})`}</MenuItem>
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
