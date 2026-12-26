@@ -22,16 +22,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"path/filepath"
+	"log"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/client-go/tools/clientcmd"
-	"k8s.io/client-go/util/homedir"
+	"k8s.io/client-go/util/retry"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/pkg/client/informers/externalversions"
@@ -39,239 +41,122 @@ import (
 )
 
 func main() {
-	// Initialize kubeconfig
-	var kubeconfig string
-	if home := homedir.HomeDir(); home != "" {
-		kubeconfig = filepath.Join(home, ".kube", "config")
+	if err := run(); err != nil {
+		log.Fatal(err)
 	}
+}
 
-	config, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
+func run() (err error) {
+	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+		clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{},
+	).ClientConfig()
 	if err != nil {
-		panic(err.Error())
+		return err
 	}
-
-	// Create the Chaos Mesh clientset
 	clientset, err := versioned.NewForConfig(config)
 	if err != nil {
-		panic(err.Error())
+		return err
 	}
 
-	ctx := context.Background()
-	namespace := "default"
+	const namespace = "default"
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	experiments := clientset.ApiV1alpha1().Podchaos(namespace)
+	factory := externalversions.NewSharedInformerFactoryWithOptions(clientset, 0, externalversions.WithNamespace(namespace))
+	podChaos := factory.Api().V1alpha1().Podchaos()
+	informer := podChaos.Informer()
+	lister := podChaos.Lister().Podchaos(namespace)
 
-	// Step 1: Set up informer factory and start it early
-	fmt.Println("========================================")
-	fmt.Println("Step 1: Setting up and starting Informer")
-	fmt.Println("========================================")
-
-	// Create shared informer factory with 30-second resync period
-	informerFactory := externalversions.NewSharedInformerFactory(clientset, time.Second*30)
-
-	// Get PodChaos informer from factory
-	podChaosInformer := informerFactory.Api().V1alpha1().Podchaos()
-
-	// Add event handlers to the informer
-	podChaosInformer.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
-		AddFunc: func(obj any) {
-			pc := obj.(*v1alpha1.PodChaos)
-			fmt.Printf("[INFORMER] PodChaos ADDED: %s/%s\n", pc.Namespace, pc.Name)
-		},
-		UpdateFunc: func(_, newObj any) {
-			pc := newObj.(*v1alpha1.PodChaos)
-			fmt.Printf("[INFORMER] PodChaos UPDATED: %s/%s\n", pc.Namespace, pc.Name)
-		},
+	// Register handlers before starting the informer. Deletes can arrive as tombstones.
+	_, err = informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc:    func(obj any) { fmt.Println("Added", obj.(*v1alpha1.PodChaos).Name) },
+		UpdateFunc: func(_, obj any) { fmt.Println("Updated", obj.(*v1alpha1.PodChaos).Name) },
 		DeleteFunc: func(obj any) {
-			pc := obj.(*v1alpha1.PodChaos)
-			fmt.Printf("[INFORMER] PodChaos DELETED: %s/%s\n", pc.Namespace, pc.Name)
+			if key, err := cache.DeletionHandlingMetaNamespaceKeyFunc(obj); err == nil {
+				fmt.Println("Deleted", key)
+			}
 		},
 	})
-
-	// Start the informer factory in a separate goroutine
-	stopCh := make(chan struct{})
-	defer close(stopCh)
-
-	// Start informers in background
-	go informerFactory.Start(stopCh)
-
-	// Wait for caches to sync
-	fmt.Println("Waiting for informer caches to sync...")
-	if !cache.WaitForCacheSync(stopCh, podChaosInformer.Informer().HasSynced) {
-		panic("Failed to sync caches")
-	}
-	fmt.Println("Informer caches synced successfully")
-
-	// Get the lister from the informer
-	podChaosLister := podChaosInformer.Lister()
-
-	// Step 2: List existing PodChaos resources before creation
-	fmt.Println("\n========================================")
-	fmt.Println("Step 2: Listing existing PodChaos resources")
-	fmt.Println("========================================")
-
-	existingList, err := podChaosLister.Podchaos(namespace).List(labels.Everything())
 	if err != nil {
-		fmt.Printf("Error listing existing PodChaos: %v\n", err)
-	} else {
-		fmt.Printf("Found %d existing PodChaos resources\n", len(existingList))
-		for _, pc := range existingList {
-			fmt.Printf("  - %s (Action: %s)\n", pc.Name, pc.Spec.Action)
-		}
+		return err
 	}
+	factory.StartWithContext(ctx)
+	if !cache.WaitForCacheSync(ctx.Done(), informer.HasSynced) {
+		return fmt.Errorf("sync informer: %w", ctx.Err())
+	}
+	existing, err := lister.List(labels.Everything())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Found %d PodChaos resources in %s\n", len(existing), namespace)
 
-	// Step 3: Create a PodChaos resource for pod-kill
-	fmt.Println("\n========================================")
-	fmt.Println("Step 3: Creating PodChaos resource")
-	fmt.Println("========================================")
-
-	podChaos := &v1alpha1.PodChaos{
-		Name:      "example-pod-kill",
-		Namespace: namespace,
+	// Create a distinct experiment each time. Only clean up the UID we created.
+	created, err := experiments.Create(ctx, &v1alpha1.PodChaos{
+		ObjectMeta: metav1.ObjectMeta{GenerateName: "example-pod-kill-", Namespace: namespace},
 		Spec: v1alpha1.PodChaosSpec{
 			Action: v1alpha1.PodKillAction,
 			ContainerSelector: v1alpha1.ContainerSelector{
 				PodSelector: v1alpha1.PodSelector{
-					Mode:  v1alpha1.OneMode,
-					Value: "1",
+					Mode: v1alpha1.OneMode,
 					Selector: v1alpha1.PodSelectorSpec{
 						GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-							Namespaces: []string{namespace},
-							LabelSelectors: map[string]string{
-								"app": "test-app-client-go",
-							},
+							Namespaces:     []string{namespace},
+							LabelSelectors: map[string]string{"app": "test-app-client-go"},
 						},
 					},
 				},
 			},
 		},
-	}
-
-	// Create the PodChaos resource
-	createdPodChaos, err := clientset.ApiV1alpha1().Podchaos(namespace).Create(ctx, podChaos, metav1.CreateOptions{})
+	}, metav1.CreateOptions{})
 	if err != nil {
-		fmt.Printf("Error creating PodChaos: %v\n", err)
-		// If creation fails, still try to clean up existing resource
-		defer func() {
-			_ = clientset.ApiV1alpha1().Podchaos(namespace).Delete(ctx, "example-pod-kill", metav1.DeleteOptions{})
-		}()
-	} else {
-		fmt.Printf("Successfully created PodChaos: %s\n", createdPodChaos.Name)
-
-		// Set up deferred cleanup
-		defer func() {
-			fmt.Println("\n========================================")
-			fmt.Println("Cleaning up resources (deferred)")
-			fmt.Println("========================================")
-
-			err := clientset.ApiV1alpha1().Podchaos(namespace).Delete(ctx, createdPodChaos.Name, metav1.DeleteOptions{})
-			if err != nil {
-				fmt.Printf("Error deleting PodChaos in defer: %v\n", err)
-			} else {
-				fmt.Printf("Successfully deleted PodChaos: %s\n", createdPodChaos.Name)
-				// Give informer time to process the delete event
-				time.Sleep(2 * time.Second)
-			}
-		}()
+		return err
 	}
-
-	// Give informer time to process the create event
-	fmt.Println("\nWaiting for informer to process create event...")
-	time.Sleep(2 * time.Second)
-
-	// Step 4: Use the lister to query resources
-	fmt.Println("\n========================================")
-	fmt.Println("Step 4: Using Lister to query resources")
-	fmt.Println("========================================")
-
-	// List all PodChaos resources in the namespace
-	podChaosList, err := podChaosLister.Podchaos(namespace).List(labels.Everything())
-	if err != nil {
-		fmt.Printf("Error listing PodChaos using lister: %v\n", err)
-	} else {
-		fmt.Printf("Found %d PodChaos resources using lister:\n", len(podChaosList))
-		for _, pc := range podChaosList {
-			fmt.Printf("  - %s (Action: %s, Mode: %s)\n", pc.Name, pc.Spec.Action, pc.Spec.ContainerSelector.PodSelector.Mode)
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		deleteErr := experiments.Delete(cleanup, created.Name, metav1.DeleteOptions{
+			Preconditions: &metav1.Preconditions{UID: &created.UID},
+		})
+		if deleteErr != nil && !apierrors.IsNotFound(deleteErr) {
+			err = errors.Join(err, fmt.Errorf("delete %s: %w", created.Name, deleteErr))
 		}
-	}
+	}()
 
-	// Get a specific PodChaos using the lister
-	if createdPodChaos != nil {
-		specificPodChaos, err := podChaosLister.Podchaos(namespace).Get("example-pod-kill")
+	// Update metadata using a fresh API read. Never mutate a cached lister object.
+	const annotation = "example.update"
+	timestamp := time.Now().Format(time.RFC3339Nano)
+	err = retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		current, err := experiments.Get(ctx, created.Name, metav1.GetOptions{})
 		if err != nil {
-			fmt.Printf("Error getting specific PodChaos using lister: %v\n", err)
-		} else {
-			fmt.Printf("\nSuccessfully retrieved PodChaos '%s' using lister\n", specificPodChaos.Name)
-			fmt.Printf("  Action: %s\n", specificPodChaos.Spec.Action)
-			fmt.Printf("  Mode: %s\n", specificPodChaos.Spec.ContainerSelector.PodSelector.Mode)
-			if len(specificPodChaos.Spec.ContainerSelector.PodSelector.Selector.LabelSelectors) > 0 {
-				fmt.Printf("  Label Selectors: %v\n", specificPodChaos.Spec.ContainerSelector.PodSelector.Selector.LabelSelectors)
-			}
+			return err
 		}
-	}
-
-	// Step 5: Demonstrate informer watching changes
-	if createdPodChaos != nil {
-		fmt.Println("\n========================================")
-		fmt.Println("Step 5: Demonstrating Informer watching updates")
-		fmt.Println("========================================")
-		fmt.Println("Note: PodChaos spec updates are restricted by webhook")
-		fmt.Println("Attempting to add/update annotations to trigger update event...")
-
-		// Get the latest version before updating to avoid conflicts
-		latestPodChaos, err := clientset.ApiV1alpha1().Podchaos(namespace).Get(ctx, createdPodChaos.Name, metav1.GetOptions{})
-		if err != nil {
-			fmt.Printf("Error getting latest PodChaos: %v\n", err)
-		} else {
-			// Update annotations to trigger an update event (spec changes are restricted)
-			if latestPodChaos.Annotations == nil {
-				latestPodChaos.Annotations = make(map[string]string)
-			}
-			latestPodChaos.Annotations["example.update"] = time.Now().Format(time.RFC3339)
-
-			updatedPodChaos, err := clientset.ApiV1alpha1().Podchaos(namespace).Update(ctx, latestPodChaos, metav1.UpdateOptions{})
-			if err != nil {
-				fmt.Printf("Error updating PodChaos: %v\n", err)
-			} else {
-				fmt.Printf("Successfully updated PodChaos annotations\n")
-				if updatedTime, ok := updatedPodChaos.Annotations["example.update"]; ok {
-					fmt.Printf("  Updated timestamp: %s\n", updatedTime)
-				}
-			}
+		if current.UID != created.UID {
+			return fmt.Errorf("%s was replaced", created.Name)
 		}
-
-		// Wait for informer to process the update event
-		fmt.Println("Waiting for informer to process update event...")
-		time.Sleep(2 * time.Second)
-	}
-
-	// Step 6: Compare direct API calls vs cached lister
-	fmt.Println("\n========================================")
-	fmt.Println("Step 6: Comparing API vs Lister (cached)")
-	fmt.Println("========================================")
-
-	// List using direct API call
-	directList, err := clientset.ApiV1alpha1().Podchaos(namespace).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		fmt.Printf("Error listing PodChaos via API: %v\n", err)
-	} else {
-		fmt.Printf("Direct API call found %d PodChaos resources\n", len(directList.Items))
-	}
-
-	// Wait for lister cache to catch up if needed
-	wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 2*time.Second, false, func(_ context.Context) (bool, error) {
-		listerList, _ := podChaosLister.Podchaos(namespace).List(labels.Everything())
-		return len(listerList) == len(directList.Items), nil
+		if current.Annotations == nil {
+			current.Annotations = make(map[string]string)
+		}
+		current.Annotations[annotation] = timestamp
+		_, err = experiments.Update(ctx, current, metav1.UpdateOptions{})
+		return err
 	})
-
-	// List using lister (cached)
-	listerList, err := podChaosLister.Podchaos(namespace).List(labels.Everything())
 	if err != nil {
-		fmt.Printf("Error listing PodChaos via lister: %v\n", err)
-	} else {
-		fmt.Printf("Lister (cached) found %d PodChaos resources\n", len(listerList))
+		return err
 	}
 
-	fmt.Println("\n========================================")
-	fmt.Println("Example completed successfully!")
-	fmt.Println("Note: Resources will be cleaned up automatically")
-	fmt.Println("========================================")
+	// Watch delivery is asynchronous. Wait until the cache reflects the annotation.
+	return wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 10*time.Second, true, func(context.Context) (bool, error) {
+		cached, err := lister.Get(created.Name)
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if cached.UID != created.UID || cached.Annotations[annotation] != timestamp {
+			return false, nil
+		}
+		fmt.Printf("Cache observed %s on %s at %s\n", cached.Spec.Action, cached.Name, timestamp)
+		return true, nil
+	})
 }

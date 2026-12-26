@@ -276,7 +276,7 @@ export function parseYAML(yamlObj: any) {
   }
 
   if (kind === 'KernelChaos' && spec.failKernRequest) {
-    spec.failKernRequest.callchain = spec.failKernRequest.callchain.map((frame: Frame) => {
+    spec.failKernRequest.callchain = (spec.failKernRequest.callchain ?? []).map((frame: Frame) => {
       if (!frame.parameters) {
         frame.parameters = ''
       }
@@ -291,14 +291,14 @@ export function parseYAML(yamlObj: any) {
 
   if (kind === 'StressChaos' && spec.stressors) {
     spec.stressors.cpu = {
-      workers: 0,
-      load: 0,
+      workers: '',
+      load: '',
       options: [],
       ...spec.stressors.cpu,
     }
 
     spec.stressors.memory = {
-      workers: 0,
+      workers: '',
       options: [],
       ...spec.stressors.memory,
     }

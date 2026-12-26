@@ -29,8 +29,6 @@ spec:
       ports:
         - containerPort: 80
           name: "http-server"
-      securityContext:
-        privileged: true
       volumeMounts:
         - mountPath: "/usr/share/nginx/html"
           name: hostpath-example
@@ -40,6 +38,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: hostpath-example
 spec:
+  volumeName: hostpath-example
   storageClassName: manual
   accessModes:
     - ReadWriteOnce

@@ -1,11 +1,13 @@
-FROM alpine:3.23
+# syntax=docker/dockerfile:1
+
+FROM alpine:3.25
 
 ARG TARGET_PLATFORM=amd64
 
 ENV KUBECTL_VERSION=v1.34.12
 ENV HELM_VERSION=v4.3.1
 
-RUN apk update && apk add --no-cache ca-certificates curl git openssl bash
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates curl git openssl bash
 RUN curl -fsSL https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGET_PLATFORM}/kubectl \
     -o /usr/local/bin/kubectl && \
     chmod +x /usr/local/bin/kubectl && \

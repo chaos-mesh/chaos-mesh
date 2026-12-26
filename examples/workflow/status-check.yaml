@@ -32,7 +32,7 @@ spec:
         mode: Continuous
         type: HTTP
         http:
-          url: http://123.123.123.123
+          url: http://nginx.default.svc
           method: GET
           criteria:
             statusCode: "200"
@@ -44,8 +44,10 @@ spec:
         action: delay
         mode: all
         selector:
+          namespaces:
+            - default
           labelSelectors:
-            "app": "hello-kubernetes"
+            app: nginx
         delay:
           latency: "90ms"
           correlation: "25"
