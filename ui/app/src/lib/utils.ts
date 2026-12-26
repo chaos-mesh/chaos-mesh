@@ -54,20 +54,11 @@ export function arrToObjBySep(
  * @param {*} value
  * @return {boolean}
  */
-export function isDeepEmpty(value: any): boolean {
-  if (!value) {
-    return true
-  }
-
-  if (_.isArray(value) && _.isEmpty(value)) {
-    return true
-  }
-
-  if (_.isObject(value)) {
-    return _.every(value, isDeepEmpty)
-  }
-
-  return false
+export function isDeepEmpty(value: unknown): boolean {
+  // Form controls use an empty string for unset. Zero and false are explicit
+  // values and must also keep their containing object in the payload.
+  if (value == null || value === '') return true
+  return _.isObject(value) && _.every(value, isDeepEmpty)
 }
 
 // A blank form control means unset. An empty string loaded from YAML is an
@@ -85,7 +76,6 @@ export function formFieldIsEmpty(physicalSpecs: object[]) {
   const specs = new Set(physicalSpecs)
   const params = new Set<object>()
   return (parent: Record<string, unknown>, key: string, value: unknown) => {
-    if (key === 'startingDeadlineSeconds' && value === 0) return false
     if (params.has(parent) || (specs.has(parent) && (key === 'uid' || key === parent.action))) {
       if (_.isObject(value)) params.add(value)
       return false

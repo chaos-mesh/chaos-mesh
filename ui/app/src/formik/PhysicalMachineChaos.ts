@@ -65,11 +65,12 @@ export const actions = [
           value: '',
           helperText:
             'the identifier of the particular clock on which to act. More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime. Muti clock ids should be split with ","',
+          minLength: 1,
         },
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of target program.',
         },
         {
@@ -88,7 +89,7 @@ export const actions = [
         {
           field: 'select',
           label: 'fill-by-fallocate',
-          value: false,
+          value: '',
           items: [true, false],
           helperText: 'fill disk by fallocate',
         },
@@ -98,6 +99,7 @@ export const actions = [
           value: '',
           helperText:
             'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -118,11 +120,12 @@ export const actions = [
           value: '',
           helperText:
             'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
+          minLength: 1,
         },
         {
           field: 'number',
           label: 'payload-process-num',
-          value: 0,
+          value: '',
           helperText: 'Number of concurrent read or write processes. Specify a value from 1 to 255.',
         },
         {
@@ -144,11 +147,12 @@ export const actions = [
           value: '',
           helperText:
             'By default, disk-read-payload reads from the root filesystem device. The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.',
+          minLength: 1,
         },
         {
           field: 'number',
           label: 'payload-process-num',
-          value: 0,
+          value: '',
           helperText: 'Number of concurrent read or write processes. Specify a value from 1 to 255.',
         },
         {
@@ -167,8 +171,9 @@ export const actions = [
         {
           field: 'number',
           label: 'count',
-          value: 0,
+          value: '',
           helperText: 'Count is the number of times to append the data.',
+          minimum: 1,
         },
         {
           field: 'text',
@@ -194,12 +199,14 @@ export const actions = [
           label: 'dir-name',
           value: '',
           helperText: 'DirName is the directory name to create or delete.',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'file-name',
           value: '',
           helperText: 'FileName is the name of the file to be created, modified, deleted, renamed, or appended.',
+          minLength: 1,
         },
       ],
       when: "action=='file-create'",
@@ -213,12 +220,14 @@ export const actions = [
           label: 'dir-name',
           value: '',
           helperText: 'DirName is the directory name to create or delete.',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'file-name',
           value: '',
           helperText: 'FileName is the name of the file to be created, modified, deleted, renamed, or appended.',
+          minLength: 1,
         },
       ],
       when: "action=='file-delete'",
@@ -236,8 +245,9 @@ export const actions = [
         {
           field: 'number',
           label: 'privilege',
-          value: 0,
+          value: '',
           helperText: 'Privilege is the file privilege to be set.',
+          format: 'int32',
         },
       ],
       when: "action=='file-modify'",
@@ -280,7 +290,7 @@ export const actions = [
         {
           field: 'number',
           label: 'line',
-          value: 0,
+          value: '',
           helperText: 'Line is the line number of the file to be replaced.',
         },
         {
@@ -301,24 +311,30 @@ export const actions = [
           label: 'code',
           value: '',
           helperText: 'Code is a rule to select target by http status code in response',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'method',
           value: '',
           helperText: 'HTTP method',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'path',
           value: '',
           helperText: 'Match path of Uri with wildcard matches',
+          minLength: 1,
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The TCP port that the target service listens on',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
         {
           field: 'numbers',
@@ -326,12 +342,14 @@ export const actions = [
           value: [],
           helperText:
             'Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports',
+          required: true,
         },
         {
           field: 'text',
           label: 'target',
           value: '',
           helperText: 'HTTP target: Request or Response',
+          required: true,
         },
       ],
       when: "action=='http-abort'",
@@ -358,30 +376,37 @@ export const actions = [
           label: 'code',
           value: '',
           helperText: 'Code is a rule to select target by http status code in response',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'delay',
           value: '',
           helperText: 'Delay represents the delay of the target request/response',
+          required: true,
         },
         {
           field: 'text',
           label: 'method',
           value: '',
           helperText: 'HTTP method',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'path',
           value: '',
           helperText: 'Match path of Uri with wildcard matches',
+          minLength: 1,
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The TCP port that the target service listens on',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
         {
           field: 'numbers',
@@ -389,12 +414,14 @@ export const actions = [
           value: [],
           helperText:
             'Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports',
+          required: true,
         },
         {
           field: 'text',
           label: 'target',
           value: '',
           helperText: 'HTTP target: Request or Response',
+          required: true,
         },
       ],
       when: "action=='http-delay'",
@@ -406,13 +433,13 @@ export const actions = [
         {
           field: 'number',
           label: 'count',
-          value: 0,
+          value: '',
           helperText: 'The number of requests to send',
         },
         {
           field: 'select',
           label: 'enable-conn-pool',
-          value: false,
+          value: '',
           items: [true, false],
           helperText: 'Enable connection pool',
         },
@@ -450,14 +477,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
       ],
       when: "action=='jvm-exception'",
@@ -469,14 +499,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
       ],
       when: "action=='jvm-gc'",
@@ -494,7 +527,7 @@ export const actions = [
         {
           field: 'number',
           label: 'latency',
-          value: 0,
+          value: '',
           helperText: "the latency duration for action 'latency', unit ms",
         },
         {
@@ -506,14 +539,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
       ],
       when: "action=='jvm-latency'",
@@ -538,7 +574,7 @@ export const actions = [
         {
           field: 'number',
           label: 'latency',
-          value: 0,
+          value: '',
           helperText: "The latency duration for action 'latency' or the latency duration in action `mysql`",
         },
         {
@@ -550,14 +586,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
         {
           field: 'text',
@@ -594,14 +633,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
         {
           field: 'text',
@@ -619,14 +661,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
         {
           field: 'text',
@@ -644,7 +689,7 @@ export const actions = [
         {
           field: 'number',
           label: 'cpu-count',
-          value: 0,
+          value: '',
           helperText: 'the CPU core number need to use, only set it when action is stress',
         },
         {
@@ -657,14 +702,17 @@ export const actions = [
         {
           field: 'number',
           label: 'pid',
-          value: 0,
+          value: '',
           helperText: 'the pid of Java process which needs to attach',
         },
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The agent server port. If omitted, chaosd uses 9288.',
+          minimum: 1,
+          maximum: 65535,
+          format: 'int32',
         },
       ],
       when: "action=='jvm-stress'",
@@ -694,13 +742,14 @@ export const actions = [
         {
           field: 'number',
           label: 'maxBytes',
-          value: 0,
+          value: '',
           helperText: 'The max bytes to fill',
+          format: 'int64',
         },
         {
           field: 'number',
           label: 'messageSize',
-          value: 0,
+          value: '',
           helperText: 'The size of each message',
         },
         {
@@ -712,7 +761,7 @@ export const actions = [
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The port of kafka server',
         },
         {
@@ -755,7 +804,7 @@ export const actions = [
         {
           field: 'number',
           label: 'messageSize',
-          value: 0,
+          value: '',
           helperText: 'The size of each message',
         },
         {
@@ -767,13 +816,13 @@ export const actions = [
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The port of kafka server',
         },
         {
           field: 'number',
           label: 'threads',
-          value: 0,
+          value: '',
           helperText: 'The number of worker threads',
         },
         {
@@ -816,14 +865,14 @@ export const actions = [
         {
           field: 'select',
           label: 'nonReadable',
-          value: false,
+          value: '',
           items: [true, false],
           helperText: 'Make kafka cluster non-readable',
         },
         {
           field: 'select',
           label: 'nonWritable',
-          value: false,
+          value: '',
           items: [true, false],
           helperText: 'Make kafka cluster non-writable',
         },
@@ -836,7 +885,7 @@ export const actions = [
         {
           field: 'number',
           label: 'port',
-          value: 0,
+          value: '',
           helperText: 'The port of kafka server',
         },
         {
@@ -861,8 +910,11 @@ export const actions = [
         {
           field: 'number',
           label: 'buffer',
-          value: 0,
+          value: '',
           helperText: 'Burst size in bytes.',
+          required: true,
+          minimum: 1,
+          format: 'int32',
         },
         {
           field: 'text',
@@ -885,26 +937,34 @@ export const actions = [
         {
           field: 'number',
           label: 'limit',
-          value: 0,
+          value: '',
           helperText: 'Queue limit in bytes.',
+          required: true,
+          minimum: 1,
+          format: 'int32',
         },
         {
           field: 'number',
           label: 'minburst',
-          value: 0,
+          value: '',
           helperText: 'Peak burst size in bytes. Requires peakrate.',
+          minimum: 1,
+          format: 'int32',
         },
         {
           field: 'number',
           label: 'peakrate',
-          value: 0,
+          value: '',
           helperText: 'Peak rate in bits/s. Requires minburst.',
+          minimum: 1,
+          format: 'int64',
         },
         {
           field: 'text',
           label: 'rate',
           value: '',
           helperText: 'Byte rate limit, e.g. 10mbps.',
+          required: true,
         },
       ],
       when: "action=='network-bandwidth'",
@@ -918,6 +978,7 @@ export const actions = [
           label: 'correlation',
           value: '',
           helperText: 'correlation is percentage (10 is 10%)',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -979,6 +1040,7 @@ export const actions = [
           label: 'correlation',
           value: '',
           helperText: 'correlation is percentage (10 is 10%)',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -1015,6 +1077,7 @@ export const actions = [
           label: 'jitter',
           value: '',
           helperText: 'jitter time, time units: ns, us (or \u00B5s), ms, s, m, h.',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -1040,18 +1103,21 @@ export const actions = [
           label: 'dns-domain-name',
           value: '',
           helperText: 'map this host to specified IP',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'dns-ip',
           value: '',
           helperText: 'map specified host to this IP address',
+          minLength: 1,
         },
         {
           field: 'text',
           label: 'dns-server',
           value: '',
           helperText: 'update the DNS server in /etc/resolv.conf with this value',
+          minLength: 1,
         },
       ],
       when: "action=='network-dns'",
@@ -1065,12 +1131,14 @@ export const actions = [
           label: 'device',
           value: '',
           helperText: 'The network interface to impact',
+          required: true,
         },
         {
           field: 'text',
           label: 'duration',
           value: '',
           helperText: 'Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.',
+          required: true,
         },
       ],
       when: "action=='network-down'",
@@ -1084,6 +1152,7 @@ export const actions = [
           label: 'correlation',
           value: '',
           helperText: 'correlation is percentage (10 is 10%)',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -1139,6 +1208,7 @@ export const actions = [
           label: 'duration',
           value: '',
           helperText: 'Traffic duration, at least 10ms. A bare number means seconds.',
+          required: true,
         },
         {
           field: 'text',
@@ -1149,8 +1219,10 @@ export const actions = [
         {
           field: 'number',
           label: 'parallel',
-          value: 0,
+          value: '',
           helperText: 'Parallel iperf streams. Defaults to 1.',
+          minimum: 1,
+          format: 'int32',
         },
         {
           field: 'text',
@@ -1163,6 +1235,7 @@ export const actions = [
           label: 'rate',
           value: '',
           helperText: 'Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.',
+          required: true,
         },
       ],
       when: "action=='network-flood'",
@@ -1176,6 +1249,7 @@ export const actions = [
           label: 'correlation',
           value: '',
           helperText: 'correlation is percentage (10 is 10%)',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -1285,7 +1359,7 @@ export const actions = [
         {
           field: 'number',
           label: 'signal',
-          value: 0,
+          value: '',
           helperText: 'the signal number to send',
         },
       ],
@@ -1306,6 +1380,7 @@ export const actions = [
           label: 'cacheSize',
           value: '',
           helperText: 'Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.',
+          minLength: 1,
         },
         {
           field: 'text',
@@ -1318,6 +1393,7 @@ export const actions = [
           label: 'percent',
           value: '',
           helperText: 'Specifies maxmemory as a percentage of the original value',
+          minLength: 1,
         },
       ],
       when: "action=='redis-cacheLimit'",
@@ -1378,7 +1454,7 @@ export const actions = [
         {
           field: 'number',
           label: 'requestNum',
-          value: 0,
+          value: '',
           helperText: 'The number of requests to be sent',
         },
       ],
@@ -1403,7 +1479,7 @@ export const actions = [
         {
           field: 'select',
           label: 'flushConfig',
-          value: false,
+          value: '',
           items: [true, false],
           helperText: 'Save the Sentinel configuration before shutdown. Defaults to true in chaosd.',
         },
@@ -1441,7 +1517,7 @@ export const actions = [
         {
           field: 'select',
           label: 'flushConfig',
-          value: false,
+          value: '',
           items: [true, false],
           helperText: 'Save the Sentinel configuration before shutdown. Defaults to true in chaosd.',
         },
@@ -1473,7 +1549,7 @@ export const actions = [
         {
           field: 'number',
           label: 'load',
-          value: 0,
+          value: '',
           helperText: 'Target CPU load per worker, expressed as a percentage from 1 to 100.',
         },
         {
@@ -1485,7 +1561,7 @@ export const actions = [
         {
           field: 'number',
           label: 'workers',
-          value: 0,
+          value: '',
           helperText:
             'Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.',
         },
@@ -1507,12 +1583,14 @@ export const actions = [
           label: 'time',
           value: '',
           helperText: 'Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).',
+          minLength: 1,
         },
         {
           field: 'number',
           label: 'workers',
-          value: 0,
+          value: '',
           helperText: 'Number of workers sharing the total allocation. Defaults to 1.',
+          minimum: 1,
         },
       ],
       when: "action=='stress-mem'",

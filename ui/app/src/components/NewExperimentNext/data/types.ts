@@ -472,8 +472,8 @@ const data: Record<Kind, Definition> = {
           errno: {
             field: 'number',
             label: 'Errno',
-            value: 0,
-            helperText: 'The error code returned by I/O operators. By default, it returns a random error code',
+            value: '',
+            helperText: 'The error code returned by I/O operators',
           },
           ...ioCommon,
         },
@@ -603,8 +603,8 @@ const data: Record<Kind, Definition> = {
         callchain: [],
         failtype: 0,
         headers: [],
-        probability: 0,
-        times: 0,
+        probability: '',
+        times: '',
       },
     } as any,
   },
@@ -719,25 +719,25 @@ const data: Record<Kind, Definition> = {
           limit: {
             field: 'number',
             label: 'Limit',
-            value: 0,
+            value: '',
             helperText: 'The number of bytes that can be queued waiting for tokens to become available',
           },
           buffer: {
             field: 'number',
             label: 'Buffer',
-            value: 0,
+            value: '',
             helperText: 'The maximum amount of bytes that tokens can be available instantaneously',
           },
           minburst: {
             field: 'number',
             label: 'Min burst',
-            value: 0,
+            value: '',
             helperText: 'The size of the peakrate bucket',
           },
           peakrate: {
             field: 'number',
             label: 'Peak rate',
-            value: 0,
+            value: '',
             helperText: 'The maximum depletion rate of the bucket',
           },
           ...networkCommon,
@@ -763,7 +763,7 @@ const data: Record<Kind, Definition> = {
           gracePeriod: {
             field: 'number',
             label: 'Grace period',
-            value: 0,
+            value: '',
             helperText: 'Optional. Grace period represents the duration in seconds before the pod should be deleted',
           },
         },
@@ -786,12 +786,12 @@ const data: Record<Kind, Definition> = {
     spec: {
       stressors: {
         cpu: {
-          workers: 0,
-          load: 0,
+          workers: '',
+          load: '',
           options: [],
         },
         memory: {
-          workers: 0,
+          workers: '',
           size: '',
           options: [],
         },
@@ -1231,25 +1231,25 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
           limit: {
             field: 'number',
             label: 'Limit',
-            value: 0,
+            value: '',
             helperText: hostFieldHelp('network-bandwidth', 'limit'),
           },
           buffer: {
             field: 'number',
             label: 'Buffer',
-            value: 0,
+            value: '',
             helperText: hostFieldHelp('network-bandwidth', 'buffer'),
           },
           minburst: {
             field: 'number',
             label: 'Min burst',
-            value: 0,
+            value: '',
             helperText: hostFieldHelp('network-bandwidth', 'minburst'),
           },
           peakrate: {
             field: 'number',
             label: 'Peak rate',
-            value: 0,
+            value: '',
             helperText: hostFieldHelp('network-bandwidth', 'peakrate'),
           },
           device: {
@@ -1332,13 +1332,13 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
           workers: {
             field: 'number',
             label: 'Workers',
-            value: 0,
+            value: '',
             helperText: hostFieldHelp('stress-cpu', 'workers'),
           },
           load: {
             field: 'number',
             label: 'Load',
-            value: 0,
+            value: '',
             helperText: hostFieldHelp('stress-cpu', 'load'),
           },
         },
@@ -1444,7 +1444,11 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
       delay: Yup.string().required('The delay is required'),
     }),
     fault: Yup.object({
-      errno: Yup.number().min(0).required('The errno is required'),
+      errno: Yup.number()
+        .transform((value, raw) => (raw === '' ? undefined : value))
+        .integer()
+        .min(1)
+        .required('The errno is required'),
     }),
     attrOverride: Yup.object({
       attr: Yup.array().of(Yup.string()).required('The attr is required'),
@@ -1515,7 +1519,10 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
   },
   PodChaos: {
     'pod-kill': Yup.object({
-      gracePeriod: Yup.number().min(0, 'Grace period must be non-negative integer'),
+      gracePeriod: Yup.number()
+        .transform((value, raw) => (raw === '' ? undefined : value))
+        .integer('Grace period must be non-negative integer')
+        .min(0, 'Grace period must be non-negative integer'),
     }),
     'container-kill': Yup.object({
       containerNames: Yup.array().of(Yup.string()).required('At least one container name is required'),
