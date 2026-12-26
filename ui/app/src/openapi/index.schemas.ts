@@ -3059,6 +3059,28 @@ export interface V1alpha1HTTPStatusCheck {
   url?: string
 }
 
+export type V1alpha1Phase = (typeof V1alpha1Phase)[keyof typeof V1alpha1Phase]
+
+export const V1alpha1Phase = {
+  NotInjected: 'Not Injected',
+  Injected: 'Injected',
+} as const
+
+export type V1alpha1RecordEventOperation =
+  (typeof V1alpha1RecordEventOperation)[keyof typeof V1alpha1RecordEventOperation]
+
+export const V1alpha1RecordEventOperation = {
+  Apply: 'Apply',
+  Recover: 'Recover',
+} as const
+
+export type V1alpha1RecordEventType = (typeof V1alpha1RecordEventType)[keyof typeof V1alpha1RecordEventType]
+
+export const V1alpha1RecordEventType = {
+  TypeSucceeded: 'Succeeded',
+  TypeFailed: 'Failed',
+} as const
+
 export interface V1FieldsV1 {
   [key: string]: unknown
 }
@@ -7222,12 +7244,28 @@ export interface CoreKubeObjectDesc {
   spec?: unknown
 }
 
+export interface TypesExperimentTargetEvent {
+  operation?: V1alpha1RecordEventOperation
+  timestamp?: string
+  type?: V1alpha1RecordEventType
+}
+
+export interface TypesExperimentTargetRecord {
+  events?: TypesExperimentTargetEvent[]
+  id?: string
+  injectedCount?: number
+  phase?: V1alpha1Phase
+  recoveredCount?: number
+  selectorKey?: string
+}
+
 export interface TypesArchiveDetail {
   created_at?: string
   kind?: string
   kube_object?: CoreKubeObjectDesc
   name?: string
   namespace?: string
+  target_records?: TypesExperimentTargetRecord[]
   uid?: string
 }
 
@@ -7259,6 +7297,7 @@ export interface TypesExperimentDetail {
   name?: string
   namespace?: string
   status?: StatusChaosStatus
+  target_records?: TypesExperimentTargetRecord[]
   uid?: string
 }
 

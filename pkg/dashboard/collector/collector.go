@@ -16,6 +16,7 @@
 package collector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 
@@ -114,18 +115,47 @@ func (r *ChaosCollector) createOrUpdateExperiment(ctx context.Context, obj v1alp
 		return err
 	}
 
-	// Chaos spec is immutable after creation. Only persist finish time updates.
 	if exp.FinishTime == nil {
 		return nil
 	}
 
-	if found.FinishTime != nil && found.FinishTime.Equal(*exp.FinishTime) {
+	// Keep the original experiment definition and refresh only its status while
+	// finalizers run, so archive records reflect the last observed operations.
+	snapshot, err := refreshExperimentStatus(found.Experiment, exp.Experiment)
+	if err != nil {
+		return err
+	}
+	if found.FinishTime != nil && found.FinishTime.Equal(*exp.FinishTime) && found.Experiment == snapshot {
 		return nil
 	}
 
 	found.FinishTime = exp.FinishTime
+	found.Experiment = snapshot
 	return r.store.Save(ctx, found)
+}
 
+func refreshExperimentStatus(stored, observed string) (string, error) {
+	var snapshot, current map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stored), &snapshot); err != nil {
+		return "", errors.Wrap(err, "decode stored experiment snapshot")
+	}
+	if err := json.Unmarshal([]byte(observed), &current); err != nil {
+		return "", errors.Wrap(err, "decode observed experiment")
+	}
+	if snapshot == nil || current == nil {
+		return "", errors.New("experiment snapshot cannot be null")
+	}
+
+	status, present := current["status"]
+	if !present || bytes.Equal(snapshot["status"], status) {
+		return stored, nil
+	}
+	snapshot["status"] = status
+	updated, err := json.Marshal(snapshot)
+	if err != nil {
+		return "", errors.Wrap(err, "encode stored experiment snapshot")
+	}
+	return string(updated), nil
 }
 
 func (r *ChaosCollector) archiveExperiment(ctx context.Context, ns, name string) error {

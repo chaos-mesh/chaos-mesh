@@ -12,6 +12,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 - Apply action-specific constraints, presets and multiline inputs to Dashboard workflow forms. [#5388](https://github.com/chaos-mesh/chaos-mesh/pull/5388)
 - Validate generated Workflow experiment fields against Kubernetes constraints in the Dashboard. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
+- Display per-target experiment records and operation history in the Dashboard [#5071](https://github.com/chaos-mesh/chaos-mesh/pull/5071).
 - Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
 - Block Helm upgrades during active experiments, workflows, pending recoveries or enabled schedules. Emergency overrides apply per revision. [#5334](https://github.com/chaos-mesh/chaos-mesh/pull/5334)
 - Make the IOChaos startup timeout configurable via `chaosDaemon.todaStartupTimeout` and raise its default from 2s to 10s. [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
