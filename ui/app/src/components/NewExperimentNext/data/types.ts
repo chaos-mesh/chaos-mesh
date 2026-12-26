@@ -1444,7 +1444,10 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
       delay: Yup.string().required('The delay is required'),
     }),
     fault: Yup.object({
-      errno: Yup.number().min(0).required('The errno is required'),
+      errno: Yup.number()
+        .transform((value, raw) => (raw === '' ? undefined : value))
+        .min(0)
+        .required('The errno is required'),
     }),
     attrOverride: Yup.object({
       attr: Yup.array().of(Yup.string()).required('The attr is required'),
@@ -1515,7 +1518,9 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
   },
   PodChaos: {
     'pod-kill': Yup.object({
-      gracePeriod: Yup.number().min(0, 'Grace period must be non-negative integer'),
+      gracePeriod: Yup.number()
+        .transform((value, raw) => (raw === '' ? undefined : value))
+        .min(0, 'Grace period must be non-negative integer'),
     }),
     'container-kill': Yup.object({
       containerNames: Yup.array().of(Yup.string()).required('At least one container name is required'),
