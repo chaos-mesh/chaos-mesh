@@ -10,6 +10,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Add live blast-radius previews to Dashboard experiment target selection [#5065](https://github.com/chaos-mesh/chaos-mesh/pull/5065).
 - Apply action-specific constraints, presets and multiline inputs to Dashboard workflow forms. [#5388](https://github.com/chaos-mesh/chaos-mesh/pull/5388)
 - Validate generated Workflow experiment fields against Kubernetes constraints in the Dashboard. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
 - Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)

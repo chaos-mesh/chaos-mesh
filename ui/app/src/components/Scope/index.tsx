@@ -23,6 +23,7 @@ import {
   usePostCommonPhysicalmachines,
   usePostCommonPods,
 } from '@/openapi'
+import type { V1LabelSelectorRequirement } from '@/openapi/index.schemas'
 import type { Env } from '@/zustand/experiment'
 import { useSettingStore } from '@/zustand/setting'
 import { MenuItem, Typography } from '@mui/material'
@@ -48,13 +49,22 @@ interface ScopeProps {
   previewTitle?: string | JSX.Element
 }
 
+const emptySelectors: string[] = []
+const emptySelectorMap: Record<string, string> = {}
+const emptyExpressionSelectors: V1LabelSelectorRequirement[] = []
+
 const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTitle }: ScopeProps) => {
   const { initialValues, values, setFieldValue, errors, touched } = useFormikContext()
   const {
-    namespaces: currentNamespaces,
-    labelSelectors: currentLabels,
-    annotationSelectors: currentAnnotations,
-  } = getIn(values, scope)
+    namespaces: currentNamespaces = emptySelectors,
+    fieldSelectors: currentFields = emptySelectorMap,
+    labelSelectors: currentLabels = emptySelectors,
+    expressionSelectors: currentExpressions = emptyExpressionSelectors,
+    annotationSelectors: currentAnnotations = emptySelectors,
+    nodes: currentNodes = emptySelectors,
+    nodeSelectors: currentNodeSelectors = emptySelectorMap,
+    podPhaseSelectors: currentPodPhases = emptySelectors,
+  } = getIn(values, scope) || {}
 
   const enableKubeSystemNS = useSettingStore((state) => state.enableKubeSystemNS)
 
@@ -98,8 +108,13 @@ const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTit
         postPods({
           data: {
             namespaces: currentNamespaces,
+            fieldSelectors: currentFields,
             labelSelectors: arrToObjBySep(currentLabels, kvSeparator),
+            expressionSelectors: currentExpressions,
             annotationSelectors: arrToObjBySep(currentAnnotations, kvSeparator),
+            nodes: currentNodes,
+            nodeSelectors: currentNodeSelectors,
+            podPhaseSelectors: currentPodPhases,
           },
         })
       } else {
@@ -112,7 +127,19 @@ const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTit
         })
       }
     }
-  }, [currentNamespaces, currentLabels, currentAnnotations, env, postPods, postPhysicalMachines])
+  }, [
+    currentNamespaces,
+    currentFields,
+    currentLabels,
+    currentExpressions,
+    currentAnnotations,
+    currentNodes,
+    currentNodeSelectors,
+    currentPodPhases,
+    env,
+    postPods,
+    postPhysicalMachines,
+  ])
 
   return (
     <Space>
@@ -180,7 +207,7 @@ const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTit
       </div>
 
       {targets ? (
-        <TargetsTable env={env} scope={scope} data={targets} />
+        <TargetsTable env={env} scope={scope} modeScope={modeScope} data={targets} />
       ) : (
         <Typography variant="body2" fontWeight="medium">
           <T id={`newE.scope.no${env === 'k8s' ? 'Pods' : 'PhysicalMachines'}Found`} />
