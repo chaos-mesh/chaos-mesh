@@ -473,7 +473,7 @@ const data: Record<Kind, Definition> = {
             field: 'number',
             label: 'Errno',
             value: '',
-            helperText: 'The error code returned by I/O operators. By default, it returns a random error code',
+            helperText: 'The error code returned by I/O operators',
           },
           ...ioCommon,
         },
@@ -1446,7 +1446,8 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
     fault: Yup.object({
       errno: Yup.number()
         .transform((value, raw) => (raw === '' ? undefined : value))
-        .min(0)
+        .integer()
+        .min(1)
         .required('The errno is required'),
     }),
     attrOverride: Yup.object({
@@ -1520,6 +1521,7 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
     'pod-kill': Yup.object({
       gracePeriod: Yup.number()
         .transform((value, raw) => (raw === '' ? undefined : value))
+        .integer('Grace period must be non-negative integer')
         .min(0, 'Grace period must be non-negative integer'),
     }),
     'container-kill': Yup.object({
