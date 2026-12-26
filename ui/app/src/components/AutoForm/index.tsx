@@ -44,7 +44,7 @@ import {
   scopeInitialValues,
   workflowNodeInfoInitialValues,
 } from './data'
-import { chooseSchemaByBelong, formFieldName, isInstant, validateFields } from './validation'
+import { chooseSchemaByBelong, formFieldName, isInstant, selectValue, validateFields } from './validation'
 
 export interface AutoFormProps {
   belong?: Belong
@@ -198,7 +198,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
           const fallback =
             serverDefault ?? (kind === 'PhysicalMachineChaos' && label === 'flushConfig' ? true : undefined)
           return (
-            <SelectField key={_label} {...fieldProps} value={value ?? ''} displayEmpty>
+            <SelectField key={_label} {...fieldProps} value={selectValue(kind, value) ?? ''} displayEmpty>
               <MenuItem value="">{fallback === undefined ? 'Unset' : `Default (${fallback})`}</MenuItem>
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>

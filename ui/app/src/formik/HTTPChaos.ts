@@ -77,14 +77,16 @@ export const actions = [],
     {
       field: 'text',
       label: 'path',
-      value: '',
+      value: '*',
       helperText: 'Optional. Path is a rule to select target by uri path in http request.',
     },
     {
       field: 'number',
       label: 'port',
-      value: '',
+      value: 80,
       helperText: 'Port represents the target port to be proxy of.',
+      required: true,
+      minimum: 1,
       format: 'int32',
     },
     {

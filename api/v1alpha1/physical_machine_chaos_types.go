@@ -367,8 +367,12 @@ type ExpInfo struct {
 
 type StressCPUSpec struct {
 	// Target CPU load per worker, expressed as a percentage from 1 to 100.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=100
 	Load int `json:"load,omitempty"`
 	// Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.
+	// +ui:form:required
 	Workers int `json:"workers,omitempty"`
 	// extend stress-ng options
 	Options []string `json:"options,omitempty"`
@@ -376,6 +380,7 @@ type StressCPUSpec struct {
 
 type StressMemorySpec struct {
 	// Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
+	// +ui:form:required
 	Size string `json:"size,omitempty"`
 	// Number of workers sharing the total allocation. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
@@ -389,6 +394,7 @@ type StressMemorySpec struct {
 
 type DiskFileSpec struct {
 	// Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
+	// +ui:form:required
 	Size string `json:"size,omitempty"`
 	// By default, disk-read-payload reads from the root filesystem device.
 	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
@@ -400,6 +406,10 @@ type DiskPayloadSpec struct {
 	DiskFileSpec `json:",inline"`
 
 	// Number of concurrent read or write processes. Specify a value from 1 to 255.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=255
+	// +ui:form:default=1
 	PayloadProcessNum uint8 `json:"payload-process-num,omitempty"`
 }
 
@@ -407,6 +417,7 @@ type DiskFillSpec struct {
 	DiskFileSpec `json:",inline"`
 
 	// fill disk by fallocate
+	// +ui:form:default=true
 	FillByFallocate bool `json:"fill-by-fallocate,omitempty"`
 }
 
@@ -415,6 +426,7 @@ type NetworkCommonSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	Correlation *string `json:"correlation,omitempty"`
 	// the network interface to impact
+	// +ui:form:required
 	Device string `json:"device,omitempty"`
 	// Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	SourcePort string `json:"source-port,omitempty"`
@@ -423,6 +435,8 @@ type NetworkCommonSpec struct {
 	// only impact egress traffic to these IP addresses
 	IPAddress string `json:"ip-address,omitempty"`
 	// only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+	// +ui:form:enum=tcp;udp;icmp;all
+	// +ui:form:default=all
 	IPProtocol string `json:"ip-protocol,omitempty"`
 	// only impact traffic to these hostnames
 	Hostname string `json:"hostname,omitempty"`
@@ -432,6 +446,8 @@ type NetworkCorruptSpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// percentage of packets to corrupt (10 is 10%)
+	// +ui:form:required
+	// +ui:form:default=1
 	Percent string `json:"percent,omitempty"`
 }
 
@@ -439,6 +455,8 @@ type NetworkDuplicateSpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// percentage of packets to duplicate (10 is 10%)
+	// +ui:form:required
+	// +ui:form:default=1
 	Percent string `json:"percent,omitempty"`
 }
 
@@ -446,6 +464,8 @@ type NetworkLossSpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// percentage of packets to loss (10 is 10%)
+	// +ui:form:required
+	// +ui:form:default=1
 	Percent string `json:"percent,omitempty"`
 }
 
@@ -456,6 +476,7 @@ type NetworkDelaySpec struct {
 	// +kubebuilder:validation:MinLength=1
 	Jitter *string `json:"jitter,omitempty"`
 	// delay egress time, time units: ns, us (or µs), ms, s, m, h.
+	// +ui:form:required
 	Latency string `json:"latency,omitempty"`
 	// The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.
 	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
@@ -463,14 +484,20 @@ type NetworkDelaySpec struct {
 
 type NetworkPartitionSpec struct {
 	// the network interface to impact
+	// +ui:form:required
 	Device string `json:"device,omitempty"`
 	// Hostnames to isolate.
 	Hostname string `json:"hostname,omitempty"`
 	// IP addresses or CIDRs to isolate.
 	IPAddress string `json:"ip-address,omitempty"`
 	// Block incoming (from), outgoing (to), or both directions.
+	// +ui:form:required
+	// +ui:form:enum=to;from;both
+	// +ui:form:default=to
 	Direction string `json:"direction,omitempty"`
 	// Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
+	// +ui:form:enum=tcp;udp;icmp;all
+	// +ui:form:default=all
 	IPProtocol string `json:"ip-protocol,omitempty"`
 	// Allow TCP packets with matching flags through the partition.
 	// If you set this field, set ip-protocol to tcp.
@@ -506,6 +533,7 @@ type NetworkBandwidthSpec struct {
 	// +kubebuilder:validation:Minimum=1
 	Minburst *uint32 `json:"minburst,omitempty"`
 
+	// +ui:form:required
 	Device    string `json:"device,omitempty"`
 	IPAddress string `json:"ip-address,omitempty"`
 	Hostname  string `json:"hostname,omitempty"`
@@ -515,8 +543,10 @@ type NetworkFloodSpec struct {
 	// Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.
 	Rate string `json:"rate"`
 	// Generate traffic to this IP address
+	// +ui:form:required
 	IPAddress string `json:"ip-address,omitempty"`
 	// Generate traffic to this port on the IP address
+	// +ui:form:required
 	Port string `json:"port,omitempty"`
 	// Parallel iperf streams. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
@@ -534,8 +564,11 @@ type NetworkDownSpec struct {
 
 type ProcessSpec struct {
 	// the process name or the process ID
+	// +ui:form:required
 	Process string `json:"process,omitempty"`
 	// the signal number to send
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Signal int `json:"signal,omitempty"`
 
 	// the command to be run when recovering experiment
@@ -549,6 +582,8 @@ type PMJVMCommonSpec struct {
 	Port *int32 `json:"port,omitempty"`
 
 	// the pid of Java process which needs to attach
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Pid int `json:"pid,omitempty"`
 }
 
@@ -557,6 +592,7 @@ type JVMExceptionSpec struct {
 	JVMClassMethodSpec `json:",inline"`
 
 	// the exception which needs to throw for action `exception`
+	// +ui:form:required
 	ThrowException string `json:"exception,omitempty"`
 }
 
@@ -564,9 +600,11 @@ type JVMStressSpec struct {
 	PMJVMCommonSpec `json:",inline"`
 
 	// the CPU core number need to use, only set it when action is stress
+	// +ui:form:minimum=0
 	CPUCount int `json:"cpu-count,omitempty"`
 
 	// the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'
+	// +ui:form:enum=heap;stack
 	MemoryType string `json:"mem-type,omitempty"`
 }
 
@@ -579,6 +617,8 @@ type JVMLatencySpec struct {
 	JVMClassMethodSpec `json:",inline"`
 
 	// the latency duration for action 'latency', unit ms
+	// +ui:form:required
+	// +ui:form:minimum=1
 	LatencyDuration int `json:"latency,omitempty"`
 }
 
@@ -594,6 +634,7 @@ type JVMRuleDataSpec struct {
 	PMJVMCommonSpec `json:",inline"`
 
 	// RuleData used to save the rule file's data, will use it when recover
+	// +ui:form:required
 	RuleData string `json:"rule-data,omitempty"`
 }
 
@@ -608,13 +649,17 @@ type PMJVMMySQLSpec struct {
 
 	// The latency duration for action 'latency'
 	// or the latency duration in action `mysql`
+	// +ui:form:minimum=0
 	LatencyDuration int `json:"latency,omitempty"`
 }
 
 type ClockSpec struct {
 	// the pid of target program.
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Pid int `json:"pid,omitempty"`
 	// specifies the length of time offset.
+	// +ui:form:required
 	TimeOffset string `json:"time-offset,omitempty"`
 	// the identifier of the particular clock on which to act.
 	// More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
@@ -625,6 +670,7 @@ type ClockSpec struct {
 
 type RedisCommonSpec struct {
 	// The adress of Redis server
+	// +ui:form:required
 	Addr string `json:"addr,omitempty"`
 	// The password of Redis server
 	Password string `json:"password,omitempty"`
@@ -633,16 +679,20 @@ type RedisCommonSpec struct {
 type RedisExpirationSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The expiration of the keys
+	// +ui:form:required
 	Expiration string `json:"expiration,omitempty"`
 	// The keys to be expired
 	Key string `json:"key,omitempty"`
 	// Additional options for `expiration`
+	// +ui:form:enum=XX;NX;GT;LT
 	Option string `json:"option,omitempty"`
 }
 
 type RedisPenetrationSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The number of requests to be sent
+	// +ui:form:required
+	// +ui:form:minimum=1
 	RequestNum int `json:"requestNum,omitempty"`
 }
 
@@ -659,6 +709,7 @@ type RedisCacheLimitSpec struct {
 type RedisSentinelRestartSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
+	// +ui:form:required
 	Conf string `json:"conf,omitempty"`
 	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
 	FlushConfig *bool `json:"flushConfig,omitempty"`
@@ -669,6 +720,7 @@ type RedisSentinelRestartSpec struct {
 type RedisSentinelStopSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
+	// +ui:form:required
 	Conf string `json:"conf,omitempty"`
 	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
 	FlushConfig *bool `json:"flushConfig,omitempty"`
@@ -678,53 +730,76 @@ type RedisSentinelStopSpec struct {
 
 type KafkaCommonSpec struct {
 	// The topic to attack
+	// +ui:form:required
 	Topic string `json:"topic,omitempty"`
 	// The host of kafka server
+	// +ui:form:required
 	Host string `json:"host,omitempty"`
 	// The port of kafka server
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=65535
 	Port uint16 `json:"port,omitempty"`
 	// The username of kafka client
 	Username string `json:"username,omitempty"`
 	// The password of kafka client
 	Password string `json:"password,omitempty"`
 	// The authentication mechanism of kafka client
+	// +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
 	AuthMechanism string `json:"authMechanism,omitempty"`
 }
 
 type KafkaFillSpec struct {
 	KafkaCommonSpec `json:",inline"`
 	// The path of server config
+	// +ui:form:required
 	ConfigFile string `json:"configFile,omitempty"`
 	// The size of each message
+	// +ui:form:required
+	// +ui:form:minimum=1
 	MessageSize uint `json:"messageSize,omitempty"`
 	// The max bytes to fill
+	// +ui:form:required
+	// +ui:form:minimum=1
 	MaxBytes uint64 `json:"maxBytes,omitempty"`
 	// The command to reload kafka config
+	// +ui:form:required
 	ReloadCommand string `json:"reloadCommand,omitempty"`
 }
 
 type KafkaFloodSpec struct {
 	KafkaCommonSpec `json:",inline"`
 	// The size of each message
+	// +ui:form:required
+	// +ui:form:minimum=1
 	MessageSize uint `json:"messageSize,omitempty"`
 	// The number of worker threads
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Threads uint `json:"threads,omitempty"`
 }
 
 type KafkaIOSpec struct {
 	// The topic to attack
+	// +ui:form:required
 	Topic string `json:"topic,omitempty"`
 	// The host of kafka server
+	// +ui:form:required
 	Host string `json:"host,omitempty"`
 	// The port of kafka server
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=65535
 	Port uint16 `json:"port,omitempty"`
 	// The username of kafka client
 	Username string `json:"username,omitempty"`
 	// The password of kafka client
 	Password string `json:"password,omitempty"`
 	// The authentication mechanism of kafka client
+	// +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
 	AuthMechanism string `json:"authMechanism,omitempty"`
 	// The path of server config
+	// +ui:form:required
 	ConfigFile string `json:"configFile,omitempty"`
 	// Make kafka cluster non-readable
 	NonReadable bool `json:"nonReadable,omitempty"`
@@ -736,6 +811,7 @@ type HTTPCommonSpec struct {
 	// Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports
 	ProxyPorts []uint `json:"proxy_ports"`
 	// HTTP target: Request or Response
+	// +ui:form:enum=Request;Response
 	Target string `json:"target"`
 	// The TCP port that the target service listens on
 	// +kubebuilder:validation:Minimum=1
@@ -764,16 +840,20 @@ type HTTPDelaySpec struct {
 
 type HTTPConfigSpec struct {
 	// The config file path
+	// +ui:form:required
 	FilePath string `json:"file_path,omitempty"`
 }
 
 // HTTPRequestSpec configures HTTP GET requests sent from the physical machine.
 type HTTPRequestSpec struct {
 	// Request to send"
+	// +ui:form:required
 	URL string `json:"url,omitempty"`
 	// Enable connection pool
 	EnableConnPool bool `json:"enable-conn-pool,omitempty"`
 	// The number of requests to send
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Count int `json:"count,omitempty"`
 }
 
@@ -788,8 +868,12 @@ type FileCreateSpec struct {
 
 type FileModifyPrivilegeSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+	// +ui:form:required
 	FileName string `json:"file-name,omitempty"`
 	// Privilege is the file privilege to be set.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=7777
 	Privilege uint32 `json:"privilege,omitempty"`
 }
 
@@ -804,15 +888,19 @@ type FileDeleteSpec struct {
 
 type FileRenameSpec struct {
 	// SourceFile is the name need to be renamed.
+	// +ui:form:required
 	SourceFile string `json:"source-file,omitempty"`
 	// DestFile is the name to be renamed.
+	// +ui:form:required
 	DestFile string `json:"dest-file,omitempty"`
 }
 
 type FileAppendSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+	// +ui:form:required
 	FileName string `json:"file-name,omitempty"`
 	// Data is the data for append.
+	// +ui:form:required
 	Data string `json:"data,omitempty"`
 	// Count is the number of times to append the data.
 	// +kubebuilder:validation:Minimum=1
@@ -821,23 +909,30 @@ type FileAppendSpec struct {
 
 type FileReplaceSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+	// +ui:form:required
 	FileName string `json:"file-name,omitempty"`
 	// OriginStr is the origin string of the file.
+	// +ui:form:required
 	OriginStr string `json:"origin-string,omitempty"`
 	// DestStr is the destination string of the file.
+	// +ui:form:required
 	DestStr string `json:"dest-string,omitempty"`
 	// Line is the line number of the file to be replaced.
+	// +ui:form:minimum=0
 	Line int `json:"line,omitempty"`
 }
 
 type VMSpec struct {
 	// The name of the VM to be injected
+	// +ui:form:required
 	VMName string `json:"vm-name,omitempty"`
 }
 
 type UserDefinedSpec struct {
 	// The command to be executed when attack
+	// +ui:form:required
 	AttackCmd string `json:"attackCmd,omitempty"`
 	// The command to be executed when recover
+	// +ui:form:required
 	RecoverCmd string `json:"recoverCmd,omitempty"`
 }

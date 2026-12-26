@@ -58,13 +58,7 @@ describe('generated form fields', () => {
   }
 
   test('keeps server defaults separate from the initial value, even for zero', () => {
-    expect(field('NetworkChaos', 'direction')).toMatchObject({
-      field: 'select',
-      items: ['to', 'from', 'both'],
-      value: '',
-      serverDefault: 'to',
-    })
-    expect(field('IOChaos', 'percent')).toMatchObject({ value: '', serverDefault: 100 })
+    expect(field('NetworkChaos', 'partitionBehavior')).toMatchObject({ value: '', serverDefault: 'drop' })
     const stressors = field('StressChaos', 'stressors')
     const memory = stressors.children.find(({ label }) => label === 'memory')
     expect(memory.required).toBeUndefined()
@@ -74,6 +68,65 @@ describe('generated form fields', () => {
         expect.objectContaining({ label: 'oomScoreAdj', minimum: -1000, maximum: 1000, value: '', serverDefault: 0 }),
       ]),
     )
+  })
+
+  function machine(action, name) {
+    return field('PhysicalMachineChaos', action).children.find((child) => child.label === name)
+  }
+
+  test('prefills new forms without introducing server defaults', () => {
+    const direction = { field: 'select', items: ['to', 'from', 'both'], value: 'to' }
+    expect(field('NetworkChaos', 'direction')).toMatchObject({ ...direction, serverDefault: 'to' })
+    const partition = machine('network-partition', 'direction')
+    expect(partition).toMatchObject({ ...direction, required: true })
+    expect(partition.serverDefault).toBeUndefined()
+    expect(machine('disk-fill', 'fill-by-fallocate')).toMatchObject({ value: true, items: [true, false] })
+    expect(machine('redis-stop', 'flushConfig').value).toBe('')
+    expect(machine('network-loss', 'percent').value).toBe('1')
+    expect(machine('disk-read-payload', 'payload-process-num')).toMatchObject({
+      required: true,
+      minimum: 1,
+      maximum: 255,
+      value: 1,
+    })
+    expect(field('IOChaos', 'percent')).toMatchObject({ minimum: 0, maximum: 100, value: 100, serverDefault: 100 })
+    expect(field('KernelChaos', 'failKernRequest').children).toContainEqual(
+      expect.objectContaining({ label: 'failtype', field: 'select', items: [0, 1, 2], value: 0 }),
+    )
+  })
+
+  test('uses the choices of each physical machine action, including embedded fields', () => {
+    for (const action of [
+      'network-delay',
+      'network-loss',
+      'network-duplicate',
+      'network-corrupt',
+      'network-partition',
+    ]) {
+      expect(machine(action, 'ip-protocol')).toMatchObject({ items: ['tcp', 'udp', 'icmp', 'all'], value: 'all' })
+    }
+    for (const action of ['kafka-fill', 'kafka-flood', 'kafka-io']) {
+      expect(machine(action, 'authMechanism').items).toEqual(['sasl/plain', 'sasl/scram-sha-256', 'sasl/scram-sha-512'])
+    }
+    for (const action of ['http-delay', 'http-abort']) {
+      expect(machine(action, 'target').items).toEqual(['Request', 'Response'])
+    }
+    expect(machine('redis-expiration', 'option').items).toEqual(['XX', 'NX', 'GT', 'LT'])
+    expect(machine('jvm-stress', 'mem-type').items).toEqual(['heap', 'stack'])
+    expect(machine('jvm-mysql', 'mysqlConnectorVersion').items).toEqual(['5', '8'])
+    expect(machine('jvm-stress', 'port').value).toBe('')
+  })
+
+  test('limits required fields to the relevant actions', () => {
+    const mapping = field('DNSChaos', 'domainIpMapping')
+    expect(mapping).toMatchObject({ when: "action=='static'", required: true })
+    expect(mapping.helperText).not.toMatch(/Optional|\+ui:/)
+    expect(field('IOChaos', 'errno')).toMatchObject({ when: "action=='fault'", required: true, minimum: 1 })
+    expect(field('JVMChaos', 'memType')).toMatchObject({ when: "action=='stress'", items: ['stack', 'heap'] })
+    expect(field('JVMChaos', 'mysqlConnectorVersion')).toMatchObject({ items: ['5', '8'], required: true })
+    expect(field('JVMChaos', 'port').value).toBe(9277)
+    expect(field('JVMChaos', 'exception').required).toBeUndefined()
+    expect(field('AzureChaos', 'lun')).toMatchObject({ when: "action=='disk-detach'", required: true })
   })
 
   test('reads required and single-choice fields from a nested CRD schema', () => {
@@ -115,6 +168,25 @@ describe('generated form fields', () => {
     expect(field('PhysicalMachineChaos', 'disk-fill').children).toContainEqual(
       expect.objectContaining({ label: 'path', minLength: 1 }),
     )
+  })
+
+  test('rejects UI ranges that contradict the CRD or the initial value', () => {
+    const file = ts.createSourceFile(
+      'limit.ts',
+      `interface Fields {
+      /** +ui:form:minimum=1
+       * +ui:form:default=0
+       */
+      count?: number
+    }`,
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    const count = file.statements[0].members[0]
+    const spec = { properties: { count: { type: 'integer', minimum: 2 } } }
+    expect(() => fieldData(count, spec, checker)).toThrow('Invalid minimum')
+    delete spec.properties.count.minimum
+    expect(() => fieldData(count, spec, checker)).toThrow('Invalid range or initial value')
   })
 
   test('uses UI markers for plain fields and preserves typed defaults', () => {

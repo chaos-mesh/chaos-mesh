@@ -139,7 +139,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
     {
       field: 'select',
       label: 'direction',
-      value: '',
+      value: 'to',
       items: ['to', 'from', 'both'],
       helperText: 'Optional. Direction represents the direction, this applies on netem and network partition action',
       serverDefault: 'to',

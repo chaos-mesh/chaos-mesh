@@ -16,7 +16,14 @@
  */
 import ts from 'typescript'
 
-import { cleanMarkers, getUIFormDefault, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils.js'
+import {
+  cleanMarkers,
+  getUIFormDefault,
+  getUIFormEnum,
+  getUIFormRules,
+  getUIFormWhen,
+  isUIFormIgnore,
+} from './utils.js'
 
 const { factory } = ts
 
@@ -92,6 +99,7 @@ export function fieldData(node, parent, checker) {
 
   const when = getUIFormWhen(comment)
   const rules = {
+    ...getUIFormRules(comment, schema, label),
     ...(when && { when }),
     ...(parent.required?.includes(label) && { required: true }),
   }
@@ -126,6 +134,12 @@ export function fieldData(node, parent, checker) {
   if (schema.pattern) new RegExp(schema.pattern)
   for (const key of ['minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'format']) {
     if (schema[key] !== undefined) rules[key] = schema[key]
+  }
+  if (
+    rules.minimum > rules.maximum ||
+    (typeof value === 'number' && (value < rules.minimum || value > rules.maximum))
+  ) {
+    throw new Error(`Invalid range or initial value for ${label}`)
   }
   if (schema.default !== undefined) rules.serverDefault = schema.default
 
