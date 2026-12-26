@@ -10,6 +10,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Validate generated Workflow experiment fields against Kubernetes constraints in the Dashboard.
 - Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
 - Block Helm upgrades during active experiments, workflows, pending recoveries or enabled schedules. Emergency overrides apply per revision. [#5334](https://github.com/chaos-mesh/chaos-mesh/pull/5334)
 - Make the IOChaos startup timeout configurable via `chaosDaemon.todaStartupTimeout` and raise its default from 2s to 10s. [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
@@ -83,6 +84,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Preserve explicit zero and false values in Dashboard experiments, schedules and workflows.
 - Stop StatusCheck worker goroutines when `chaos-controller-manager` loses leadership or shuts down. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
 - Reject invalid HTTPChaos patch body, header and query configurations during admission. [#5381](https://github.com/chaos-mesh/chaos-mesh/pull/5381)
 - Match annotation selectors directly without rejecting valid non-label annotation values. [#5380](https://github.com/chaos-mesh/chaos-mesh/pull/5380)

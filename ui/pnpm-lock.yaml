@@ -219,6 +219,9 @@ importers:
 
   packages/openapi:
     dependencies:
+      js-yaml:
+        specifier: ^4.3.2
+        version: 4.3.2
       orval:
         specifier: ^8.42.0
         version: 8.42.0(@faker-js/faker@10.6.0)(@tanstack/react-query@5.77.0(react@19.1.0))(msw@2.15.0(@types/node@22.15.21)(typescript@5.8.3))(prettier@3.8.1)(typescript@5.8.3)(zod@4.6.7)

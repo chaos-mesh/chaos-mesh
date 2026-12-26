@@ -39,63 +39,49 @@ export function visitFilter(node, nodes, filterCallbackFn) {
   return nodes
 }
 
-const UI_FORM_ENUM = /\+ui:form:enum=(.+)\s/
-const KUBEBUILDER_VALIDATION_ENUM = /\+kubebuilder:validation:Enum=(.+)\s?/
+const UI_FORM_ENUM = /\+ui:form:enum=([^\s]+)/
+const KUBEBUILDER_VALIDATION_ENUM = /\+kubebuilder:validation:Enum=([^\s]+)/
+const UI_FORM_DEFAULT = /\+ui:form:default=([^\s]*)/
+const UI_FORM_WHEN = /\+ui:form:when=([^\n]+?)(?=\s+\+|\n|$)/
 
-/**
- * Get enum array from jsdoc comment.
- *
- * @export
- * @param {string} s
- * @return {string[]}
- */
 export function getUIFormEnum(s) {
-  let matched = s.match(UI_FORM_ENUM) || s.match(KUBEBUILDER_VALIDATION_ENUM)
-
+  const matched = s.match(UI_FORM_ENUM) || s.match(KUBEBUILDER_VALIDATION_ENUM)
   return matched ? matched[1].split(';') : []
 }
 
-const UI_FORM_WHEN = /\+ui:form:when=(.+)\s/
+// Go markers are strings, even for boolean and numeric controls. Only
+// coerce according to the field type so values like "5" stay strings.
+export function getUIFormDefault(comment, type, items) {
+  const raw = comment.match(UI_FORM_DEFAULT)?.[1]
+  if (raw === undefined) return undefined
 
-/**
- * Get when expression from jsdoc comment. If not found, return false.
- *
- * @export
- * @param {string} s
- * @return {string|false}
- */
-export function getUIFormWhen(s) {
-  const matched = s.match(UI_FORM_WHEN)
-
-  return matched ? matched[1].replace(/\n/g, ' ') : false
-}
-
-const UI_FORM_IGNORE = /\+ui:form:ignore\s/
-
-/**
- * Determine if jsdoc comment contains the ignored keyword.
- *
- * @export
- * @param {string} s
- * @return {boolean}
- */
-export function isUIFormIgnore(s) {
-  return UI_FORM_IGNORE.test(s)
-}
-
-/**
- * Remove markers(+ui:form..., +kubebuilder..., +optional..., etc.) from comments.
- *
- * @export
- * @param {string} s
- */
-export function cleanMarkers(s) {
-  s = s.replace(UI_FORM_WHEN, '').replace(/\+kubebuilder\S+\s?/g, '')
-
-  const reOptional = /\+optional/
-  if (reOptional.test(s)) {
-    s = 'Optional. ' + s.replace(reOptional, '')
+  let value = raw
+  if (type === 'boolean' && ['true', 'false'].includes(raw)) value = raw === 'true'
+  if (type === 'number' && raw && Number.isFinite(Number(raw))) value = Number(raw)
+  if (!raw || typeof value !== type || (items && !items.includes(value))) {
+    throw new Error('Invalid +ui:form:default=' + raw + ' for ' + type)
   }
+  return value
+}
 
-  return s.replace(/\n/g, ' ').trim()
+export function getUIFormWhen(s) {
+  return s.match(UI_FORM_WHEN)?.[1].trim() || false
+}
+
+export function isUIFormIgnore(s) {
+  return /\+ui:form:ignore(?:\s|$)/.test(s)
+}
+
+export function cleanMarkers(s) {
+  // Kubebuilder rules, including quoted CEL expressions, can contain spaces.
+  const text = s
+    .replace(/\+kubebuilder:[^\n]*/g, '')
+    .replace(UI_FORM_WHEN, '')
+    .replace(UI_FORM_ENUM, '')
+    .replace(UI_FORM_DEFAULT, '')
+    .replace(/\+optional/g, '')
+    .replace(/\n/g, ' ')
+    .trim()
+
+  return (s.includes('+optional') ? 'Optional. ' + text : text).trim()
 }

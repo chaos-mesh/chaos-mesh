@@ -21,7 +21,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
     {
       field: 'number',
       label: 'cpuCount',
-      value: 0,
+      value: '',
       helperText: 'Optional. the CPU core number needs to use, only set it when action is stress',
     },
     {
@@ -40,7 +40,7 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
     {
       field: 'number',
       label: 'latency',
-      value: 0,
+      value: '',
       helperText:
         "Optional. the latency duration for action 'latency', unit ms or the latency duration in action `mysql`",
     },
@@ -72,14 +72,15 @@ export const actions = ['latency', 'return', 'exception', 'stress', 'gc', 'ruleD
     {
       field: 'number',
       label: 'pid',
-      value: 0,
+      value: '',
       helperText: 'the pid of Java process which needs to attach',
     },
     {
       field: 'number',
       label: 'port',
-      value: 0,
+      value: '',
       helperText: 'Optional. the port of agent server, default 9277',
+      format: 'int32',
     },
     {
       field: 'text',
