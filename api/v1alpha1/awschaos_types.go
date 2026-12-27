@@ -97,12 +97,14 @@ type AWSSelector struct {
 	// Needed in detach-volume.
 	// +ui:form:when=action=='detach-volume'
 	// +optional
+	// +ui:form:required
 	EbsVolume *string `json:"volumeID,omitempty" webhook:"EbsVolume,nilable"`
 
 	// DeviceName indicates the name of the device.
 	// Needed in detach-volume.
 	// +ui:form:when=action=='detach-volume'
 	// +optional
+	// +ui:form:required
 	DeviceName *string `json:"deviceName,omitempty" webhook:"AWSDeviceName,nilable"`
 }
 

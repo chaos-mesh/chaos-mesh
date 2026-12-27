@@ -64,6 +64,9 @@ type IOChaosSpec struct {
 	// refer to: https://www-numi.fnal.gov/offline_software/srt_public_context/WebDocs/Errors/unix_system_errors.html
 	// +ui:form:when=action=='fault'
 	// +optional
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=4294967295
 	Errno uint32 `json:"errno,omitempty" webhook:"IOErrno"`
 
 	// Attr defines the overridden attribution
@@ -90,6 +93,9 @@ type IOChaosSpec struct {
 	// +optional
 	// +kubebuilder:default=100
 	// +kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100",message="percent field should be in 0-100"
+	// +ui:form:minimum=0
+	// +ui:form:maximum=100
+	// +ui:form:default=100
 	Percent *int `json:"percent,omitempty" webhook:"Percent"`
 
 	// VolumePath represents the mount path of injected volume

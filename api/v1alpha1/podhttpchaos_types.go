@@ -144,6 +144,7 @@ type PodHttpChaosPatchBodyAction struct {
 	Type string `json:"type"`
 
 	// Value is the patch contents.
+	// +ui:form:multiline
 	Value string `json:"value"`
 }
 

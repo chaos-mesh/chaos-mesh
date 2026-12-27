@@ -31,5 +31,6 @@ export const actions = [],
       value: '',
       helperText:
         'TimeOffset defines the delta time of injected program. It\'s a possibly signed sequence of decimal numbers, such as "300ms", "-1.5h" or "2h45m". Valid time units are "ns", "us" (or "\u00B5s"), "ms", "s", "m", "h".',
+      required: true,
     },
   ]

@@ -136,6 +136,7 @@ type NetworkChaosSpec struct {
 	// +optional
 	// +kubebuilder:validation:Enum=to;from;both
 	// +kubebuilder:default=to
+	// +ui:form:default=to
 	Direction Direction `json:"direction,omitempty"`
 
 	// Target represents network target, this applies on netem and network partition action
