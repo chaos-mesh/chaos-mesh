@@ -151,7 +151,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 
 	inputTLS := []byte("")
-	if obj.Spec.TLS != nil {
+	// Recovery must not depend on the Secret, which may be deleted before the experiment.
+	if obj.Spec.TLS != nil && len(obj.Spec.Rules) > 0 {
 		tlsKeys := obj.Spec.TLS
 		secretKey := types.NamespacedName{
 			Name:      tlsKeys.SecretName,
