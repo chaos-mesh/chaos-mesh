@@ -32,6 +32,9 @@ func Bootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, recor
 	}
 	eventRecorder := recorderBuilder.Build("statuscheck")
 	manager := NewManager(logger.WithName("statuscheck-manager"), eventRecorder, newExecutor)
+	if err := mgr.Add(manager); err != nil {
+		return err
+	}
 
 	return builder.Default(mgr).
 		For(&v1alpha1.StatusCheck{}).

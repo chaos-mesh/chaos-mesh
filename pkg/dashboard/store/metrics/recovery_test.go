@@ -35,7 +35,7 @@ type experimentSnapshot struct {
 	list func() ([]*core.ExperimentMeta, error)
 }
 
-func (s experimentSnapshot) ListMeta(context.Context, string, string, string, bool) ([]*core.ExperimentMeta, error) {
+func (s experimentSnapshot) ListMeta(context.Context, string, string, string, bool, ...string) ([]*core.ExperimentMeta, error) {
 	return s.list()
 }
 

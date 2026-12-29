@@ -74,7 +74,8 @@ type WorkflowDetail struct {
 
 // Topology describes the process of a workflow.
 type Topology struct {
-	Nodes []Node `json:"nodes"`
+	Forbidden bool   `json:"forbidden,omitempty"`
+	Nodes     []Node `json:"nodes"`
 }
 
 type NodeState string
@@ -220,6 +221,16 @@ func (it *KubeWorkflowRepository) List(ctx context.Context) ([]WorkflowMeta, err
 }
 
 func (it *KubeWorkflowRepository) Get(ctx context.Context, namespace, name string) (WorkflowDetail, error) {
+	return it.detail(ctx, namespace, name, false)
+}
+
+// ReadDetail permits a workflow reader to view the definition without node access.
+// Writes keep their existing read-back behavior.
+func (it *KubeWorkflowRepository) ReadDetail(ctx context.Context, namespace, name string) (WorkflowDetail, error) {
+	return it.detail(ctx, namespace, name, true)
+}
+
+func (it *KubeWorkflowRepository) detail(ctx context.Context, namespace, name string, optionalNodes bool) (WorkflowDetail, error) {
 	kubeWorkflow, err := it.getWorkflow(ctx, namespace, name)
 	if err != nil {
 		return WorkflowDetail{}, err
@@ -240,6 +251,11 @@ func (it *KubeWorkflowRepository) Get(ctx context.Context, namespace, name strin
 		Namespace:     namespace,
 		LabelSelector: selector,
 	})
+	if optionalNodes && apierrors.IsForbidden(err) {
+		detail, err := convertWorkflowDetail(*kubeWorkflow, nil)
+		detail.Topology.Forbidden = true
+		return detail, err
+	}
 	if err != nil {
 		return WorkflowDetail{}, err
 	}

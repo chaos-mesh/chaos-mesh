@@ -89,7 +89,30 @@ func (e *eventStore) Query(ctx context.Context, query core.EventQuery) (core.Eve
 	return result, nil
 }
 
+func restrictEvents(db *gorm.DB, scopes []core.EventScope) *gorm.DB {
+	if scopes == nil {
+		return db
+	}
+	if len(scopes) == 0 {
+		return db.Where("1 = 0")
+	}
+	// Keep the OR group separate from caller filters, including on count queries.
+	group := db.Session(&gorm.Session{NewDB: true})
+	for _, scope := range scopes {
+		pair := db.Session(&gorm.Session{NewDB: true}).Where("kind IN ?", scope.Kinds)
+		if scope.Namespace != "" {
+			pair = pair.Where("namespace = ?", scope.Namespace)
+		}
+		if scope.Name != "" {
+			pair = pair.Where("name = ?", scope.Name)
+		}
+		group = group.Or(pair)
+	}
+	return db.Where(group)
+}
+
 func eventPredicates(db *gorm.DB, query core.EventQuery) *gorm.DB {
+	db = restrictEvents(db, query.Scopes)
 	for _, filter := range []struct {
 		column string
 		values []string

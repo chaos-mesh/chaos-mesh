@@ -77,6 +77,7 @@ type PodChaosSpec struct {
 	// Value must be non-negative integer. The default value is zero that indicates delete immediately.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
+	// +ui:form:when=action=='pod-kill'
 	GracePeriod int64 `json:"gracePeriod,omitempty"`
 
 	// RemoteCluster represents the remote cluster where the chaos will be deployed

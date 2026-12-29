@@ -20,10 +20,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -42,6 +40,8 @@ import (
 
 var _ impltypes.ChaosImpl = (*Impl)(nil)
 
+var errMissingUID = errors.New("spec.uid is empty; check the PhysicalMachineChaos mutating webhook")
+
 type Impl struct {
 	client.Client
 	Log logr.Logger
@@ -54,8 +54,8 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	if physicalMachineChaos.IsOneShot() && records[index].InjectedCount > 0 {
 		return v1alpha1.Injected, nil
 	}
-	if physicalMachineChaos.Spec.UID == "" {
-		return v1alpha1.NotInjected, errors.New("spec.uid is empty; check the PhysicalMachineChaos mutating webhook")
+	if physicalMachineChaos.Spec.UID == nil || *physicalMachineChaos.Spec.UID == "" {
+		return v1alpha1.NotInjected, errMissingUID
 	}
 	var address string
 	// For compatibility with older versions, we now have two ways to select the address
@@ -79,62 +79,15 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		address = physicalMachine.Spec.Address
 	}
 
-	// for example, physicalMachinechaos.Spec.Action is 'network-delay', action is 'network', subAction is 'delay'
-	// notice: 'process', 'vm', 'clock' and 'user_defined' action has no subAction, set subAction to ""
-	actions := strings.SplitN(string(physicalMachineChaos.Spec.Action), "-", 2)
-	if len(actions) == 1 {
-		actions = append(actions, "")
-	} else if len(actions) != 2 {
-		err := errors.New("action invalid")
-		return v1alpha1.NotInjected, err
-	}
-	action, subAction := actions[0], actions[1]
-	physicalMachineChaos.Spec.ExpInfo.Action = subAction
-
-	/*
-		transform ExpInfo in PhysicalMachineChaos to json data required by chaosd
-		for example:
-		    ExpInfo: &ExpInfo {
-			    UID: "123",
-				Action: "cpu",
-				StressCPU: &StressCPU {
-					Load: 1,
-					Workers: 1,
-				}
-			}
-
-			transform to json data: "{\"uid\":\"123\",\"action\":\"cpu\",\"load\":1,\"workers\":1}
-	*/
-	var expInfoMap map[string]any
-	expInfoBytes, _ := json.Marshal(physicalMachineChaos.Spec.ExpInfo)
-	err := json.Unmarshal(expInfoBytes, &expInfoMap)
+	path, requestBody, err := buildChaosdAttackRequest(physicalMachineChaos.Spec)
 	if err != nil {
-		impl.Log.Error(err, "fail to unmarshal experiment info")
-		return v1alpha1.NotInjected, err
-	}
-	configKV, ok := expInfoMap[string(physicalMachineChaos.Spec.Action)].(map[string]any)
-	if !ok {
-		err = errors.New("transform action config to map failed")
-		impl.Log.Error(err, "")
-		return v1alpha1.NotInjected, err
-	}
-	delete(expInfoMap, string(physicalMachineChaos.Spec.Action))
-	maps.Copy(expInfoMap, configKV)
-	if physicalMachineChaos.Spec.Action == v1alpha1.PMDiskFillAction {
-		delete(expInfoMap, "fill-by-fallocate")
-		expInfoMap["fallocate"] = physicalMachineChaos.Spec.DiskFill.FillByFallocate
-	}
-
-	expInfoBytes, err = json.Marshal(expInfoMap)
-	if err != nil {
-		impl.Log.Error(err, "fail to marshal experiment info")
 		return v1alpha1.NotInjected, err
 	}
 
-	url := fmt.Sprintf("%s/api/attack/%s", address, action)
+	url := address + path
 	impl.Log.Info("HTTP request", "address", address, "action", physicalMachineChaos.Spec.Action)
 
-	statusCode, body, err := impl.doHTTPRequest(ctx, "POST", url, bytes.NewBuffer(expInfoBytes))
+	statusCode, body, err := impl.doHTTPRequest(ctx, http.MethodPost, url, bytes.NewReader(requestBody))
 	if err != nil {
 		return v1alpha1.NotInjected, errors.Wrap(err, body)
 	}
@@ -155,6 +108,10 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	if physicalMachineChaos.IsOneShot() {
 		return v1alpha1.NotInjected, nil
 	}
+	uid := physicalMachineChaos.Spec.UID
+	if uid == nil || *uid == "" {
+		return v1alpha1.Injected, errMissingUID
+	}
 	var address string
 	if len(physicalMachineChaos.Spec.Address) > 0 {
 		address = records[index].Id
@@ -172,14 +129,14 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		address = physicalMachine.Spec.Address
 	}
 
-	url := fmt.Sprintf("%s/api/attack/%s", address, physicalMachineChaos.Spec.ExpInfo.UID)
+	url := fmt.Sprintf("%s/api/attack/%s", address, *uid)
 	statusCode, body, err := impl.doHTTPRequest(ctx, "DELETE", url, nil)
 	if err != nil {
 		return v1alpha1.Injected, errors.Wrap(err, body)
 	}
 
 	if statusCode == http.StatusNotFound {
-		impl.Log.Info("experiment not found", "uid", physicalMachineChaos.Spec.ExpInfo.UID)
+		impl.Log.Info("experiment not found", "uid", *uid)
 	} else if statusCode != http.StatusOK {
 		err = errors.New("HTTP status is not OK")
 		impl.Log.Error(err, body)

@@ -18,8 +18,8 @@ package manager
 import (
 	"context"
 	"fmt"
-	"os"
 
+	"github.com/pkg/errors"
 	"go.uber.org/fx"
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -40,23 +40,68 @@ func NewTestManager(lc fx.Lifecycle, options *ctrl.Options, cfg *rest.Config) (c
 		return nil, err
 	}
 
-	ctx, cancelFunc := context.WithCancel(context.TODO())
+	registerManagerLifecycle(lc, mgr)
+	return mgr, nil
+}
+
+func registerManagerLifecycle(lc fx.Lifecycle, mgr ctrl.Manager) {
+	ctx, cancelFunc := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	done := make(chan struct{})
+
 	lc.Append(fx.Hook{
-		OnStart: func(context.Context) error {
+		OnStart: func(startCtx context.Context) error {
 			fmt.Println("Starting manager")
 			go func() {
+				defer close(done)
 				if err := mgr.Start(ctx); err != nil {
-					fmt.Println(err)
-					os.Exit(1)
+					errCh <- err
 				}
 			}()
-			return nil
+
+			select {
+			case err := <-errCh:
+				return err
+			case <-mgr.Elected():
+			case <-startCtx.Done():
+				cancelFunc()
+				return startCtx.Err()
+			}
+
+			if !mgr.GetCache().WaitForCacheSync(startCtx) {
+				cancelFunc()
+				select {
+				case err := <-errCh:
+					return err
+				default:
+					if err := startCtx.Err(); err != nil {
+						return err
+					}
+					return errors.New("controller manager cache failed to sync")
+				}
+			}
+
+			select {
+			case err := <-errCh:
+				return err
+			default:
+				return nil
+			}
 		},
-		OnStop: func(_ context.Context) error {
+		OnStop: func(stopCtx context.Context) error {
 			fmt.Println("Stopping manager")
 			cancelFunc()
-			return nil
+			select {
+			case <-done:
+				select {
+				case err := <-errCh:
+					return err
+				default:
+					return nil
+				}
+			case <-stopCtx.Done():
+				return stopCtx.Err()
+			}
 		},
 	})
-	return mgr, nil
 }

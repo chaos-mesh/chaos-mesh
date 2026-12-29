@@ -107,7 +107,7 @@ var _ = BeforeSuite(func(_ SpecContext) {
 	startCtx, cancel := context.WithTimeout(context.Background(), app.StartTimeout())
 	defer cancel()
 
-	if err := app.Start(startCtx); err != nil {
+	if err = app.Start(startCtx); err != nil {
 		setupLog.Error(err, "fail to start manager")
 	}
 	Expect(err).ToNot(HaveOccurred())

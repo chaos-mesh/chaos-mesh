@@ -65,6 +65,11 @@ var _ = Describe("Workflow tasks", func() {
 		Expect(template.Tolerations[0].Value).To(Equal("workflow"))
 	})
 
+	It("returns an error when the task container is missing", func() {
+		_, err := SpawnPodForTask(v1alpha1.Task{})
+		Expect(err).To(MatchError(ContainSubstring("task container is required")))
+	})
+
 	It("distinguishes false branch expressions from unevaluable ones", func() {
 		evaluator := NewEvaluator(logr.Discard(), nil)
 		branches := []v1alpha1.ConditionalBranch{

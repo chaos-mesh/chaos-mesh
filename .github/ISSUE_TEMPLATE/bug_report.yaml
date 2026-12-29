@@ -1,5 +1,5 @@
 name: Bug Report
-description: Something does not work as expected, and I could provide a minimal reproducible example.
+description: Report a verified problem.
 title: "[Bug]: "
 labels:
   - type/bug
@@ -7,33 +7,36 @@ assignees:
   - g1eny0ung
   - STRRL
 body:
-  - type: input
-    id: chaos-mesh-version
+  - type: markdown
     attributes:
-      label: Chaos Mesh Version
-      description: What version of Chaos Mesh are you using?
-      placeholder: v2.x.x or master
-    validations:
-      required: true
+      value: |
+        Check for existing issues and read our [AI-assisted contribution guidelines](https://github.com/chaos-mesh/chaos-mesh/issues/5376). If you used AI substantially, briefly describe its role and what you personally verified below.
   - type: input
-    id: k8s-version
+    id: environment
     attributes:
-      label: Kubernetes Version
-      description: What version of Kubernetes are you using?
-      placeholder: v1.x.x
+      label: Environment
+      description: Chaos Mesh version or commit, Kubernetes version, and runtime if relevant.
+      placeholder: Chaos Mesh v2.x.x, Kubernetes v1.x.x, containerd
     validations:
       required: true
   - type: textarea
     id: bug
     attributes:
       label: Describe the bug
-      description: A clear and concise description of what the bug is.
+      description: What happened, what did you expect, and why does it matter?
     validations:
       required: true
   - type: textarea
     id: reproduce
     attributes:
-      label: To Reproduce
-      description: Steps to reproduce the behavior.
-      placeholder: |
-        You can also include screenshots or any other relevant information here.
+      label: Reproduction or evidence
+      description: Provide steps, logs, or concrete code evidence. State what you verified.
+    validations:
+      required: true
+  - type: checkboxes
+    id: contributor-confirmation
+    attributes:
+      label: Contributor confirmation
+      options:
+        - label: I have personally reviewed and verified this submission, understand it, and take responsibility for it.
+          required: true

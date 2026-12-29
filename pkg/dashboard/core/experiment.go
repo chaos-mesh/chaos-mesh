@@ -25,7 +25,7 @@ import (
 // ExperimentStore defines operations for working with experiments.
 type ExperimentStore interface {
 	// ListMeta returns experiment metadata list from the datastore.
-	ListMeta(ctx context.Context, kind, namespace, name string, archived bool) ([]*ExperimentMeta, error)
+	ListMeta(ctx context.Context, kind, namespace, name string, archived bool, allowedKinds ...string) ([]*ExperimentMeta, error)
 
 	// FindByUID returns an experiment by UID.
 	FindByUID(ctx context.Context, UID string) (*Experiment, error)

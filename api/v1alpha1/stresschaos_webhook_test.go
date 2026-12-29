@@ -26,6 +26,36 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/genericwebhook"
 )
 
+func TestStressChaosRawArguments(t *testing.T) {
+	memory := &Stressors{MemoryStressor: &MemoryStressor{Stressor: Stressor{Workers: 1}}}
+	for _, tc := range []struct {
+		name      string
+		raw       string
+		stressors *Stressors
+		wantField string
+	}{
+		{"raw only", "--cpu 1", nil, ""},
+		{"raw takes precedence over memory", "--cpu 1", memory, ""},
+		{"blank without stressors", " \t\n", nil, "Spec"},
+		{"blank retains memory validation", " \t", memory, "Spec.stressors.memory.size"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := NewWithT(t)
+			obj := &StressChaos{Spec: StressChaosSpec{
+				ContainerSelector: ContainerSelector{PodSelector: PodSelector{Mode: AllMode}},
+				StressngStressors: tc.raw,
+				Stressors:         tc.stressors,
+			}}
+			errs := genericwebhook.Validate(obj)
+			if tc.wantField == "" {
+				g.Expect(errs).To(BeEmpty())
+			} else {
+				g.Expect(errs).To(ConsistOf(HaveField("Field", tc.wantField)))
+			}
+		})
+	}
+}
+
 func TestStressChaosMemorySize(t *testing.T) {
 	cases := []struct {
 		name      string

@@ -18,23 +18,26 @@ import { useGetEvents, useGetEventsPage } from '@/openapi'
 import type { EventPageResponse, GetEventsPageParams, GetEventsPageSort } from '@/openapi/index.schemas'
 import { useAuthStore } from '@/zustand/auth'
 
+import { retryRead } from './interceptors'
+
 interface EventListParams {
+  namespace?: string
   object_id?: string
   limit?: number
 }
 
-function useEventNamespace() {
-  const namespace = useAuthStore((state) => state.namespace)
+function useEventNamespace(override?: string) {
+  const namespace = useAuthStore((state) => override ?? state.namespace)
   return namespace === 'All' ? undefined : [namespace]
 }
 
 export function useEventList(params?: EventListParams, enabled = true) {
-  const namespace = useEventNamespace()
+  const namespace = useEventNamespace(params?.namespace)
   const objectID = params?.object_id
 
   return useGetEvents(
     { limit: params?.limit, object_id: objectID ? [objectID] : undefined, namespace },
-    { query: { enabled } },
+    { query: { enabled, retry: retryRead } },
   )
 }
 
@@ -51,6 +54,7 @@ export function useEventPage(params: EventPageParams) {
     { ...params, namespace, include_total: true },
     {
       query: {
+        retry: retryRead,
         select: (page): EventPage => {
           const { total, total_pages } = page
           if (total === undefined || total_pages === undefined) {

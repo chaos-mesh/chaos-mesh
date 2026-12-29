@@ -78,6 +78,7 @@ ScheduleDetail represents an archive instance.
 It inherits `Schedule` and adds complete definition of a schedule.
 */
 type ScheduleDetail struct {
+	ChildrenForbidden bool `json:"children_forbidden,omitempty"`
 	Schedule
 	ExperimentUIDs []string            `json:"experiment_uids"`
 	KubeObject     core.KubeObjectDesc `json:"kube_object"`

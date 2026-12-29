@@ -27,7 +27,9 @@ import (
 
 	"github.com/cucumber/godog"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/klog/v2"
 	"k8s.io/utils/pointer"
@@ -56,6 +58,17 @@ func (tc *TestContext) RegisterNetworkChaosSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a "([^"]*)" chaos named "([^"]*)" with single external target "([^"]*)" is applied on pods with label "([^"]*)"$`, tc.applyNetworkDelayWithSingleExternalTarget)
 	ctx.Step(`^a "([^"]*)" chaos named "([^"]*)" with external targets "([^"]*)" and "([^"]*)" is applied on pods with label "([^"]*)"$`, tc.applyNetworkDelayWithMultipleExternalTargets)
 	ctx.Step(`^the network condition from "([^"]*)" to "([^"]*)" and "([^"]*)" should eventually be slow$`, tc.verifyMultipleConnectionsSlow)
+	ctx.Step(`^a network peer deployment named "([^"]*)" using hostNetwork is running$`, tc.prepareHostNetworkPeer)
+	ctx.Step(`^a "(NetworkPartition|NetworkDelay)" chaos named "([^"]*)" from "([^"]*)" \(mode "([^"]*)"\) to "([^"]*)" \(mode "([^"]*)"\) in direction "([^"]*)" is applied$`, tc.applyNetworkChaosWithModes)
+	ctx.Step(`^a "NetworkPartition" chaos named "([^"]*)" on "([^"]*)" \(mode "([^"]*)"\) in direction "([^"]*)" is applied$`, tc.applyNetworkPartitionNoTarget)
+	ctx.Step(`^the network chaos "([^"]*)" should not inject into "([^"]*)"$`, tc.verifyNetworkChaosNotInjected)
+	ctx.Step(`^the network condition from "([^"]*)" to "([^"]*)" should eventually be blocked$`, tc.verifyConnectionFromPeerToPeerBlocked)
+	ctx.Step(`^the network condition in both directions between "([^"]*)" and "([^"]*)" should eventually be blocked$`, tc.verifyConnectionBothDirectionsBetweenPeersBlocked)
+	ctx.Step(`^the network condition in both directions between "([^"]*)" and partition "([^"]*)" should eventually be blocked$`, tc.verifyConnectionBothDirectionsBetweenPeerAndPartitionBlocked)
+	ctx.Step(`^the network condition for "([^"]*)" with partition "([^"]*)" in both directions and partition "([^"]*)" outbound should eventually be blocked$`, tc.verifyMultiplePartitionBlocked)
+	ctx.Step(`^the network condition from "([^"]*)" to all other peers should eventually be blocked$`, tc.verifyPeerBlockedToAll)
+	ctx.Step(`^the network condition from all other peers to "([^"]*)" should eventually be blocked$`, tc.verifyPeerBlockedFromAll)
+	ctx.Step(`^the network condition in both directions between partition "([^"]*)" and partition "([^"]*)" should eventually be slow$`, tc.verifyPartitionToPartitionBothDirectionsSlow)
 }
 
 func (tc *TestContext) deleteNetworkChaos(ctx context.Context, name string) error {
@@ -475,5 +488,363 @@ func (tc *TestContext) verifyMultipleConnectionsSlow(ctx context.Context, source
 	return wait.PollUntilContextTimeout(ctx, time.Second, 15*time.Second, false, func(ctx context.Context) (bool, error) {
 		result := tc.probeNetworkCondition(false)
 		return len(result["blocked"]) == 0 && pairsEqual(result["slow"], expected), nil
+	})
+}
+
+func parseDirection(dir string) (v1alpha1.Direction, error) {
+	switch v1alpha1.Direction(dir) {
+	case v1alpha1.To, v1alpha1.From, v1alpha1.Both:
+		return v1alpha1.Direction(dir), nil
+	default:
+		return "", fmt.Errorf("invalid direction: %s", dir)
+	}
+}
+
+func (tc *TestContext) prepareHostNetworkPeer(ctx context.Context, name string) error {
+	nd := fixture.NewNetworkTestDeployment(name, tc.Namespace, map[string]string{"partition": "0"})
+	nd.Spec.Template.Spec.HostNetwork = true
+	if _, err := tc.KubeCli.AppsV1().Deployments(tc.Namespace).Create(ctx, nd, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("failed to create hostNetwork deployment %s: %w", name, err)
+	}
+	if err := util.WaitDeploymentReady(name, tc.Namespace, tc.KubeCli); err != nil {
+		return fmt.Errorf("failed to wait for hostNetwork deployment %s ready: %w", name, err)
+	}
+	return nil
+}
+
+func (tc *TestContext) applyNetworkChaosWithModes(
+	ctx context.Context,
+	kind, name, fromSelector, fromModeStr, toSelector, toModeStr, dirStr string,
+) error {
+	fromMap, err := parseLabelKeyVal(fromSelector)
+	if err != nil {
+		return err
+	}
+	toMap, err := parseLabelKeyVal(toSelector)
+	if err != nil {
+		return err
+	}
+	fromMode, err := tc.parseChaosMode(fromModeStr)
+	if err != nil {
+		return err
+	}
+	toMode, err := tc.parseChaosMode(toModeStr)
+	if err != nil {
+		return err
+	}
+	dir, err := parseDirection(dirStr)
+	if err != nil {
+		return err
+	}
+
+	var chaos *v1alpha1.NetworkChaos
+	if kind == "NetworkDelay" {
+		chaos = tc.makeNetworkDelaySpec(name, fromMap, toMap, fromMode, toMode, dir, nil)
+	} else {
+		chaos = tc.makeNetworkPartitionSpec(name, fromMap, toMap, fromMode, toMode, dir)
+	}
+	return tc.Client.Create(ctx, chaos)
+}
+
+func (tc *TestContext) applyNetworkPartitionNoTarget(
+	ctx context.Context,
+	name, fromSelector, fromModeStr, dirStr string,
+) error {
+	fromMap, err := parseLabelKeyVal(fromSelector)
+	if err != nil {
+		return err
+	}
+	fromMode, err := tc.parseChaosMode(fromModeStr)
+	if err != nil {
+		return err
+	}
+	dir, err := parseDirection(dirStr)
+	if err != nil {
+		return err
+	}
+
+	chaos := tc.makeNetworkPartitionSpec(name, fromMap, nil, fromMode, v1alpha1.AllMode, dir)
+	return tc.Client.Create(ctx, chaos)
+}
+
+func (tc *TestContext) makeNetworkPartitionSpec(
+	name string,
+	fromLabel, toLabel map[string]string,
+	fromMode, toMode v1alpha1.SelectorMode,
+	direction v1alpha1.Direction,
+) *v1alpha1.NetworkChaos {
+	chaos := tc.makeNetworkDelaySpec(name, fromLabel, toLabel, fromMode, toMode, direction, nil)
+	chaos.Spec.Action = v1alpha1.PartitionAction
+	chaos.Spec.TcParameter = v1alpha1.TcParameter{}
+	return chaos
+}
+
+func (tc *TestContext) verifyNetworkChaosNotInjected(ctx context.Context, name, podName string) error {
+	return wait.PollUntilContextTimeout(ctx, 5*time.Second, 1*time.Minute, false, func(ctx context.Context) (bool, error) {
+		pod, err := tc.getPeerPod(podName)
+		if err != nil {
+			return false, err
+		}
+
+		chaos := &v1alpha1.NetworkChaos{}
+		if err := tc.Client.Get(ctx, types.NamespacedName{
+			Namespace: tc.Namespace,
+			Name:      name,
+		}, chaos); err != nil {
+			return false, err
+		}
+
+		hostRecordFound := false
+		hostRecordInjected := false
+		failedApplyRecorded := false
+		hostRecordID := types.NamespacedName{Namespace: pod.Namespace, Name: pod.Name}.String()
+		for _, record := range chaos.Status.ChaosStatus.Experiment.Records {
+			if record.Id != hostRecordID {
+				continue
+			}
+			hostRecordFound = true
+			hostRecordInjected = record.Phase == v1alpha1.Injected
+			for _, event := range record.Events {
+				if event.Type == v1alpha1.TypeFailed && event.Operation == v1alpha1.Apply &&
+					strings.Contains(event.Message, "It's dangerous to inject network chaos on a pod") {
+					failedApplyRecorded = true
+				}
+			}
+		}
+		if !hostRecordFound || hostRecordInjected {
+			return false, nil
+		}
+
+		podNetworkChaos := &v1alpha1.PodNetworkChaos{}
+		err = tc.Client.Get(ctx, types.NamespacedName{Namespace: pod.Namespace, Name: pod.Name}, podNetworkChaos)
+		if err != nil && !apierrors.IsNotFound(err) {
+			return false, err
+		}
+		failedByPodNetworkChaos := err == nil && strings.Contains(
+			podNetworkChaos.Status.FailedMessage,
+			"It's dangerous to inject network chaos on a pod",
+		)
+
+		return failedApplyRecorded || failedByPodNetworkChaos, nil
+	})
+}
+
+func (tc *TestContext) sendUDPPacket(port uint16, targetIP string) error {
+	body := []byte(fmt.Sprintf("{\"targetIP\":\"%s\"}", targetIP))
+	resp, err := tc.HTTPClient.Post(fmt.Sprintf("http://localhost:%d/network/send", port), "application/json", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if string(out) != "send successfully\n" {
+		return fmt.Errorf("UDP packet was not sent successfully: %s", string(out))
+	}
+	return nil
+}
+
+func (tc *TestContext) recvUDPPacket(port uint16) (string, error) {
+	resp, err := tc.HTTPClient.Get(fmt.Sprintf("http://localhost:%d/network/recv", port))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
+func (tc *TestContext) canSendUDPPacket(source, target int) bool {
+	if err := tc.sendUDPPacket(tc.Ports[source], tc.NetworkPeers[target].Status.PodIP); err != nil {
+		klog.Errorf("failed to send UDP packet from peer %d to %d: %v", source, target, err)
+		return false
+	}
+
+	time.Sleep(time.Second)
+	_, err := tc.recvUDPPacket(tc.Ports[target])
+	if err != nil {
+		klog.Errorf("failed to receive UDP packet from peer %d at %d: %v", source, target, err)
+		return false
+	}
+	// Match the existing Ginkgo probe: the helper resets its receive buffer,
+	// so its response cannot reliably establish whether the packet arrived.
+	return true
+}
+
+// probeNetworkPartitionCondition checks UDP sends in each direction. As in the
+// Ginkgo probe, it detects send-side rejection, not silent packet drops.
+func (tc *TestContext) probeNetworkPartitionCondition() map[string][][]int {
+	result := make(map[string][][]int)
+	for source := range tc.NetworkPeers {
+		for target := range tc.NetworkPeers {
+			if source == target {
+				continue
+			}
+			if tc.canSendUDPPacket(source, target) {
+				result["good"] = append(result["good"], []int{source, target})
+			} else {
+				result["blocked"] = append(result["blocked"], []int{source, target})
+			}
+		}
+	}
+	return result
+}
+
+func (tc *TestContext) waitForNetworkPartitionCondition(ctx context.Context, timeout time.Duration, expectedBlocked [][]int) error {
+	return wait.PollUntilContextTimeout(ctx, time.Second, timeout, false, func(ctx context.Context) (bool, error) {
+		result := tc.probeNetworkPartitionCondition()
+		return pairsEqual(result["blocked"], expectedBlocked) &&
+			len(result["good"]) == len(tc.NetworkPeers)*(len(tc.NetworkPeers)-1)-len(expectedBlocked), nil
+	})
+}
+
+func (tc *TestContext) waitForNetworkCondition(
+	ctx context.Context,
+	bothDirections bool,
+	timeout time.Duration,
+	check func(result map[string][][]int) bool,
+) error {
+	return wait.PollUntilContextTimeout(ctx, time.Second, timeout, false, func(ctx context.Context) (bool, error) {
+		result := tc.probeNetworkCondition(bothDirections)
+		return check(result), nil
+	})
+}
+
+func (tc *TestContext) verifyConnectionFromPeerToPeerBlocked(ctx context.Context, sourcePeer, targetPeer string) error {
+	source, err := parsePeerIndex(sourcePeer)
+	if err != nil {
+		return err
+	}
+	target, err := parsePeerIndex(targetPeer)
+	if err != nil {
+		return err
+	}
+	return tc.waitForNetworkPartitionCondition(ctx, 30*time.Second, [][]int{{source, target}})
+}
+
+func (tc *TestContext) verifyConnectionBothDirectionsBetweenPeersBlocked(ctx context.Context, peerA, peerB string) error {
+	a, err := parsePeerIndex(peerA)
+	if err != nil {
+		return err
+	}
+	b, err := parsePeerIndex(peerB)
+	if err != nil {
+		return err
+	}
+	expected := [][]int{{a, b}, {b, a}}
+	return tc.waitForNetworkPartitionCondition(ctx, 30*time.Second, expected)
+}
+
+func (tc *TestContext) verifyConnectionBothDirectionsBetweenPeerAndPartitionBlocked(ctx context.Context, sourcePeer, partitionStr string) error {
+	source, err := parsePeerIndex(sourcePeer)
+	if err != nil {
+		return err
+	}
+	partition, err := strconv.Atoi(partitionStr)
+	if err != nil {
+		return fmt.Errorf("invalid partition: %s", partitionStr)
+	}
+
+	var expected [][]int
+	for target := 0; target < len(tc.NetworkPeers); target++ {
+		if target != source && target%2 == partition {
+			expected = append(expected, []int{source, target}, []int{target, source})
+		}
+	}
+	return tc.waitForNetworkPartitionCondition(ctx, 30*time.Second, expected)
+}
+
+func (tc *TestContext) verifyMultiplePartitionBlocked(ctx context.Context, sourcePeer, bothPartitionStr, outboundPartitionStr string) error {
+	source, err := parsePeerIndex(sourcePeer)
+	if err != nil {
+		return err
+	}
+	bothPartition, err := strconv.Atoi(bothPartitionStr)
+	if err != nil {
+		return fmt.Errorf("invalid partition: %s", bothPartitionStr)
+	}
+	outboundPartition, err := strconv.Atoi(outboundPartitionStr)
+	if err != nil {
+		return fmt.Errorf("invalid partition: %s", outboundPartitionStr)
+	}
+
+	var expected [][]int
+	for target := 0; target < len(tc.NetworkPeers); target++ {
+		if target == source {
+			continue
+		}
+		if target%2 == bothPartition {
+			expected = append(expected, []int{source, target}, []int{target, source})
+		}
+		if target%2 == outboundPartition {
+			expected = append(expected, []int{source, target})
+		}
+	}
+	return tc.waitForNetworkPartitionCondition(ctx, 30*time.Second, expected)
+}
+
+func (tc *TestContext) verifyPeerBlockedToAll(ctx context.Context, sourcePeer string) error {
+	source, err := parsePeerIndex(sourcePeer)
+	if err != nil {
+		return err
+	}
+	var expected [][]int
+	for target := 0; target < len(tc.NetworkPeers); target++ {
+		if target != source {
+			expected = append(expected, []int{source, target})
+		}
+	}
+	return tc.waitForNetworkPartitionCondition(ctx, 30*time.Second, expected)
+}
+
+func (tc *TestContext) verifyPeerBlockedFromAll(ctx context.Context, targetPeer string) error {
+	target, err := parsePeerIndex(targetPeer)
+	if err != nil {
+		return err
+	}
+	var expected [][]int
+	for source := 0; source < len(tc.NetworkPeers); source++ {
+		if source != target {
+			expected = append(expected, []int{source, target}, []int{target, source})
+		}
+	}
+	// The no-target inbound rule silently drops UDP at the receiver. HTTP
+	// detects isolation in either direction but cannot distinguish which side
+	// of the round trip was dropped.
+	return tc.waitForNetworkCondition(ctx, true, 30*time.Second, func(result map[string][][]int) bool {
+		return len(result["slow"]) == 0 && pairsEqual(result["blocked"], expected)
+	})
+}
+
+func (tc *TestContext) verifyPartitionToPartitionBothDirectionsSlow(ctx context.Context, partitionAStr, partitionBStr string) error {
+	partA, err := strconv.Atoi(partitionAStr)
+	if err != nil {
+		return fmt.Errorf("invalid partition: %s", partitionAStr)
+	}
+	partB, err := strconv.Atoi(partitionBStr)
+	if err != nil {
+		return fmt.Errorf("invalid partition: %s", partitionBStr)
+	}
+
+	var expected [][]int
+	for i := 0; i < len(tc.NetworkPeers); i++ {
+		if i%2 != partA {
+			continue
+		}
+		for j := 0; j < len(tc.NetworkPeers); j++ {
+			if j%2 == partB {
+				expected = append(expected, []int{i, j}, []int{j, i})
+			}
+		}
+	}
+	return tc.waitForNetworkCondition(ctx, true, 15*time.Second, func(result map[string][][]int) bool {
+		return len(result["blocked"]) == 0 && pairsEqual(result["slow"], expected)
 	})
 }

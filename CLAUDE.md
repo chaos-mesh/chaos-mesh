@@ -19,7 +19,7 @@ Chaos Mesh is a cloud-native chaos engineering platform for Kubernetes. Its main
 - `ui/`: pnpm workspace containing the React/TypeScript/Vite dashboard and the OpenAPI code generator.
 - `build/`, `hack/`, and `images/`: containerized build tooling, helper scripts, and image definitions.
 
-The repository currently has four Go modules: the root module, `api/`, `e2e-test/`, and `e2e-test/cmd/e2e_helper/`. All declare Go 1.27.3. CI uses Node.js 24 and pnpm 12 for the UI. Treat the checked-in `go.mod`, UI package manifests, and CI workflows as the source of truth if these versions change.
+The repository currently has four Go modules: the root module, `api/`, `e2e-test/`, and `e2e-test/cmd/e2e_helper/`. All declare Go 1.27.5. CI uses Node.js 24 and pnpm 12 for the UI. Treat the checked-in `go.mod`, UI package manifests, and CI workflows as the source of truth if these versions change.
 
 ## Working safely in this repository
 
@@ -162,6 +162,11 @@ Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status tran
 
 - Add an entry to the appropriate section under `[Unreleased]` in `CHANGELOG.md` for every user-visible change. This includes changes to APIs, UI, configuration defaults, rendered Helm manifests, and upgrade requirements.
 - Skip the entry only for internal optimizations or other changes with no user-visible effect. Use the `no-need-update-changelog` label only for those changes.
+- Lead with the user-visible change. Aim for one sentence of 10–15 words and review entries over 20 words for repetition or implementation details.
+- Keep breaking changes, new defaults and required upgrade steps explicit. Add a short second sentence when users need to take action.
+- Group related changes by outcome and split unrelated fixes. For repeated dependency upgrades, list the final version and its main effects once.
+- Within each Unreleased section, sort entries by highest PR number first. List multiple PR links in descending order and preserve the order of entries tied for the same highest number.
+- Keep all relevant PR links when combining entries. Leave released sections unchanged.
 - End each entry with a link to the PR that makes the change, using the existing `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` format. If the PR number is unavailable when drafting the entry, add the link after opening the PR and before merging it.
 
 ## Pull requests

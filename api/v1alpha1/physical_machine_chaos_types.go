@@ -88,7 +88,7 @@ type PhysicalMachineChaos struct {
 }
 
 // PhysicalMachineChaosSpec defines the desired state of PhysicalMachineChaos
-// +kubebuilder:validation:XValidation:rule="self.action != 'stress-cpu' || !has(self.stress__dash__cpu) || (has(self.stress__dash__cpu.load) && self.stress__dash__cpu.load != 0)",message="load can't be 0"
+// +kubebuilder:validation:XValidation:rule="self.action != 'stress-cpu' || !has(self.stress__dash__cpu) || (has(self.stress__dash__cpu.load) && self.stress__dash__cpu.load >= 1 && self.stress__dash__cpu.load <= 100)",message="load must be between 1 and 100"
 // +kubebuilder:validation:XValidation:rule="self.action != 'stress-cpu' || !has(self.stress__dash__cpu) || (has(self.stress__dash__cpu.workers) && self.stress__dash__cpu.workers != 0)",message="workers can't be 0"
 // +kubebuilder:validation:XValidation:rule="self.action != 'stress-mem' || !has(self.stress__dash__mem) || (has(self.stress__dash__mem.size) && size(self.stress__dash__mem.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-read-payload' || !has(self.disk__dash__read__dash__payload) || (has(self.disk__dash__read__dash__payload.payload__dash__process__dash__num) && self.disk__dash__read__dash__payload.payload__dash__process__dash__num != 0)",message="payload-process-num can't be 0"
@@ -97,7 +97,7 @@ type PhysicalMachineChaos struct {
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-write-payload' || !has(self.disk__dash__write__dash__payload) || (has(self.disk__dash__write__dash__payload.size) && size(self.disk__dash__write__dash__payload.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'disk-fill' || !has(self.disk__dash__fill) || (has(self.disk__dash__fill.size) && size(self.disk__dash__fill.size) > 0)",message="size is required"
 // +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.process) && size(self.process.process) > 0)",message="process is required"
-// +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.signal) && self.process.signal != 0)",message="signal is required"
+// +kubebuilder:validation:XValidation:rule="self.action != 'process' || !has(self.process) || (has(self.process.signal) && self.process.signal > 0)",message="signal must be positive"
 // +kubebuilder:validation:XValidation:rule="self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd) > 0)",message="attack command not provided"
 // +kubebuilder:validation:XValidation:rule="self.action != 'user_defined' || !has(self.user_defined) || (has(self.user_defined.recoverCmd) && size(self.user_defined.recoverCmd) > 0)",message="recover command not provided"
 type PhysicalMachineChaosSpec struct {
@@ -109,9 +109,9 @@ type PhysicalMachineChaosSpec struct {
 	// ExpInfo string `json:"expInfo"`
 	ExpInfo `json:",inline"`
 
-	// Duration represents the duration of the chaos action
+	// Optional experiment duration. If set, use a positive duration such as 30s.
 	// +optional
-	Duration *string `json:"duration,omitempty" webhook:"Duration"`
+	Duration *string `json:"duration,omitempty"`
 
 	// RemoteCluster represents the remote cluster where the chaos will be deployed
 	// +optional
@@ -183,9 +183,10 @@ func (spec *PhysicalMachineSelectorSpec) Empty() bool {
 }
 
 type ExpInfo struct {
-	// the experiment ID
+	// Experiment UUID. Omit in Workflow and Schedule templates.
 	// +optional
-	UID string `json:"uid,omitempty" swaggerignore:"true"`
+	// +kubebuilder:validation:MinLength=1
+	UID *string `json:"uid,omitempty" swaggerignore:"true"`
 
 	// the subAction, generate automatically
 	// +optional
@@ -343,7 +344,7 @@ type ExpInfo struct {
 	// +optional
 	FileDelete *FileDeleteSpec `json:"file-delete,omitempty"`
 
-	// +ui:form:when=action=='file-create'
+	// +ui:form:when=action=='file-rename'
 	// +optional
 	FileRename *FileRenameSpec `json:"file-rename,omitempty"`
 
@@ -365,35 +366,50 @@ type ExpInfo struct {
 }
 
 type StressCPUSpec struct {
-	// specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.
+	// Target CPU load per worker, expressed as a percentage from 1 to 100.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=100
 	Load int `json:"load,omitempty"`
-	// specifies N workers to apply the stressor.
+	// Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.
+	// +ui:form:required
 	Workers int `json:"workers,omitempty"`
 	// extend stress-ng options
 	Options []string `json:"options,omitempty"`
 }
 
 type StressMemorySpec struct {
-	// specifies N bytes consumed per vm worker, default is the total available memory.
-	// One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..
+	// Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
+	// +ui:form:required
 	Size string `json:"size,omitempty"`
-	// extend stress-ng options
-	Options []string `json:"options,omitempty"`
+	// Number of workers sharing the total allocation. Defaults to 1.
+	// +kubebuilder:validation:Minimum=1
+	Workers *int `json:"workers,omitempty"`
+	// Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
+	// +kubebuilder:validation:MinLength=1
+	Time *string `json:"time,omitempty"`
+	// Deprecated: rejected at admission. Use size, workers and time instead.
+	Options []string `json:"options,omitempty" swaggerignore:"true"`
 }
 
 type DiskFileSpec struct {
-	// specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-	// K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
+	// Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
+	// +ui:form:required
 	Size string `json:"size,omitempty"`
-	// specifies the location to fill data in. if path not provided,
-	// payload will read/write from/into a temp file, temp file will be deleted after writing
-	Path string `json:"path,omitempty"`
+	// By default, disk-read-payload reads from the root filesystem device.
+	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+	// +kubebuilder:validation:MinLength=1
+	Path *string `json:"path,omitempty"`
 }
 
 type DiskPayloadSpec struct {
 	DiskFileSpec `json:",inline"`
 
-	// specifies the number of process work on writing, default 1, only 1-255 is valid value
+	// Number of concurrent read or write processes. Specify a value from 1 to 255.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=255
+	// +ui:form:default=1
 	PayloadProcessNum uint8 `json:"payload-process-num,omitempty"`
 }
 
@@ -401,23 +417,26 @@ type DiskFillSpec struct {
 	DiskFileSpec `json:",inline"`
 
 	// fill disk by fallocate
+	// +ui:form:default=true
 	FillByFallocate bool `json:"fill-by-fallocate,omitempty"`
 }
 
 type NetworkCommonSpec struct {
 	// correlation is percentage (10 is 10%)
-	Correlation string `json:"correlation,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Correlation *string `json:"correlation,omitempty"`
 	// the network interface to impact
+	// +ui:form:required
 	Device string `json:"device,omitempty"`
-	// only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-	// it can only be used in conjunction with -p tcp or -p udp
+	// Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	SourcePort string `json:"source-port,omitempty"`
-	// only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-	// it can only be used in conjunction with -p tcp or -p udp
+	// Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
 	EgressPort string `json:"egress-port,omitempty"`
 	// only impact egress traffic to these IP addresses
 	IPAddress string `json:"ip-address,omitempty"`
 	// only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+	// +ui:form:enum=tcp;udp;icmp;all
+	// +ui:form:default=all
 	IPProtocol string `json:"ip-protocol,omitempty"`
 	// only impact traffic to these hostnames
 	Hostname string `json:"hostname,omitempty"`
@@ -427,6 +446,8 @@ type NetworkCorruptSpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// percentage of packets to corrupt (10 is 10%)
+	// +ui:form:required
+	// +ui:form:default=1
 	Percent string `json:"percent,omitempty"`
 }
 
@@ -434,6 +455,8 @@ type NetworkDuplicateSpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// percentage of packets to duplicate (10 is 10%)
+	// +ui:form:required
+	// +ui:form:default=1
 	Percent string `json:"percent,omitempty"`
 }
 
@@ -441,6 +464,8 @@ type NetworkLossSpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// percentage of packets to loss (10 is 10%)
+	// +ui:form:required
+	// +ui:form:default=1
 	Percent string `json:"percent,omitempty"`
 }
 
@@ -448,118 +473,158 @@ type NetworkDelaySpec struct {
 	NetworkCommonSpec `json:",inline"`
 
 	// jitter time, time units: ns, us (or µs), ms, s, m, h.
-	Jitter string `json:"jitter,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Jitter *string `json:"jitter,omitempty"`
 	// delay egress time, time units: ns, us (or µs), ms, s, m, h.
+	// +ui:form:required
 	Latency string `json:"latency,omitempty"`
-	// only the packet which match the tcp flag can be accepted, others will be dropped.
-	// only set when the IPProtocol is tcp, used for partition.
+	// The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.
 	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
 }
 
 type NetworkPartitionSpec struct {
 	// the network interface to impact
+	// +ui:form:required
 	Device string `json:"device,omitempty"`
-	// only impact traffic to these hostnames
+	// Hostnames to isolate.
 	Hostname string `json:"hostname,omitempty"`
-	// only impact egress traffic to these IP addresses
+	// IP addresses or CIDRs to isolate.
 	IPAddress string `json:"ip-address,omitempty"`
-	// specifies the partition direction, values can be 'from', 'to'.
-	// 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-	// 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+	// Block incoming (from), outgoing (to), or both directions.
+	// +ui:form:required
+	// +ui:form:enum=to;from;both
+	// +ui:form:default=to
 	Direction string `json:"direction,omitempty"`
-	// only impact egress traffic to these IP addresses
+	// Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
+	// +ui:form:enum=tcp;udp;icmp;all
+	// +ui:form:default=all
 	IPProtocol string `json:"ip-protocol,omitempty"`
-	// only the packet which match the tcp flag can be accepted, others will be dropped.
-	// only set when the IPProtocol is tcp, used for partition.
+	// Allow TCP packets with matching flags through the partition.
+	// If you set this field, set ip-protocol to tcp.
 	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
 }
 
 type NetworkDNSSpec struct {
 	// update the DNS server in /etc/resolv.conf with this value
+	// +kubebuilder:validation:MinLength=1
 	DNSServer string `json:"dns-server,omitempty"`
 	// map specified host to this IP address
+	// +kubebuilder:validation:MinLength=1
 	DNSIp string `json:"dns-ip,omitempty"`
 	// map this host to specified IP
+	// +kubebuilder:validation:MinLength=1
 	DNSDomainName string `json:"dns-domain-name,omitempty"`
 }
 
 type NetworkBandwidthSpec struct {
+	// Byte rate limit, e.g. 10mbps.
 	Rate string `json:"rate"`
+	// Queue limit in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Limit uint32 `json:"limit"`
+	// Burst size in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Buffer uint32 `json:"buffer"`
 
+	// Peak rate in bits/s. Requires minburst.
+	// +kubebuilder:validation:Minimum=1
 	Peakrate *uint64 `json:"peakrate,omitempty"`
+	// Peak burst size in bytes. Requires peakrate.
+	// +kubebuilder:validation:Minimum=1
 	Minburst *uint32 `json:"minburst,omitempty"`
 
+	// +ui:form:required
 	Device    string `json:"device,omitempty"`
 	IPAddress string `json:"ip-address,omitempty"`
 	Hostname  string `json:"hostname,omitempty"`
 }
 
 type NetworkFloodSpec struct {
-	// The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second
+	// Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.
 	Rate string `json:"rate"`
 	// Generate traffic to this IP address
+	// +ui:form:required
 	IPAddress string `json:"ip-address,omitempty"`
 	// Generate traffic to this port on the IP address
+	// +ui:form:required
 	Port string `json:"port,omitempty"`
-	// The number of iperf parallel client threads to run
-	Parallel int32 `json:"parallel,omitempty"`
-	// The number of seconds to run the iperf test
+	// Parallel iperf streams. Defaults to 1.
+	// +kubebuilder:validation:Minimum=1
+	Parallel *int32 `json:"parallel,omitempty"`
+	// Traffic duration, at least 10ms. A bare number means seconds.
 	Duration string `json:"duration"`
 }
 
 type NetworkDownSpec struct {
 	// The network interface to impact
-	Device string `json:"device,omitempty"`
-	// NIC down time, time units: ns, us (or µs), ms, s, m, h.
-	Duration string `json:"duration,omitempty"`
+	Device string `json:"device"`
+	// Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.
+	Duration string `json:"duration"`
 }
 
 type ProcessSpec struct {
 	// the process name or the process ID
+	// +ui:form:required
 	Process string `json:"process,omitempty"`
 	// the signal number to send
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Signal int `json:"signal,omitempty"`
 
 	// the command to be run when recovering experiment
+	// +ui:form:multiline
 	RecoverCmd string `json:"recoverCmd,omitempty"`
 }
 
+type PMJVMCommonSpec struct {
+	// The agent server port. If omitted, chaosd uses 9288.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	Port *int32 `json:"port,omitempty"`
+
+	// the pid of Java process which needs to attach
+	// +ui:form:required
+	// +ui:form:minimum=1
+	Pid int `json:"pid,omitempty"`
+}
+
 type JVMExceptionSpec struct {
-	JVMCommonSpec      `json:",inline"`
+	PMJVMCommonSpec    `json:",inline"`
 	JVMClassMethodSpec `json:",inline"`
 
 	// the exception which needs to throw for action `exception`
+	// +ui:form:required
 	ThrowException string `json:"exception,omitempty"`
 }
 
 type JVMStressSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 
 	// the CPU core number need to use, only set it when action is stress
+	// +ui:form:minimum=0
 	CPUCount int `json:"cpu-count,omitempty"`
 
 	// the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'
+	// +ui:form:enum=heap;stack
 	MemoryType string `json:"mem-type,omitempty"`
 }
 
 type JVMGCSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 }
 
 type JVMLatencySpec struct {
-	JVMCommonSpec      `json:",inline"`
+	PMJVMCommonSpec    `json:",inline"`
 	JVMClassMethodSpec `json:",inline"`
 
 	// the latency duration for action 'latency', unit ms
+	// +ui:form:required
+	// +ui:form:minimum=1
 	LatencyDuration int `json:"latency,omitempty"`
 }
 
 type JVMReturnSpec struct {
-	JVMCommonSpec      `json:",inline"`
+	PMJVMCommonSpec    `json:",inline"`
 	JVMClassMethodSpec `json:",inline"`
 
 	// the return value for action 'return'
@@ -567,14 +632,16 @@ type JVMReturnSpec struct {
 }
 
 type JVMRuleDataSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 
 	// RuleData used to save the rule file's data, will use it when recover
+	// +ui:form:required
+	// +ui:form:multiline
 	RuleData string `json:"rule-data,omitempty"`
 }
 
 type PMJVMMySQLSpec struct {
-	JVMCommonSpec `json:",inline"`
+	PMJVMCommonSpec `json:",inline"`
 
 	JVMMySQLSpec `json:",inline"`
 
@@ -584,22 +651,28 @@ type PMJVMMySQLSpec struct {
 
 	// The latency duration for action 'latency'
 	// or the latency duration in action `mysql`
+	// +ui:form:minimum=0
 	LatencyDuration int `json:"latency,omitempty"`
 }
 
 type ClockSpec struct {
 	// the pid of target program.
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Pid int `json:"pid,omitempty"`
 	// specifies the length of time offset.
+	// +ui:form:required
 	TimeOffset string `json:"time-offset,omitempty"`
 	// the identifier of the particular clock on which to act.
 	// More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
 	// Muti clock ids should be split with ","
-	ClockIdsSlice string `json:"clock-ids-slice,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	ClockIdsSlice *string `json:"clock-ids-slice,omitempty"`
 }
 
 type RedisCommonSpec struct {
 	// The adress of Redis server
+	// +ui:form:required
 	Addr string `json:"addr,omitempty"`
 	// The password of Redis server
 	Password string `json:"password,omitempty"`
@@ -608,33 +681,40 @@ type RedisCommonSpec struct {
 type RedisExpirationSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The expiration of the keys
+	// +ui:form:required
 	Expiration string `json:"expiration,omitempty"`
 	// The keys to be expired
 	Key string `json:"key,omitempty"`
 	// Additional options for `expiration`
+	// +ui:form:enum=XX;NX;GT;LT
 	Option string `json:"option,omitempty"`
 }
 
 type RedisPenetrationSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The number of requests to be sent
+	// +ui:form:required
+	// +ui:form:minimum=1
 	RequestNum int `json:"requestNum,omitempty"`
 }
 
 type RedisCacheLimitSpec struct {
 	RedisCommonSpec `json:",inline"`
-	// The size of `maxmemory`
-	Size string `json:"cacheSize,omitempty"`
+	// Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
+	// +kubebuilder:validation:MinLength=1
+	Size *string `json:"cacheSize,omitempty"`
 	// Specifies maxmemory as a percentage of the original value
-	Percent string `json:"percent,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Percent *string `json:"percent,omitempty"`
 }
 
 type RedisSentinelRestartSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
+	// +ui:form:required
 	Conf string `json:"conf,omitempty"`
-	// The control flag determines whether to flush config
-	FlushConfig bool `json:"flushConfig,omitempty"`
+	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
+	FlushConfig *bool `json:"flushConfig,omitempty"`
 	// The directory containing the redis-server executable. Defaults to PATH lookup when empty.
 	RedisPath string `json:"redisPath,omitempty"`
 }
@@ -642,62 +722,87 @@ type RedisSentinelRestartSpec struct {
 type RedisSentinelStopSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The path of Sentinel conf
+	// +ui:form:required
 	Conf string `json:"conf,omitempty"`
-	// The control flag determines whether to flush config
-	FlushConfig bool `json:"flushConfig,omitempty"`
+	// Save the Sentinel configuration before shutdown. Defaults to true in chaosd.
+	FlushConfig *bool `json:"flushConfig,omitempty"`
 	// The directory containing the redis-server executable. Defaults to PATH lookup when empty.
 	RedisPath string `json:"redisPath,omitempty"`
 }
 
 type KafkaCommonSpec struct {
 	// The topic to attack
+	// +ui:form:required
 	Topic string `json:"topic,omitempty"`
 	// The host of kafka server
+	// +ui:form:required
 	Host string `json:"host,omitempty"`
 	// The port of kafka server
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=65535
 	Port uint16 `json:"port,omitempty"`
 	// The username of kafka client
 	Username string `json:"username,omitempty"`
 	// The password of kafka client
 	Password string `json:"password,omitempty"`
 	// The authentication mechanism of kafka client
+	// +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
 	AuthMechanism string `json:"authMechanism,omitempty"`
 }
 
 type KafkaFillSpec struct {
 	KafkaCommonSpec `json:",inline"`
 	// The path of server config
+	// +ui:form:required
 	ConfigFile string `json:"configFile,omitempty"`
 	// The size of each message
+	// +ui:form:required
+	// +ui:form:minimum=1
 	MessageSize uint `json:"messageSize,omitempty"`
 	// The max bytes to fill
+	// +ui:form:required
+	// +ui:form:minimum=1
 	MaxBytes uint64 `json:"maxBytes,omitempty"`
 	// The command to reload kafka config
+	// +ui:form:required
+	// +ui:form:multiline
 	ReloadCommand string `json:"reloadCommand,omitempty"`
 }
 
 type KafkaFloodSpec struct {
 	KafkaCommonSpec `json:",inline"`
 	// The size of each message
+	// +ui:form:required
+	// +ui:form:minimum=1
 	MessageSize uint `json:"messageSize,omitempty"`
 	// The number of worker threads
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Threads uint `json:"threads,omitempty"`
 }
 
 type KafkaIOSpec struct {
 	// The topic to attack
+	// +ui:form:required
 	Topic string `json:"topic,omitempty"`
 	// The host of kafka server
+	// +ui:form:required
 	Host string `json:"host,omitempty"`
 	// The port of kafka server
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=65535
 	Port uint16 `json:"port,omitempty"`
 	// The username of kafka client
 	Username string `json:"username,omitempty"`
 	// The password of kafka client
 	Password string `json:"password,omitempty"`
 	// The authentication mechanism of kafka client
+	// +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
 	AuthMechanism string `json:"authMechanism,omitempty"`
 	// The path of server config
+	// +ui:form:required
 	ConfigFile string `json:"configFile,omitempty"`
 	// Make kafka cluster non-readable
 	NonReadable bool `json:"nonReadable,omitempty"`
@@ -709,15 +814,21 @@ type HTTPCommonSpec struct {
 	// Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports
 	ProxyPorts []uint `json:"proxy_ports"`
 	// HTTP target: Request or Response
+	// +ui:form:enum=Request;Response
 	Target string `json:"target"`
 	// The TCP port that the target service listens on
-	Port int32 `json:"port,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
+	Port *int32 `json:"port,omitempty"`
 	// Match path of Uri with wildcard matches
-	Path string `json:"path,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Path *string `json:"path,omitempty"`
 	// HTTP method
-	Method string `json:"method,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Method *string `json:"method,omitempty"`
 	// Code is a rule to select target by http status code in response
-	Code string `json:"code,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Code *string `json:"code,omitempty"`
 }
 
 type HTTPAbortSpec struct {
@@ -732,75 +843,102 @@ type HTTPDelaySpec struct {
 
 type HTTPConfigSpec struct {
 	// The config file path
+	// +ui:form:required
 	FilePath string `json:"file_path,omitempty"`
 }
 
 // HTTPRequestSpec configures HTTP GET requests sent from the physical machine.
 type HTTPRequestSpec struct {
 	// Request to send"
+	// +ui:form:required
 	URL string `json:"url,omitempty"`
 	// Enable connection pool
 	EnableConnPool bool `json:"enable-conn-pool,omitempty"`
 	// The number of requests to send
+	// +ui:form:required
+	// +ui:form:minimum=1
 	Count int `json:"count,omitempty"`
 }
 
 type FileCreateSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
-	FileName string `json:"file-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	FileName *string `json:"file-name,omitempty"`
 	// DirName is the directory name to create or delete.
-	DirName string `json:"dir-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	DirName *string `json:"dir-name,omitempty"`
 }
 
 type FileModifyPrivilegeSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+	// +ui:form:required
 	FileName string `json:"file-name,omitempty"`
 	// Privilege is the file privilege to be set.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:maximum=7777
 	Privilege uint32 `json:"privilege,omitempty"`
 }
 
 type FileDeleteSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
-	FileName string `json:"file-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	FileName *string `json:"file-name,omitempty"`
 	// DirName is the directory name to create or delete.
-	DirName string `json:"dir-name,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	DirName *string `json:"dir-name,omitempty"`
 }
 
 type FileRenameSpec struct {
 	// SourceFile is the name need to be renamed.
+	// +ui:form:required
 	SourceFile string `json:"source-file,omitempty"`
 	// DestFile is the name to be renamed.
+	// +ui:form:required
 	DestFile string `json:"dest-file,omitempty"`
 }
 
 type FileAppendSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+	// +ui:form:required
 	FileName string `json:"file-name,omitempty"`
 	// Data is the data for append.
+	// +ui:form:required
+	// +ui:form:multiline
 	Data string `json:"data,omitempty"`
 	// Count is the number of times to append the data.
-	Count int `json:"count,omitempty"`
+	// +kubebuilder:validation:Minimum=1
+	Count *int `json:"count,omitempty"`
 }
 
 type FileReplaceSpec struct {
 	// FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+	// +ui:form:required
 	FileName string `json:"file-name,omitempty"`
 	// OriginStr is the origin string of the file.
+	// +ui:form:required
 	OriginStr string `json:"origin-string,omitempty"`
 	// DestStr is the destination string of the file.
+	// +ui:form:required
 	DestStr string `json:"dest-string,omitempty"`
 	// Line is the line number of the file to be replaced.
+	// +ui:form:minimum=0
 	Line int `json:"line,omitempty"`
 }
 
 type VMSpec struct {
 	// The name of the VM to be injected
+	// +ui:form:required
 	VMName string `json:"vm-name,omitempty"`
 }
 
 type UserDefinedSpec struct {
 	// The command to be executed when attack
+	// +ui:form:required
+	// +ui:form:multiline
 	AttackCmd string `json:"attackCmd,omitempty"`
 	// The command to be executed when recover
+	// +ui:form:required
+	// +ui:form:multiline
 	RecoverCmd string `json:"recoverCmd,omitempty"`
 }

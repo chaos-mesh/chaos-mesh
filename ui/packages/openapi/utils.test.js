@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  */
-import { cleanMarkers, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils'
+import { cleanMarkers, getUIFormDefault, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils'
 
 describe('openapi => utils', () => {
   describe('getUIFormEnum', () => {
@@ -104,6 +104,24 @@ describe('openapi => utils', () => {
       `),
       ).toBe(false)
     })
+  })
+
+  test('parses a boolean UI preset without treating it as a string', () => {
+    expect(getUIFormDefault('+ui:form:default=true', 'boolean')).toBe(true)
+  })
+
+  test('rejects invalid UI defaults during generation', () => {
+    expect(() => getUIFormDefault('+ui:form:default=yes', 'boolean')).toThrow()
+    expect(() => getUIFormDefault('+ui:form:default=invalid', 'number')).toThrow()
+    expect(() => getUIFormDefault('+ui:form:default=side', 'string', ['to', 'from'])).toThrow()
+  })
+
+  test('recognizes markers at the end of a comment', () => {
+    expect(getUIFormWhen("+ui:form:when=action=='delay'")).toBe("action=='delay'")
+    expect(isUIFormIgnore('+ui:form:ignore')).toBe(true)
+    expect(cleanMarkers('Percent.\n+kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100"')).toBe(
+      'Percent.',
+    )
   })
 
   test('cleanMarkers', () => {

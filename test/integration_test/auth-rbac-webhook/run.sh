@@ -33,3 +33,4 @@ kubectl --context fake-sa-test auth can-i create podchaos || exit 1
 kubectl --context fake-sa-test auth can-i get podchaos && exit 1
 
 kubectl --context fake-sa-test create -f podchaos-example.yaml || exit 1
+kubectl --context "${CURRENT_CONTEXT}" -n default delete -f podchaos-example.yaml

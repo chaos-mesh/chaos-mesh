@@ -29,13 +29,13 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/mock"
 	"gorm.io/gorm"
+	authv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/types"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/core"
-	pkgmock "github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
 // MockExperimentStore is a mock type for ExperimentStore
@@ -53,7 +53,7 @@ func TestEvent(t *testing.T) {
 	RunSpecs(t, "types.Archive Suite")
 }
 
-func (m *MockExperimentStore) ListMeta(_ context.Context, kind, _, _ string, _ bool) ([]*core.ExperimentMeta, error) {
+func (m *MockExperimentStore) ListMeta(_ context.Context, kind, _, _ string, _ bool, _ ...string) ([]*core.ExperimentMeta, error) {
 	var res []*core.ExperimentMeta
 	var err error
 	if kind == "testKind" {
@@ -311,7 +311,9 @@ func (m *MockScheduleStore) DeleteIncompleteSchedules(context.Context) error {
 var _ = Describe("event", func() {
 	var router *gin.Engine
 	BeforeEach(func() {
-		pkgmock.With("AuthMiddleware", true)
+		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
+			return attrs.Verb == "list" || attrs.Verb == "get"
+		})
 
 		mockExpStore := new(MockExperimentStore)
 		mockSchStore := new(MockScheduleStore)
@@ -325,19 +327,7 @@ var _ = Describe("event", func() {
 			},
 		}
 		router = gin.Default()
-		r := router.Group("/api")
-		endpoint := r.Group("/archives")
-
-		endpoint.GET("", s.list)
-		endpoint.GET("/:uid", s.get)
-
-		endpoint.GET("/schedules", s.listSchedule)
-		endpoint.GET("/schedules/:uid", s.detailSchedule)
-	})
-
-	AfterEach(func() {
-		// Add any setup steps that needs to be executed after each test
-		pkgmock.Reset("AuthMiddleware")
+		Register(router.Group("/api"), &s)
 	})
 
 	Context("List", func() {

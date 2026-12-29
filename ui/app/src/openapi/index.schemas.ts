@@ -50,6 +50,7 @@ export interface V1alpha1AWSChaosSpec {
    * Needed in detach-volume.
    * +ui:form:when=action=='detach-volume'
    * +optional
+   * +ui:form:required
    */
   deviceName?: string
   /**
@@ -80,6 +81,7 @@ export interface V1alpha1AWSChaosSpec {
    * Needed in detach-volume.
    * +ui:form:when=action=='detach-volume'
    * +optional
+   * +ui:form:required
    */
   volumeID?: string
 }
@@ -148,6 +150,8 @@ export interface V1alpha1AzureChaosSpec {
    * DiskName indicates the name of the disk.
    * Needed in disk-detach.
    * +optional
+   * +ui:form:when=action=='disk-detach'
+   * +ui:form:required
    */
   diskName?: string
   /**
@@ -159,6 +163,8 @@ export interface V1alpha1AzureChaosSpec {
    * LUN indicates the Logical Unit Number of the data disk.
    * Needed in disk-detach.
    * +optional
+   * +ui:form:when=action=='disk-detach'
+   * +ui:form:required
    */
   lun?: number
   /**
@@ -457,6 +463,8 @@ export interface V1alpha1DNSChaosSpec {
    * Names are case-insensitive and may end with a dot. Each name must be unique.
    * Patterns also filter static responses. Unmapped names use normal DNS resolution.
    * +optional
+   * +ui:form:when=action=='static'
+   * +ui:form:required
    */
   domainIpMapping?: string[]
   /** Duration represents the duration of the chaos action */
@@ -516,6 +524,7 @@ export interface V1alpha1GCPChaosSpec {
    * Needed in disk-loss.
    * +ui:form:when=action=='disk-loss'
    * +optional
+   * +ui:form:required
    */
   deviceNames?: string[]
   /**
@@ -542,9 +551,15 @@ export interface V1alpha1GCPChaosSpec {
 }
 
 export interface V1alpha1PodHttpChaosPatchBodyAction {
-  /** Type represents the patch type, only support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently. */
+  /**
+   * Type represents the patch type, only support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.
+   * +kubebuilder:validation:Enum=JSON
+   */
   type?: string
-  /** Value is the patch contents. */
+  /**
+   * Value is the patch contents.
+   * +ui:form:multiline
+   */
   value?: string
 }
 
@@ -698,9 +713,15 @@ export interface V1alpha1HTTPChaosSpec {
   /**
    * Path is a rule to select target by uri path in http request.
    * +optional
+   * +ui:form:default=*
    */
   path?: string
-  /** Port represents the target port to be proxy of. */
+  /**
+   * Port represents the target port to be proxy of.
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:default=80
+   */
   port?: number
   /**
    * RemoteCluster represents the remote cluster where the chaos will be deployed
@@ -865,6 +886,9 @@ export interface V1alpha1IOChaosSpec {
    * refer to: https://www-numi.fnal.gov/offline_software/srt_public_context/WebDocs/Errors/unix_system_errors.html
    * +ui:form:when=action=='fault'
    * +optional
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=4294967295
    */
   errno?: number
   /**
@@ -896,6 +920,9 @@ export interface V1alpha1IOChaosSpec {
    * +optional
    * +kubebuilder:default=100
    * +kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100",message="percent field should be in 0-100"
+   * +ui:form:minimum=0
+   * +ui:form:maximum=100
+   * +ui:form:default=100
    */
   percent?: number
   /**
@@ -913,7 +940,10 @@ export interface V1alpha1IOChaosSpec {
    * +optional
    */
   value?: string
-  /** VolumePath represents the mount path of injected volume */
+  /**
+   * VolumePath represents the mount path of injected volume
+   * +kubebuilder:validation:MinLength=1
+   */
   volumePath?: string
 }
 
@@ -937,8 +967,10 @@ export interface V1alpha1JVMChaosSpec {
    */
   action?: V1alpha1JVMChaosAction
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   class?: string
   /**
@@ -950,11 +982,13 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * the CPU core number needs to use, only set it when action is stress
    * +optional
+   * +ui:form:when=action=='stress'
    */
   cpuCount?: number
   /**
    * the match database
    * default value is "", means match all database
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
    */
   database?: string
   /**
@@ -966,22 +1000,28 @@ export interface V1alpha1JVMChaosSpec {
    * the exception which needs to throw for action `exception`
    * or the exception message needs to throw in action `mysql`
    * +optional
+   * +ui:form:when=action=='exception'||action=='mysql'
    */
   exception?: string
   /**
    * the latency duration for action 'latency', unit ms
    * or the latency duration in action `mysql`
    * +optional
+   * +ui:form:when=action=='latency'||action=='mysql'
    */
   latency?: number
   /**
    * the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'
    * +optional
+   * +ui:form:when=action=='stress'
+   * +ui:form:enum=stack;heap
    */
   memType?: string
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   method?: string
   /**
@@ -990,7 +1030,12 @@ export interface V1alpha1JVMChaosSpec {
    * +kubebuilder:validation:Enum=one;all;fixed;fixed-percent;random-max-percent
    */
   mode?: V1alpha1SelectorMode
-  /** the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now */
+  /**
+   * the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
+   * +ui:form:required
+   * +ui:form:enum=5;8
+   */
   mysqlConnectorVersion?: string
   /**
    * byteman rule name, should be unique, and will generate one if not set
@@ -1002,6 +1047,7 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * the port of agent server, default 9277
    * +optional
+   * +ui:form:default=9277
    */
   port?: number
   /**
@@ -1012,11 +1058,16 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * the return value for action 'return'
    * +optional
+   * +ui:form:when=action=='return'
+   * +ui:form:required
    */
   returnValue?: string
   /**
    * the byteman rule's data for action 'ruleData'
    * +optional
+   * +ui:form:when=action=='ruleData'
+   * +ui:form:required
+   * +ui:form:multiline
    */
   ruleData?: string
   /** Selector is used to select pods that are used to inject chaos action. */
@@ -1025,11 +1076,13 @@ export interface V1alpha1JVMChaosSpec {
    * the match sql type
    * default value is "", means match all SQL type.
    * The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
    */
   sqlType?: string
   /**
    * the match table
    * default value is "", means match all table
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
    */
   table?: string
   /**
@@ -1086,6 +1139,8 @@ export interface V1alpha1FailKernRequest {
    * to learn more
    * +kubebuilder:validation:Maximum=2
    * +kubebuilder:validation:Minimum=0
+   * +ui:form:enum=0;1;2
+   * +ui:form:default=0
    */
   failtype?: number
   /**
@@ -1268,6 +1323,7 @@ export interface V1alpha1NetworkChaosSpec {
    * +optional
    * +kubebuilder:validation:Enum=to;from;both
    * +kubebuilder:default=to
+   * +ui:form:default=to
    */
   direction?: V1alpha1Direction
   /**
@@ -1343,188 +1399,327 @@ export interface V1alpha1ClockSpec {
    * the identifier of the particular clock on which to act.
    * More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
    * Muti clock ids should be split with ","
+   * +kubebuilder:validation:MinLength=1
    */
   'clock-ids-slice'?: string
-  /** the pid of target program. */
+  /**
+   * the pid of target program.
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
-  /** specifies the length of time offset. */
+  /**
+   * specifies the length of time offset.
+   * +ui:form:required
+   */
   'time-offset'?: string
 }
 
 export interface V1alpha1DiskFillSpec {
-  /** fill disk by fallocate */
+  /**
+   * fill disk by fallocate
+   * +ui:form:default=true
+   */
   'fill-by-fallocate'?: boolean
   /**
-   * specifies the location to fill data in. if path not provided,
-   * payload will read/write from/into a temp file, temp file will be deleted after writing
+   * By default, disk-read-payload reads from the root filesystem device.
+   * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+   * +kubebuilder:validation:MinLength=1
    */
   path?: string
   /**
-   * specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-   * K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
+   * Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
+   * +ui:form:required
    */
   size?: string
 }
 
 export interface V1alpha1DiskPayloadSpec {
   /**
-   * specifies the location to fill data in. if path not provided,
-   * payload will read/write from/into a temp file, temp file will be deleted after writing
+   * By default, disk-read-payload reads from the root filesystem device.
+   * The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+   * +kubebuilder:validation:MinLength=1
    */
   path?: string
-  /** specifies the number of process work on writing, default 1, only 1-255 is valid value */
+  /**
+   * Number of concurrent read or write processes. Specify a value from 1 to 255.
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=255
+   * +ui:form:default=1
+   */
   'payload-process-num'?: number
   /**
-   * specifies how many units of data will write into the file path. support unit: c=1, w=2, b=512, kB=1000,
-   * K=1024, MB=1000*1000, M=1024*1024, GB=1000*1000*1000, G=1024*1024*1024 BYTES. example : 1M | 512kB
+   * Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
+   * +ui:form:required
    */
   size?: string
 }
 
 export interface V1alpha1FileAppendSpec {
-  /** Count is the number of times to append the data. */
+  /**
+   * Count is the number of times to append the data.
+   * +kubebuilder:validation:Minimum=1
+   */
   count?: number
-  /** Data is the data for append. */
+  /**
+   * Data is the data for append.
+   * +ui:form:required
+   * +ui:form:multiline
+   */
   data?: string
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +ui:form:required
+   */
   'file-name'?: string
 }
 
 export interface V1alpha1FileCreateSpec {
-  /** DirName is the directory name to create or delete. */
+  /**
+   * DirName is the directory name to create or delete.
+   * +kubebuilder:validation:MinLength=1
+   */
   'dir-name'?: string
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +kubebuilder:validation:MinLength=1
+   */
   'file-name'?: string
 }
 
 export interface V1alpha1FileDeleteSpec {
-  /** DirName is the directory name to create or delete. */
+  /**
+   * DirName is the directory name to create or delete.
+   * +kubebuilder:validation:MinLength=1
+   */
   'dir-name'?: string
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +kubebuilder:validation:MinLength=1
+   */
   'file-name'?: string
 }
 
 export interface V1alpha1FileModifyPrivilegeSpec {
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +ui:form:required
+   */
   'file-name'?: string
-  /** Privilege is the file privilege to be set. */
+  /**
+   * Privilege is the file privilege to be set.
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=7777
+   */
   privilege?: number
 }
 
 export interface V1alpha1FileRenameSpec {
-  /** DestFile is the name to be renamed. */
+  /**
+   * DestFile is the name to be renamed.
+   * +ui:form:required
+   */
   'dest-file'?: string
-  /** SourceFile is the name need to be renamed. */
+  /**
+   * SourceFile is the name need to be renamed.
+   * +ui:form:required
+   */
   'source-file'?: string
 }
 
 export interface V1alpha1FileReplaceSpec {
-  /** DestStr is the destination string of the file. */
+  /**
+   * DestStr is the destination string of the file.
+   * +ui:form:required
+   */
   'dest-string'?: string
-  /** FileName is the name of the file to be created, modified, deleted, renamed, or appended. */
+  /**
+   * FileName is the name of the file to be created, modified, deleted, renamed, or appended.
+   * +ui:form:required
+   */
   'file-name'?: string
-  /** Line is the line number of the file to be replaced. */
+  /**
+   * Line is the line number of the file to be replaced.
+   * +ui:form:minimum=0
+   */
   line?: number
-  /** OriginStr is the origin string of the file. */
+  /**
+   * OriginStr is the origin string of the file.
+   * +ui:form:required
+   */
   'origin-string'?: string
 }
 
 export interface V1alpha1HTTPAbortSpec {
-  /** Code is a rule to select target by http status code in response */
+  /**
+   * Code is a rule to select target by http status code in response
+   * +kubebuilder:validation:MinLength=1
+   */
   code?: string
-  /** HTTP method */
+  /**
+   * HTTP method
+   * +kubebuilder:validation:MinLength=1
+   */
   method?: string
-  /** Match path of Uri with wildcard matches */
+  /**
+   * Match path of Uri with wildcard matches
+   * +kubebuilder:validation:MinLength=1
+   */
   path?: string
-  /** The TCP port that the target service listens on */
+  /**
+   * The TCP port that the target service listens on
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
+   */
   port?: number
   /** Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports */
   proxy_ports?: number[]
-  /** HTTP target: Request or Response */
+  /**
+   * HTTP target: Request or Response
+   * +ui:form:enum=Request;Response
+   */
   target?: string
 }
 
 export interface V1alpha1HTTPConfigSpec {
-  /** The config file path */
+  /**
+   * The config file path
+   * +ui:form:required
+   */
   file_path?: string
 }
 
 export interface V1alpha1HTTPDelaySpec {
-  /** Code is a rule to select target by http status code in response */
+  /**
+   * Code is a rule to select target by http status code in response
+   * +kubebuilder:validation:MinLength=1
+   */
   code?: string
   /** Delay represents the delay of the target request/response */
   delay?: string
-  /** HTTP method */
+  /**
+   * HTTP method
+   * +kubebuilder:validation:MinLength=1
+   */
   method?: string
-  /** Match path of Uri with wildcard matches */
+  /**
+   * Match path of Uri with wildcard matches
+   * +kubebuilder:validation:MinLength=1
+   */
   path?: string
-  /** The TCP port that the target service listens on */
+  /**
+   * The TCP port that the target service listens on
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
+   */
   port?: number
   /** Composed with one of the port of HTTP connection, we will only attack HTTP connection with port inside proxy_ports */
   proxy_ports?: number[]
-  /** HTTP target: Request or Response */
+  /**
+   * HTTP target: Request or Response
+   * +ui:form:enum=Request;Response
+   */
   target?: string
 }
 
 export interface V1alpha1HTTPRequestSpec {
-  /** The number of requests to send */
+  /**
+   * The number of requests to send
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   count?: number
   /** Enable connection pool */
   'enable-conn-pool'?: boolean
-  /** Request to send" */
+  /**
+   * Request to send"
+   * +ui:form:required
+   */
   url?: string
 }
 
 export interface V1alpha1JVMExceptionSpec {
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   class?: string
-  /** the exception which needs to throw for action `exception` */
+  /**
+   * the exception which needs to throw for action `exception`
+   * +ui:form:required
+   */
   exception?: string
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   method?: string
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
 
 export interface V1alpha1JVMGCSpec {
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
 
 export interface V1alpha1JVMLatencySpec {
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   class?: string
-  /** the latency duration for action 'latency', unit ms */
+  /**
+   * the latency duration for action 'latency', unit ms
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   latency?: number
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   method?: string
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
@@ -1533,6 +1728,7 @@ export interface V1alpha1PMJVMMySQLSpec {
   /**
    * the match database
    * default value is "", means match all database
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
    */
   database?: string
   /**
@@ -1543,46 +1739,68 @@ export interface V1alpha1PMJVMMySQLSpec {
   /**
    * The latency duration for action 'latency'
    * or the latency duration in action `mysql`
+   * +ui:form:minimum=0
    */
   latency?: number
-  /** the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now */
+  /**
+   * the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
+   * +ui:form:required
+   * +ui:form:enum=5;8
+   */
   mysqlConnectorVersion?: string
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
   /**
    * the match sql type
    * default value is "", means match all SQL type.
    * The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
    */
   sqlType?: string
   /**
    * the match table
    * default value is "", means match all table
+   * +ui:form:when=action=='mysql'||action=='jvm-mysql'
    */
   table?: string
 }
 
 export interface V1alpha1JVMReturnSpec {
   /**
-   * Java class
-   * +optional
+   * Target class. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   class?: string
   /**
-   * the method in Java class
-   * +optional
+   * Target method. Required for exception, latency and return.
+   * +kubebuilder:validation:Optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+   * +ui:form:required
    */
   method?: string
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
   /** the return value for action 'return' */
@@ -1590,79 +1808,159 @@ export interface V1alpha1JVMReturnSpec {
 }
 
 export interface V1alpha1JVMRuleDataSpec {
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
-  /** RuleData used to save the rule file's data, will use it when recover */
+  /**
+   * RuleData used to save the rule file's data, will use it when recover
+   * +ui:form:required
+   * +ui:form:multiline
+   */
   'rule-data'?: string
 }
 
 export interface V1alpha1JVMStressSpec {
-  /** the CPU core number need to use, only set it when action is stress */
+  /**
+   * the CPU core number need to use, only set it when action is stress
+   * +ui:form:minimum=0
+   */
   'cpu-count'?: number
-  /** the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap' */
+  /**
+   * the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'
+   * +ui:form:enum=heap;stack
+   */
   'mem-type'?: string
-  /** the pid of Java process which needs to attach */
+  /**
+   * the pid of Java process which needs to attach
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   pid?: number
   /**
-   * the port of agent server, default 9277
-   * +optional
+   * The agent server port. If omitted, chaosd uses 9288.
+   * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=65535
    */
   port?: number
 }
 
 export interface V1alpha1KafkaFillSpec {
-  /** The authentication mechanism of kafka client */
+  /**
+   * The authentication mechanism of kafka client
+   * +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
+   */
   authMechanism?: string
-  /** The path of server config */
+  /**
+   * The path of server config
+   * +ui:form:required
+   */
   configFile?: string
-  /** The host of kafka server */
+  /**
+   * The host of kafka server
+   * +ui:form:required
+   */
   host?: string
-  /** The max bytes to fill */
+  /**
+   * The max bytes to fill
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   maxBytes?: number
-  /** The size of each message */
+  /**
+   * The size of each message
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   messageSize?: number
   /** The password of kafka client */
   password?: string
-  /** The port of kafka server */
+  /**
+   * The port of kafka server
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=65535
+   */
   port?: number
-  /** The command to reload kafka config */
+  /**
+   * The command to reload kafka config
+   * +ui:form:required
+   * +ui:form:multiline
+   */
   reloadCommand?: string
-  /** The topic to attack */
+  /**
+   * The topic to attack
+   * +ui:form:required
+   */
   topic?: string
   /** The username of kafka client */
   username?: string
 }
 
 export interface V1alpha1KafkaFloodSpec {
-  /** The authentication mechanism of kafka client */
+  /**
+   * The authentication mechanism of kafka client
+   * +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
+   */
   authMechanism?: string
-  /** The host of kafka server */
+  /**
+   * The host of kafka server
+   * +ui:form:required
+   */
   host?: string
-  /** The size of each message */
+  /**
+   * The size of each message
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   messageSize?: number
   /** The password of kafka client */
   password?: string
-  /** The port of kafka server */
+  /**
+   * The port of kafka server
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=65535
+   */
   port?: number
-  /** The number of worker threads */
+  /**
+   * The number of worker threads
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   threads?: number
-  /** The topic to attack */
+  /**
+   * The topic to attack
+   * +ui:form:required
+   */
   topic?: string
   /** The username of kafka client */
   username?: string
 }
 
 export interface V1alpha1KafkaIOSpec {
-  /** The authentication mechanism of kafka client */
+  /**
+   * The authentication mechanism of kafka client
+   * +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
+   */
   authMechanism?: string
-  /** The path of server config */
+  /**
+   * The path of server config
+   * +ui:form:required
+   */
   configFile?: string
-  /** The host of kafka server */
+  /**
+   * The host of kafka server
+   * +ui:form:required
+   */
   host?: string
   /** Make kafka cluster non-readable */
   nonReadable?: boolean
@@ -1670,233 +1968,355 @@ export interface V1alpha1KafkaIOSpec {
   nonWritable?: boolean
   /** The password of kafka client */
   password?: string
-  /** The port of kafka server */
+  /**
+   * The port of kafka server
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=65535
+   */
   port?: number
-  /** The topic to attack */
+  /**
+   * The topic to attack
+   * +ui:form:required
+   */
   topic?: string
   /** The username of kafka client */
   username?: string
 }
 
 export interface V1alpha1NetworkBandwidthSpec {
-  /** +kubebuilder:validation:Minimum=1 */
+  /**
+   * Burst size in bytes.
+   * +kubebuilder:validation:Minimum=1
+   */
   buffer?: number
+  /** +ui:form:required */
   device?: string
   hostname?: string
   'ip-address'?: string
-  /** +kubebuilder:validation:Minimum=1 */
+  /**
+   * Queue limit in bytes.
+   * +kubebuilder:validation:Minimum=1
+   */
   limit?: number
+  /**
+   * Peak burst size in bytes. Requires peakrate.
+   * +kubebuilder:validation:Minimum=1
+   */
   minburst?: number
+  /**
+   * Peak rate in bits/s. Requires minburst.
+   * +kubebuilder:validation:Minimum=1
+   */
   peakrate?: number
+  /** Byte rate limit, e.g. 10mbps. */
   rate?: string
 }
 
 export interface V1alpha1NetworkCorruptSpec {
-  /** correlation is percentage (10 is 10%) */
-  correlation?: string
-  /** the network interface to impact */
-  device?: string
   /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
    */
+  correlation?: string
+  /**
+   * the network interface to impact
+   * +ui:form:required
+   */
+  device?: string
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
   /** only impact egress traffic to these IP addresses */
   'ip-address'?: string
-  /** only impact traffic using this IP protocol, supported: tcp, udp, icmp, all */
-  'ip-protocol'?: string
-  /** percentage of packets to corrupt (10 is 10%) */
-  percent?: string
   /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+   * +ui:form:enum=tcp;udp;icmp;all
+   * +ui:form:default=all
    */
+  'ip-protocol'?: string
+  /**
+   * percentage of packets to corrupt (10 is 10%)
+   * +ui:form:required
+   * +ui:form:default=1
+   */
+  percent?: string
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
 export interface V1alpha1NetworkDelaySpec {
-  /**
-   * only the packet which match the tcp flag can be accepted, others will be dropped.
-   * only set when the IPProtocol is tcp, used for partition.
-   */
+  /** The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp. */
   'accept-tcp-flags'?: string
-  /** correlation is percentage (10 is 10%) */
-  correlation?: string
-  /** the network interface to impact */
-  device?: string
   /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
    */
+  correlation?: string
+  /**
+   * the network interface to impact
+   * +ui:form:required
+   */
+  device?: string
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
   /** only impact egress traffic to these IP addresses */
   'ip-address'?: string
-  /** only impact traffic using this IP protocol, supported: tcp, udp, icmp, all */
-  'ip-protocol'?: string
-  /** jitter time, time units: ns, us (or µs), ms, s, m, h. */
-  jitter?: string
-  /** delay egress time, time units: ns, us (or µs), ms, s, m, h. */
-  latency?: string
   /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+   * +ui:form:enum=tcp;udp;icmp;all
+   * +ui:form:default=all
    */
+  'ip-protocol'?: string
+  /**
+   * jitter time, time units: ns, us (or µs), ms, s, m, h.
+   * +kubebuilder:validation:MinLength=1
+   */
+  jitter?: string
+  /**
+   * delay egress time, time units: ns, us (or µs), ms, s, m, h.
+   * +ui:form:required
+   */
+  latency?: string
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
 export interface V1alpha1NetworkDNSSpec {
-  /** map this host to specified IP */
+  /**
+   * map this host to specified IP
+   * +kubebuilder:validation:MinLength=1
+   */
   'dns-domain-name'?: string
-  /** map specified host to this IP address */
+  /**
+   * map specified host to this IP address
+   * +kubebuilder:validation:MinLength=1
+   */
   'dns-ip'?: string
-  /** update the DNS server in /etc/resolv.conf with this value */
+  /**
+   * update the DNS server in /etc/resolv.conf with this value
+   * +kubebuilder:validation:MinLength=1
+   */
   'dns-server'?: string
 }
 
 export interface V1alpha1NetworkDownSpec {
   /** The network interface to impact */
   device?: string
-  /** NIC down time, time units: ns, us (or µs), ms, s, m, h. */
+  /** Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30. */
   duration?: string
 }
 
 export interface V1alpha1NetworkDuplicateSpec {
-  /** correlation is percentage (10 is 10%) */
-  correlation?: string
-  /** the network interface to impact */
-  device?: string
   /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
    */
+  correlation?: string
+  /**
+   * the network interface to impact
+   * +ui:form:required
+   */
+  device?: string
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
   /** only impact egress traffic to these IP addresses */
   'ip-address'?: string
-  /** only impact traffic using this IP protocol, supported: tcp, udp, icmp, all */
-  'ip-protocol'?: string
-  /** percentage of packets to duplicate (10 is 10%) */
-  percent?: string
   /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+   * +ui:form:enum=tcp;udp;icmp;all
+   * +ui:form:default=all
    */
+  'ip-protocol'?: string
+  /**
+   * percentage of packets to duplicate (10 is 10%)
+   * +ui:form:required
+   * +ui:form:default=1
+   */
+  percent?: string
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
 export interface V1alpha1NetworkFloodSpec {
-  /** The number of seconds to run the iperf test */
+  /** Traffic duration, at least 10ms. A bare number means seconds. */
   duration?: string
-  /** Generate traffic to this IP address */
+  /**
+   * Generate traffic to this IP address
+   * +ui:form:required
+   */
   'ip-address'?: string
-  /** The number of iperf parallel client threads to run */
+  /**
+   * Parallel iperf streams. Defaults to 1.
+   * +kubebuilder:validation:Minimum=1
+   */
   parallel?: number
-  /** Generate traffic to this port on the IP address */
+  /**
+   * Generate traffic to this port on the IP address
+   * +ui:form:required
+   */
   port?: string
-  /** The speed of network traffic, allows bps, kbps, mbps, gbps, tbps unit. bps means bytes per second */
+  /** Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second. */
   rate?: string
 }
 
 export interface V1alpha1NetworkLossSpec {
-  /** correlation is percentage (10 is 10%) */
-  correlation?: string
-  /** the network interface to impact */
-  device?: string
   /**
-   * only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * correlation is percentage (10 is 10%)
+   * +kubebuilder:validation:MinLength=1
    */
+  correlation?: string
+  /**
+   * the network interface to impact
+   * +ui:form:required
+   */
+  device?: string
+  /** Destination ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'egress-port'?: string
   /** only impact traffic to these hostnames */
   hostname?: string
   /** only impact egress traffic to these IP addresses */
   'ip-address'?: string
-  /** only impact traffic using this IP protocol, supported: tcp, udp, icmp, all */
-  'ip-protocol'?: string
-  /** percentage of packets to loss (10 is 10%) */
-  percent?: string
   /**
-   * only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-   * it can only be used in conjunction with -p tcp or -p udp
+   * only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
+   * +ui:form:enum=tcp;udp;icmp;all
+   * +ui:form:default=all
    */
+  'ip-protocol'?: string
+  /**
+   * percentage of packets to loss (10 is 10%)
+   * +ui:form:required
+   * +ui:form:default=1
+   */
+  percent?: string
+  /** Source ports, e.g. 80,8001:8010. Requires TCP or UDP. */
   'source-port'?: string
 }
 
 export interface V1alpha1NetworkPartitionSpec {
   /**
-   * only the packet which match the tcp flag can be accepted, others will be dropped.
-   * only set when the IPProtocol is tcp, used for partition.
+   * Allow TCP packets with matching flags through the partition.
+   * If you set this field, set ip-protocol to tcp.
    */
   'accept-tcp-flags'?: string
-  /** the network interface to impact */
+  /**
+   * the network interface to impact
+   * +ui:form:required
+   */
   device?: string
   /**
-   * specifies the partition direction, values can be 'from', 'to'.
-   * 'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-   * 'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+   * Block incoming (from), outgoing (to), or both directions.
+   * +ui:form:required
+   * +ui:form:enum=to;from;both
+   * +ui:form:default=to
    */
   direction?: string
-  /** only impact traffic to these hostnames */
+  /** Hostnames to isolate. */
   hostname?: string
-  /** only impact egress traffic to these IP addresses */
+  /** IP addresses or CIDRs to isolate. */
   'ip-address'?: string
-  /** only impact egress traffic to these IP addresses */
+  /**
+   * Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
+   * +ui:form:enum=tcp;udp;icmp;all
+   * +ui:form:default=all
+   */
   'ip-protocol'?: string
 }
 
 export interface V1alpha1ProcessSpec {
-  /** the process name or the process ID */
+  /**
+   * the process name or the process ID
+   * +ui:form:required
+   */
   process?: string
-  /** the command to be run when recovering experiment */
+  /**
+   * the command to be run when recovering experiment
+   * +ui:form:multiline
+   */
   recoverCmd?: string
-  /** the signal number to send */
+  /**
+   * the signal number to send
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   signal?: number
 }
 
 export interface V1alpha1RedisCacheLimitSpec {
-  /** The adress of Redis server */
+  /**
+   * The adress of Redis server
+   * +ui:form:required
+   */
   addr?: string
-  /** The size of `maxmemory` */
+  /**
+   * Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
+   * +kubebuilder:validation:MinLength=1
+   */
   cacheSize?: string
   /** The password of Redis server */
   password?: string
-  /** Specifies maxmemory as a percentage of the original value */
+  /**
+   * Specifies maxmemory as a percentage of the original value
+   * +kubebuilder:validation:MinLength=1
+   */
   percent?: string
 }
 
 export interface V1alpha1RedisExpirationSpec {
-  /** The adress of Redis server */
+  /**
+   * The adress of Redis server
+   * +ui:form:required
+   */
   addr?: string
-  /** The expiration of the keys */
+  /**
+   * The expiration of the keys
+   * +ui:form:required
+   */
   expiration?: string
   /** The keys to be expired */
   key?: string
-  /** Additional options for `expiration` */
+  /**
+   * Additional options for `expiration`
+   * +ui:form:enum=XX;NX;GT;LT
+   */
   option?: string
   /** The password of Redis server */
   password?: string
 }
 
 export interface V1alpha1RedisPenetrationSpec {
-  /** The adress of Redis server */
+  /**
+   * The adress of Redis server
+   * +ui:form:required
+   */
   addr?: string
   /** The password of Redis server */
   password?: string
-  /** The number of requests to be sent */
+  /**
+   * The number of requests to be sent
+   * +ui:form:required
+   * +ui:form:minimum=1
+   */
   requestNum?: number
 }
 
 export interface V1alpha1RedisSentinelRestartSpec {
-  /** The adress of Redis server */
+  /**
+   * The adress of Redis server
+   * +ui:form:required
+   */
   addr?: string
-  /** The path of Sentinel conf */
+  /**
+   * The path of Sentinel conf
+   * +ui:form:required
+   */
   conf?: string
-  /** The control flag determines whether to flush config */
+  /** Save the Sentinel configuration before shutdown. Defaults to true in chaosd. */
   flushConfig?: boolean
   /** The password of Redis server */
   password?: string
@@ -1905,11 +2325,17 @@ export interface V1alpha1RedisSentinelRestartSpec {
 }
 
 export interface V1alpha1RedisSentinelStopSpec {
-  /** The adress of Redis server */
+  /**
+   * The adress of Redis server
+   * +ui:form:required
+   */
   addr?: string
-  /** The path of Sentinel conf */
+  /**
+   * The path of Sentinel conf
+   * +ui:form:required
+   */
   conf?: string
-  /** The control flag determines whether to flush config */
+  /** Save the Sentinel configuration before shutdown. Defaults to true in chaosd. */
   flushConfig?: boolean
   /** The password of Redis server */
   password?: string
@@ -1987,33 +2413,60 @@ export interface V1alpha1PhysicalMachineSelectorSpec {
 }
 
 export interface V1alpha1StressCPUSpec {
-  /** specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading. */
+  /**
+   * Target CPU load per worker, expressed as a percentage from 1 to 100.
+   * +ui:form:required
+   * +ui:form:minimum=1
+   * +ui:form:maximum=100
+   */
   load?: number
   /** extend stress-ng options */
   options?: string[]
-  /** specifies N workers to apply the stressor. */
+  /**
+   * Number of CPU workers to run. A negative value starts one worker per online CPU. Zero is invalid.
+   * +ui:form:required
+   */
   workers?: number
 }
 
 export interface V1alpha1StressMemorySpec {
-  /** extend stress-ng options */
-  options?: string[]
   /**
-   * specifies N bytes consumed per vm worker, default is the total available memory.
-   * One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB..
+   * Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
+   * +ui:form:required
    */
   size?: string
+  /**
+   * Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
+   * +kubebuilder:validation:MinLength=1
+   */
+  time?: string
+  /**
+   * Number of workers sharing the total allocation. Defaults to 1.
+   * +kubebuilder:validation:Minimum=1
+   */
+  workers?: number
 }
 
 export interface V1alpha1UserDefinedSpec {
-  /** The command to be executed when attack */
+  /**
+   * The command to be executed when attack
+   * +ui:form:required
+   * +ui:form:multiline
+   */
   attackCmd?: string
-  /** The command to be executed when recover */
+  /**
+   * The command to be executed when recover
+   * +ui:form:required
+   * +ui:form:multiline
+   */
   recoverCmd?: string
 }
 
 export interface V1alpha1VMSpec {
-  /** The name of the VM to be injected */
+  /**
+   * The name of the VM to be injected
+   * +ui:form:required
+   */
   'vm-name'?: string
 }
 
@@ -2047,7 +2500,7 @@ export interface V1alpha1PhysicalMachineChaosSpec {
    */
   'disk-write-payload'?: V1alpha1DiskPayloadSpec
   /**
-   * Duration represents the duration of the chaos action
+   * Optional experiment duration. If set, use a positive duration such as 30s.
    * +optional
    */
   duration?: string
@@ -2072,7 +2525,7 @@ export interface V1alpha1PhysicalMachineChaosSpec {
    */
   'file-modify'?: V1alpha1FileModifyPrivilegeSpec
   /**
-   * +ui:form:when=action=='file-create'
+   * +ui:form:when=action=='file-rename'
    * +optional
    */
   'file-rename'?: V1alpha1FileRenameSpec
@@ -2309,6 +2762,7 @@ export interface V1alpha1PodChaosSpec {
    * Value must be non-negative integer. The default value is zero that indicates delete immediately.
    * +optional
    * +kubebuilder:validation:Minimum=0
+   * +ui:form:when=action=='pod-kill'
    */
   gracePeriod?: number
   /**
@@ -2515,6 +2969,7 @@ export interface V1alpha1ChaosOnlyScheduleSpec {
   blockChaos?: V1alpha1BlockChaosSpec
   /**
    * +optional
+   * +kubebuilder:default=Forbid
    * +kubebuilder:validation:Enum=Forbid;Allow
    */
   concurrencyPolicy?: string
@@ -2546,6 +3001,7 @@ export interface V1alpha1ChaosOnlyScheduleSpec {
    * +optional
    * +nullable
    * +kubebuilder:validation:Minimum=0
+   * +kubebuilder:validation:ExclusiveMinimum=true
    */
   startingDeadlineSeconds?: number
   /** +optional */
@@ -6836,6 +7292,7 @@ export interface TypesSchedule {
 }
 
 export interface TypesScheduleDetail {
+  children_forbidden?: boolean
   created_at?: string
   experiment_uids?: string[]
   kind?: string
@@ -6928,6 +7385,7 @@ export interface CoreNode {
 }
 
 export interface CoreTopology {
+  forbidden?: boolean
   nodes?: CoreNode[]
 }
 
@@ -6978,6 +7436,11 @@ export interface StatusAllChaosStatus {
   injecting?: number
   paused?: number
   running?: number
+}
+
+export interface PkgDashboardApiserverCommonQueryNamespaces {
+  all: boolean
+  namespaces: string[]
 }
 
 export type DeleteArchivesParams = {
@@ -7075,6 +7538,13 @@ export type GetCommonPhysicalmachineLabelsParams = {
    * The physicalMachine's namespace list, split by ,
    */
   physicalMachineNamespaceList: string
+}
+
+export type GetCommonQueryKindsParams = {
+  /**
+   * Selected namespace, omitted for cluster-wide queries
+   */
+  namespace?: string
 }
 
 export type GetCommonRbacConfigParams = {
@@ -7325,6 +7795,10 @@ export type GetExperimentsStateParams = {
    * namespace
    */
   namespace?: string
+  /**
+   * filter by experiment kind
+   */
+  kind?: string
 }
 
 export type DeleteSchedulesParams = {

@@ -57,10 +57,9 @@ const Token = () => {
       Cookies.remove('access_token')
       Cookies.remove('refresh_token')
       Cookies.remove('expiry')
-    } else {
-      resetAPIAuthentication()
-      removeToken()
     }
+    resetAPIAuthentication()
+    removeToken()
 
     navigate('/dashboard')
   }

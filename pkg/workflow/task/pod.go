@@ -16,6 +16,7 @@
 package task
 
 import (
+	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -28,6 +29,9 @@ const (
 )
 
 func SpawnPodForTask(task v1alpha1.Task) (corev1.PodSpec, error) {
+	if task.Container == nil {
+		return corev1.PodSpec{}, errors.New("task container is required")
+	}
 	deepCopiedContainer := task.Container.DeepCopy()
 	if len(deepCopiedContainer.Resources.Limits) == 0 {
 		deepCopiedContainer.Resources.Limits.Cpu().SetMilli(1000)

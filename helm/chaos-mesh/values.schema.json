@@ -87,6 +87,12 @@
                     "properties": {
                         "enabled": {
                             "type": "boolean"
+                        },
+                        "existingClientSecret": {
+                            "type": "string"
+                        },
+                        "existingServerSecret": {
+                            "type": "string"
                         }
                     }
                 },
@@ -967,6 +973,9 @@
                     "type": "object"
                 }
             }
+        },
+        "skipCheckForRevision": {
+            "type": "integer"
         },
         "timezone": {
             "type": "string"

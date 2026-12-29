@@ -69,6 +69,7 @@ import type {
   CurlRequestForm,
   EventPageResponse,
   GetCommonRbacConfig200,
+  PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
   StatusAllChaosStatus,
   TypesArchive,
@@ -281,6 +282,19 @@ export const getPostCommonPodsResponseMock = (): TypesPod[] =>
     namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }))
+
+export const getGetCommonQueryKindsResponseMock = (): string[] =>
+  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
+
+export const getGetCommonQueryNamespacesResponseMock = (
+  overrideResponse: Partial<Extract<PkgDashboardApiserverCommonQueryNamespaces, object>> = {},
+): PkgDashboardApiserverCommonQueryNamespaces => ({
+  all: faker.datatype.boolean(),
+  namespaces: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+  ),
+  ...overrideResponse,
+})
 
 export const getGetCommonRbacConfigResponseMock = (): GetCommonRbacConfig200 => ({
   [faker.string.alphanumeric(5)]: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -1482,10 +1496,9 @@ export const getPostSchedulesResponseMock = (
         },
         'stress-mem': {
           ...{
-            options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-              faker.string.alpha({ length: { min: 10, max: 20 } }),
-            ),
             size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            workers: faker.number.int(),
           },
         },
         user_defined: {
@@ -2718,10 +2731,9 @@ export const getPostSchedulesResponseMock = (
               },
               'stress-mem': {
                 ...{
-                  options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-                    faker.string.alpha({ length: { min: 10, max: 20 } }),
-                  ),
                   size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                  workers: faker.number.int(),
                 },
               },
               user_defined: {
@@ -3822,10 +3834,9 @@ export const getPostSchedulesResponseMock = (
                   },
                   'stress-mem': {
                     ...{
-                      options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-                        faker.string.alpha({ length: { min: 10, max: 20 } }),
-                      ),
                       size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+                      workers: faker.number.int(),
                     },
                   },
                   user_defined: {
@@ -5252,6 +5263,7 @@ export const getDeleteSchedulesUidResponseMock = (
 export const getGetSchedulesUidResponseMock = (
   overrideResponse: Partial<Extract<TypesScheduleDetail, object>> = {},
 ): TypesScheduleDetail => ({
+  children_forbidden: faker.datatype.boolean(),
   created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
   experiment_uids: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
     faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5462,6 +5474,7 @@ export const getPostWorkflowsResponseMock = (
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
   status: faker.helpers.arrayElement(Object.values(CoreWorkflowStatus)),
   topology: {
+    forbidden: faker.datatype.boolean(),
     nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
       conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5518,6 +5531,7 @@ export const getGetWorkflowsUidResponseMock = (
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
   status: faker.helpers.arrayElement(Object.values(CoreWorkflowStatus)),
   topology: {
+    forbidden: faker.datatype.boolean(),
     nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
       conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5570,6 +5584,7 @@ export const getPutWorkflowsUidResponseMock = (
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
   status: faker.helpers.arrayElement(Object.values(CoreWorkflowStatus)),
   topology: {
+    forbidden: faker.datatype.boolean(),
     nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
       conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6632,10 +6647,9 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
       },
       'stress-mem': {
         ...{
-          options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-          ),
           size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          workers: faker.number.int(),
         },
       },
       user_defined: {
@@ -7713,10 +7727,9 @@ export const getPostWorkflowsRenderTaskHttpResponseMock = (
           },
           'stress-mem': {
             ...{
-              options: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() =>
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-              ),
               size: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              time: faker.string.alpha({ length: { min: 10, max: 20 } }),
+              workers: faker.number.int(),
             },
           },
           user_defined: {

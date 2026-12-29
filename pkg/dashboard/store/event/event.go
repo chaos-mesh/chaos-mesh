@@ -79,6 +79,7 @@ func (e *eventStore) ListByFilter(ctx context.Context, filter core.Filter) ([]*c
 }
 
 func listByFilter(statement *gorm.DB, filter core.Filter) ([]*core.Event, error) {
+	statement = restrictEvents(statement, filter.Scopes)
 	if statement.Dialector.Name() == "sqlite" {
 		start, err := sqliteTimeBound(filter.Start)
 		if err != nil {

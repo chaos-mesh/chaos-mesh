@@ -15,6 +15,7 @@
  *
  */
 import { type EventPageParams, useEventPage } from '@/api/events'
+import { isPrivilegeError } from '@/api/interceptors'
 import Loading from '@/mui-extends/Loading'
 import { useAuthStore } from '@/zustand/auth'
 import { Alert, Button, Grow, Typography } from '@mui/material'
@@ -22,6 +23,7 @@ import { useState } from 'react'
 
 import EventsTable from '@/components/EventsTable'
 import NotFound from '@/components/NotFound'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 function EventsForNamespace() {
@@ -31,12 +33,13 @@ function EventsForNamespace() {
     sort: 'created_at',
     order: 'desc',
   })
-  const { data, isPending, isFetching, isError, refetch } = useEventPage(params)
+  const { data, isPending, isFetching, isError, error, refetch } = useEventPage(params)
 
   if (isPending) {
     return <Loading />
   }
 
+  if (isPrivilegeError(error)) return <ReadError denied />
   if (isError) {
     return (
       <Alert

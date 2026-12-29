@@ -13,51 +13,66 @@
 // limitations under the License.
 //
 
-package chaosdaemon_test
+package chaosdaemon
 
 import (
 	"context"
-	"os/exec"
-	"runtime"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/go-logr/logr"
 	. "github.com/onsi/gomega"
 
-	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon"
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
-	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/test"
 	pb "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
-	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
-func Test_SetDNSServer_Enable(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("network namespaces require Linux")
+type fakeCRClient struct {
+	crclients.ContainerRuntimeInfoClient
+	pid uint32
+}
+
+func (f *fakeCRClient) GetPidFromContainerID(context.Context, string) (uint32, error) {
+	return f.pid, nil
+}
+
+func newTestDNSServer(t *testing.T, rootDir string, onOpen func(pid uint32, enterNS bool)) *DaemonServer {
+	t.Helper()
+
+	server := NewDaemonServerWithCRClient(&fakeCRClient{pid: 9527}, nil, logr.Discard())
+	server.containerRootOpener = func(pid uint32, enterNS bool) (*containerfs.Root, error) {
+		if onOpen != nil {
+			onOpen(pid, enterNS)
+		}
+		return containerfs.OpenDir(rootDir)
 	}
+	return server
+}
+
+func setupTestResolvConf(t *testing.T, content string) (rootDir, resolvPath, backupPath string) {
+	t.Helper()
 	g := NewWithT(t)
 
-	type mockCmd struct {
-		cmd  string
-		args []string
-	}
-	var executedCommands []mockCmd
+	rootDir = t.TempDir()
+	etcDir := filepath.Join(rootDir, "etc")
+	g.Expect(os.MkdirAll(etcDir, 0o755)).To(Succeed())
 
-	mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
-		executedCommands = append(executedCommands, mockCmd{cmd, args})
-		return exec.Command("echo", "mock command")
-	})
+	resolvPath = filepath.Join(etcDir, "resolv.conf")
+	backupPath = resolvPath + ".chaos.bak"
+	g.Expect(os.WriteFile(resolvPath, []byte(content), 0o644)).To(Succeed())
+	return rootDir, resolvPath, backupPath
+}
 
-	mock.With("MockContainerdClient", &test.MockClient{})
+func Test_SetDNSServer_Enable(t *testing.T) {
+	g := NewWithT(t)
 
-	crc, err := crclients.CreateContainerRuntimeInfoClient(&crclients.CrClientConfig{
-		Runtime: crclients.ContainerRuntimeContainerd,
-	})
-	g.Expect(err).NotTo(HaveOccurred())
+	initialContent := "# nameserver 9.9.9.9\nnameserver 1.1.1.1\n  nameserver\t8.8.8.8\nnameserver_custom 2.2.2.2\noptions ndots:5\n"
+	rootDir, resolvPath, backupPath := setupTestResolvConf(t, initialContent)
+	server := newTestDNSServer(t, rootDir, nil)
 
-	server := chaosdaemon.NewDaemonServerWithCRClient(crc, nil, logr.Discard())
-
-	res, err := server.SetDNSServer(context.TODO(), &pb.SetDNSServerRequest{
+	res, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
 		ContainerId: "containerd://foo",
 		DnsServer:   "8.6.4.2",
 		Enable:      true,
@@ -66,10 +81,72 @@ func Test_SetDNSServer_Enable(t *testing.T) {
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(res).NotTo(BeNil())
 
-	g.Expect(executedCommands).To(Equal([]mockCmd{
-		{cmd: "sh", args: []string{"-c", "ls /etc/resolv.conf.chaos.bak || cp /etc/resolv.conf /etc/resolv.conf.chaos.bak"}},
-		{cmd: "sh", args: []string{"-c", "cp /etc/resolv.conf /etc/resolv_conf_dnschaos_temp && sed -i 's/.*nameserver.*/nameserver 8.6.4.2/' /etc/resolv_conf_dnschaos_temp && cat /etc/resolv_conf_dnschaos_temp > /etc/resolv.conf && rm /etc/resolv_conf_dnschaos_temp"}},
-	}))
+	modifiedContent, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	expectedContent := "# nameserver 9.9.9.9\nnameserver 8.6.4.2\nnameserver 8.6.4.2\nnameserver_custom 2.2.2.2\noptions ndots:5\n"
+	g.Expect(string(modifiedContent)).To(Equal(expectedContent))
+
+	backupContent, err := os.ReadFile(backupPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(backupContent)).To(Equal(initialContent))
+}
+
+func Test_SetDNSServer_Enable_PrependWhenNoNameserver(t *testing.T) {
+	g := NewWithT(t)
+
+	initialContent := "# nameserver 1.1.1.1\nsearch default.svc.cluster.local\noptions ndots:5\n"
+	rootDir, resolvPath, backupPath := setupTestResolvConf(t, initialContent)
+	server := newTestDNSServer(t, rootDir, nil)
+
+	res, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
+		ContainerId: "containerd://foo",
+		DnsServer:   "8.6.4.2",
+		Enable:      true,
+		EnterNS:     false,
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(res).NotTo(BeNil())
+
+	modifiedContent, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	expectedContent := "nameserver 8.6.4.2\n# nameserver 1.1.1.1\nsearch default.svc.cluster.local\noptions ndots:5\n"
+	g.Expect(string(modifiedContent)).To(Equal(expectedContent))
+
+	backupContent, err := os.ReadFile(backupPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(backupContent)).To(Equal(initialContent))
+}
+
+func Test_SetDNSServer_Enable_TwicePreservesBackup(t *testing.T) {
+	g := NewWithT(t)
+
+	initialContent := "nameserver 1.1.1.1\noptions ndots:5\n"
+	rootDir, resolvPath, backupPath := setupTestResolvConf(t, initialContent)
+	server := newTestDNSServer(t, rootDir, nil)
+
+	_, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
+		ContainerId: "containerd://foo",
+		DnsServer:   "8.6.4.2",
+		Enable:      true,
+		EnterNS:     false,
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+
+	_, err = server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
+		ContainerId: "containerd://foo",
+		DnsServer:   "9.9.9.9",
+		Enable:      true,
+		EnterNS:     false,
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+
+	modifiedContent, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(modifiedContent)).To(Equal("nameserver 9.9.9.9\noptions ndots:5\n"))
+
+	backupContent, err := os.ReadFile(backupPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(backupContent)).To(Equal(initialContent))
 }
 
 func Test_SetDNSServer_Enable_InvalidIP(t *testing.T) {
@@ -77,59 +154,32 @@ func Test_SetDNSServer_Enable_InvalidIP(t *testing.T) {
 
 	cases := []string{"", "127.0.0.b", " 127.0.0.1", "127.0.0.1 ", ":g:1", "127.0.0.1;"}
 
-	mock.With("MockProcessBuild", func(_ context.Context, _ string, _ ...string) *exec.Cmd {
-		g.Fail("no process should be executed")
-		return exec.Command("echo", "mock command")
+	server := newTestDNSServer(t, t.TempDir(), func(uint32, bool) {
+		g.Fail("container root should not be opened for invalid DNS server IP")
 	})
-
-	mock.With("MockContainerdClient", &test.MockClient{})
-
-	crc, err := crclients.CreateContainerRuntimeInfoClient(&crclients.CrClientConfig{
-		Runtime: crclients.ContainerRuntimeContainerd,
-	})
-	g.Expect(err).NotTo(HaveOccurred())
-
-	server := chaosdaemon.NewDaemonServerWithCRClient(crc, nil, logr.Discard())
 
 	for _, tc := range cases {
-		res, err := server.SetDNSServer(context.TODO(), &pb.SetDNSServerRequest{
+		res, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
 			ContainerId: "containerd://foo",
 			DnsServer:   tc,
 			Enable:      true,
 			EnterNS:     false,
 		})
-		g.Expect(err).To(Equal(chaosdaemon.ErrInvalidDNSServer))
+		g.Expect(err).To(Equal(ErrInvalidDNSServer))
 		g.Expect(res).To(BeNil())
 	}
 }
 
 func Test_SetDNSServer_Disable(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("network namespaces require Linux")
-	}
 	g := NewWithT(t)
 
-	type mockCmd struct {
-		cmd  string
-		args []string
-	}
-	var executedCommands []mockCmd
+	initialContent := "nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions ndots:5\n"
+	rootDir, resolvPath, backupPath := setupTestResolvConf(t, "nameserver 8.6.4.2\noptions ndots:5\n")
+	g.Expect(os.WriteFile(backupPath, []byte(initialContent), 0o644)).To(Succeed())
 
-	mock.With("MockProcessBuild", func(_ context.Context, cmd string, args ...string) *exec.Cmd {
-		executedCommands = append(executedCommands, mockCmd{cmd, args})
-		return exec.Command("echo", "mock command")
-	})
+	server := newTestDNSServer(t, rootDir, nil)
 
-	mock.With("MockContainerdClient", &test.MockClient{})
-
-	crc, err := crclients.CreateContainerRuntimeInfoClient(&crclients.CrClientConfig{
-		Runtime: crclients.ContainerRuntimeContainerd,
-	})
-	g.Expect(err).NotTo(HaveOccurred())
-
-	server := chaosdaemon.NewDaemonServerWithCRClient(crc, nil, logr.Discard())
-
-	res, err := server.SetDNSServer(context.TODO(), &pb.SetDNSServerRequest{
+	res, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
 		ContainerId: "containerd://foo",
 		DnsServer:   "",
 		Enable:      false,
@@ -138,7 +188,86 @@ func Test_SetDNSServer_Disable(t *testing.T) {
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(res).NotTo(BeNil())
 
-	g.Expect(executedCommands).To(Equal([]mockCmd{
-		{cmd: "sh", args: []string{"-c", "ls /etc/resolv.conf.chaos.bak && cat /etc/resolv.conf.chaos.bak > /etc/resolv.conf || true"}},
-	}))
+	restoredContent, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(restoredContent)).To(Equal(initialContent))
+
+	_, err = os.Stat(backupPath)
+	g.Expect(os.IsNotExist(err)).To(BeTrue())
+}
+
+func Test_SetDNSServer_Disable_IdempotentWithoutBackup(t *testing.T) {
+	g := NewWithT(t)
+
+	initialContent := "nameserver 1.1.1.1\noptions ndots:5\n"
+	rootDir, resolvPath, _ := setupTestResolvConf(t, initialContent)
+	server := newTestDNSServer(t, rootDir, nil)
+
+	res, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
+		ContainerId: "containerd://foo",
+		Enable:      false,
+		EnterNS:     false,
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(res).NotTo(BeNil())
+
+	content, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(content)).To(Equal(initialContent))
+}
+
+func Test_SetDNSServer_EnterNS(t *testing.T) {
+	g := NewWithT(t)
+
+	initialContent := "nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions ndots:5\n"
+	rootDir, resolvPath, backupPath := setupTestResolvConf(t, initialContent)
+
+	var seenCalls []struct {
+		pid     uint32
+		enterNS bool
+	}
+	server := newTestDNSServer(t, rootDir, func(pid uint32, enterNS bool) {
+		seenCalls = append(seenCalls, struct {
+			pid     uint32
+			enterNS bool
+		}{pid: pid, enterNS: enterNS})
+	})
+
+	res, err := server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
+		ContainerId: "containerd://foo",
+		DnsServer:   "8.6.4.2",
+		Enable:      true,
+		EnterNS:     true,
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(res).NotTo(BeNil())
+
+	modifiedContent, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(modifiedContent)).To(Equal("nameserver 8.6.4.2\nnameserver 8.6.4.2\noptions ndots:5\n"))
+
+	backupContent, err := os.ReadFile(backupPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(backupContent)).To(Equal(initialContent))
+
+	res, err = server.SetDNSServer(context.Background(), &pb.SetDNSServerRequest{
+		ContainerId: "containerd://foo",
+		Enable:      false,
+		EnterNS:     true,
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(res).NotTo(BeNil())
+
+	restoredContent, err := os.ReadFile(resolvPath)
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(string(restoredContent)).To(Equal(initialContent))
+
+	_, err = os.Stat(backupPath)
+	g.Expect(os.IsNotExist(err)).To(BeTrue())
+
+	g.Expect(seenCalls).To(HaveLen(2))
+	for _, call := range seenCalls {
+		g.Expect(call.pid).To(Equal(uint32(9527)))
+		g.Expect(call.enterNS).To(BeTrue())
+	}
 }

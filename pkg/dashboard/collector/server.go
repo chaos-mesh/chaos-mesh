@@ -160,13 +160,16 @@ func NewServer(
 	return s, s.Manager.GetClient(), s.Manager.GetAPIReader(), s.Manager.GetScheme()
 }
 
-// Register starts collectors manager.
-func Register(ctx context.Context, s *Server) {
+// Register starts the collector and closes the returned channel when it stops.
+func Register(ctx context.Context, s *Server) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		s.logger.Info("Starting collector")
 		if err := s.Manager.Start(ctx); err != nil {
 			s.logger.Error(err, "could not start collector")
 			os.Exit(1)
 		}
 	}()
+	return done
 }

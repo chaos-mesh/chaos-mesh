@@ -1,6 +1,6 @@
 module github.com/chaos-mesh/chaos-mesh/test/cmd/e2e_helper
 
-go 1.27.3
+go 1.27.5
 
 require github.com/containerd/cgroups/v3 v3.0.5
 

@@ -28,6 +28,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
@@ -144,42 +145,54 @@ var _ = Describe("JVM rule lifecycle", func() {
 	})
 
 	It("copies Byteman jars before applying the rule in the network namespace", func(ctx SpecContext) {
+		containerRoot := GinkgoT().TempDir()
+		var openedPID uint32
+		var openedEnterNS bool
+		server.containerRootOpener = func(pid uint32, enterNS bool) (*containerfs.Root, error) {
+			openedPID = pid
+			openedEnterNS = enterNS
+			return containerfs.OpenDir(containerRoot)
+		}
+
 		lib := filepath.Join(bytemanHome, "lib")
-		Expect(os.Mkdir(lib, 0700)).To(Succeed())
+		Expect(os.Mkdir(lib, 0o700)).To(Succeed())
 		jars := []string{"byteman.jar", "byteman-helper.jar", "chaos-agent.jar"}
 		for _, jar := range jars {
-			Expect(os.WriteFile(filepath.Join(lib, jar), []byte(jar), 0600)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(lib, jar), []byte(jar), 0o600)).To(Succeed())
 		}
 		req := &pb.InstallJVMRulesRequest{ContainerId: "runtime-id", Port: 9091, Rule: rule, EnterNS: true}
 		_, err := server.InstallJVMRules(ctx, req)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(commands).To(HaveLen(7))
-		Expect(commands[0]).To(Equal("mkdir -p " + lib + "/"))
-		for i, jar := range jars {
-			Expect(commands[i+1]).To(Equal("cat > /usr/local/byteman/lib/" + jar))
+		Expect(openedPID).To(Equal(uint32(90_000_000)))
+		Expect(openedEnterNS).To(BeTrue())
+		for _, jar := range jars {
+			Expect(os.ReadFile(filepath.Join(containerRoot, "usr/local/byteman/lib", jar))).To(Equal([]byte(jar)))
 		}
-		Expect(commands[4]).To(HavePrefix(install))
-		Expect(commands[5]).To(Equal(submitHelper + filepath.Join(lib, "byteman-helper.jar")))
-		Expect(commands[6]).To(HavePrefix(submitRule))
+		info, err := os.Stat(filepath.Join(containerRoot, lib))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(info.IsDir()).To(BeTrue())
+		Expect(commands).To(HaveLen(3))
+		Expect(commands[0]).To(HavePrefix(install))
+		Expect(commands[1]).To(Equal(submitHelper + filepath.Join(lib, "byteman-helper.jar")))
+		Expect(commands[2]).To(HavePrefix(submitRule))
 		Expect(namespaced).To(Equal([]string{
-			"-p /proc/90000000/ns/pid -m /proc/90000000/ns/mnt",
-			"-p /proc/90000000/ns/pid -m /proc/90000000/ns/mnt",
-			"-p /proc/90000000/ns/pid -m /proc/90000000/ns/mnt",
-			"-p /proc/90000000/ns/pid -m /proc/90000000/ns/mnt",
 			"-n /proc/90000000/ns/net",
 			"-n /proc/90000000/ns/net",
 		}))
 
 		commands = nil
-		failAt, message = "cat > ", "copy failed"
+		Expect(os.Remove(filepath.Join(lib, "chaos-agent.jar"))).To(Succeed())
 		_, err = server.InstallJVMRules(ctx, req)
-		Expect(err).To(MatchError(ContainSubstring(message)))
-		Expect(commands).To(HaveLen(2))
+		Expect(err).To(MatchError(ContainSubstring("copy file to /usr/local/byteman/lib/chaos-agent.jar")))
+		Expect(commands).To(BeEmpty())
+
 		commands = nil
-		failAt, message = "mkdir -p ", "mkdir failed"
+		server.containerRootOpener = func(uint32, bool) (*containerfs.Root, error) {
+			return nil, errors.New("open root failed")
+		}
 		_, err = server.InstallJVMRules(ctx, req)
-		Expect(err).To(MatchError(ContainSubstring(message)))
-		Expect(commands).To(HaveLen(1))
+		Expect(err).To(MatchError(ContainSubstring("open root failed")))
+		Expect(commands).To(BeEmpty())
 	})
 
 	It("rejects missing setup and propagates a fatal agent installation error", func(ctx SpecContext) {

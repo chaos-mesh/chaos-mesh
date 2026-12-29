@@ -15,6 +15,7 @@
  *
  */
 import { useEventList } from '@/api/events'
+import { retryRead } from '@/api/interceptors'
 import Loading from '@/mui-extends/Loading'
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
@@ -38,6 +39,7 @@ import { useNavigate, useParams } from 'react-router'
 
 import EventsTimeline from '@/components/EventsTimeline'
 import ObjectConfiguration from '@/components/ObjectConfiguration'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
@@ -50,12 +52,25 @@ export default function Single() {
 
   const { setConfirm, setAlert } = useComponentActions()
 
-  const { data: experiment, isLoading: isLoading1, refetch } = useGetExperimentsUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useEventList({ object_id: uuid, limit: 999 })
-  const loading = isLoading1 || isLoading2
+  const {
+    data: experiment,
+    isLoading: loading,
+    error,
+    refetch,
+  } = useGetExperimentsUid(uuid!, { query: { retry: retryRead } })
+  const { data: events, error: eventError } = useEventList(
+    { object_id: uuid, limit: 999, namespace: experiment?.namespace },
+    !!experiment?.namespace,
+  )
+
   const { mutateAsync: deleteExperiments } = useDeleteExperimentsUid()
   const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
   const { mutateAsync: startExperiments } = usePutExperimentsStartUid()
+
+  if (error) return <ReadError error={error} />
+  if (!loading && !experiment) {
+    return <Alert severity="warning">{i18n('experiments.notFound')}</Alert>
+  }
 
   const handleSelect = (action: string) => () => {
     switch (action) {
@@ -172,7 +187,11 @@ export default function Single() {
 
             <Grid container>
               <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                {eventError ? (
+                  <ReadError error={eventError} />
+                ) : (
+                  events && <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                )}
               </Grid>
               <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
                 <Paper sx={{ height: 600, p: 0 }}>

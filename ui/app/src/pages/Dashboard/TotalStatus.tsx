@@ -14,6 +14,7 @@
  * limitations under the License.
  *
  */
+import { retryRead } from '@/api/interceptors'
 import { useGetExperimentsState } from '@/openapi'
 import type { StatusAllChaosStatus } from '@/openapi/index.schemas'
 import { Box, BoxProps } from '@mui/material'
@@ -23,6 +24,7 @@ import { ComputedDatum, PieTooltipProps, ResponsivePie } from '@nivo/pie'
 import { type IntlShape, useIntl } from 'react-intl'
 
 import NotFound from '@/components/NotFound'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 interface SingleData {
@@ -32,9 +34,11 @@ interface SingleData {
 }
 
 function useGetState(intl: IntlShape) {
-  const { data } = useGetExperimentsState()
+  const { data, error, isLoading } = useGetExperimentsState(undefined, { query: { retry: retryRead } })
 
   return {
+    error,
+    isLoading,
     data: (Object.entries(data ?? {}) as [keyof StatusAllChaosStatus, number][]).map(([k, v]) => ({
       id: k,
       label: i18n(`status.${k}`, intl),
@@ -62,7 +66,9 @@ const TotalStatus: ReactFCWithChildren<BoxProps> = (props) => {
     </Box>
   )
 
-  const { data } = useGetState(intl)
+  const { data, error, isLoading } = useGetState(intl)
+  if (error) return <ReadError error={error} />
+  if (isLoading) return null
 
   return (
     <Box {...props}>

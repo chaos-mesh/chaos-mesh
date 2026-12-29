@@ -250,25 +250,25 @@ func (s *Service) findScheduleInCluster(c *gin.Context, kubeCli client.Client, r
 		Namespace:     sch.Namespace,
 		LabelSelector: selector,
 	})
-	if err != nil {
-		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
-
+	denied := apierrors.IsForbidden(err)
+	if err != nil && !denied {
+		u.SetAPImachineryError(c, err)
 		return nil
 	}
-
-	items := chaosList.GetItems()
-	for _, item := range items {
-		UIDList = append(UIDList, string(item.GetUID()))
+	if !denied {
+		for _, item := range chaosList.GetItems() {
+			UIDList = append(UIDList, string(item.GetUID()))
+		}
 	}
-
 	return &apiservertypes.ScheduleDetail{
-		Namespace:      sch.Namespace,
-		Name:           sch.Name,
-		Kind:           string(sch.Spec.Type),
-		UID:            string(sch.UID),
-		Created:        sch.CreationTimestamp.Format(time.RFC3339),
-		Status:         status.GetScheduleStatus(*sch),
-		ExperimentUIDs: UIDList,
+		Namespace:         sch.Namespace,
+		Name:              sch.Name,
+		Kind:              string(sch.Spec.Type),
+		UID:               string(sch.UID),
+		Created:           sch.CreationTimestamp.Format(time.RFC3339),
+		Status:            status.GetScheduleStatus(*sch),
+		ExperimentUIDs:    UIDList,
+		ChildrenForbidden: denied,
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{
 				APIVersion: gvk.GroupVersion().String(),

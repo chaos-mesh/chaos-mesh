@@ -16,7 +16,14 @@
  */
 import ts from 'typescript'
 
-import { cleanMarkers, getUIFormWhen, isUIFormIgnore } from './utils.js'
+import {
+  cleanMarkers,
+  getUIFormDefault,
+  getUIFormEnum,
+  getUIFormRules,
+  getUIFormWhen,
+  isUIFormIgnore,
+} from './utils.js'
 
 const { factory } = ts
 
@@ -50,255 +57,121 @@ export function typeTextToFieldType(type) {
   }
 }
 
-/**
- * Convert typescript internal type to form field's intial value.
- *
- * @param {string} type
- * @return {ts.StringLiteral|ts.ArrayLiteralExpression|ts.ObjectLiteralExpression|ts.NumericLiteral|null}
- */
+// A blank input is omitted on submit. Neither zero nor false means unset.
 export function typeTextToInitialValue(type) {
-  switch (type) {
-    case 'string':
-      return factory.createStringLiteral('')
-    case 'number':
-      return factory.createNumericLiteral(0)
-    case 'boolean':
-      return factory.createFalse()
-    case 'string[]':
-    case 'number[]':
-      return factory.createArrayLiteralExpression()
-    case 'string[][]':
-    case '{[key: string]: string}':
-    case '{ [key: string]: string }':
-    case '{[key: string]: string[]}':
-    case '{ [key: string]: string[] }':
-      return factory.createObjectLiteralExpression()
+  switch (typeTextToFieldType(type)) {
+    case 'label':
+    case 'numbers':
+      return []
+    case 'text-text':
+    case 'text-label':
+      return {}
     default:
-      throw new Error(`Unsupported type: ${type}`)
+      return ''
   }
 }
 
-/**
- * Generate form field.
- *
- * @export
- * @param {string} identifier
- * @param {any} type
- * @param {string} comment
- * @param {ts.Expression[]} objs - usually an empty array
- * @param {ts.SourceFile} sourceFile
- * @param {ts.TypeChecker} checker
- * @return {ts.ObjectLiteralExpression}
- */
-export function nodeToField(identifier, type, comment, objs, sourceFile, checker) {
-  // Handle TypeReference.
-  if (type.kind === ts.SyntaxKind.TypeReference) {
-    return typeReferenceToObjectLiteralExpression(identifier, type, comment, objs, sourceFile, checker)
+function enumItems(comment, schema, label) {
+  const annotated = getUIFormEnum(comment)
+  if (!annotated.length) return schema.enum
+  const items = schema.type === 'integer' || schema.type === 'number' ? annotated.map(Number) : annotated
+  if (items.some((v) => Number.isNaN(v) || (schema.enum && !schema.enum.includes(v)))) {
+    throw new Error(`Invalid enum for ${label}: ${items.join(', ')}`)
   }
-
-  return _nodeToField(identifier, type, comment, sourceFile)
+  return items
 }
 
-/**
- * TypeReference to ObjectLiteralExpression.
- *
- * @param {string} identifier
- * @param {ts.TypeReference} typeRef
- * @param {string} comment
- * @param {ts.Expression[]} objs - usually an empty array
- * @param {ts.SourceFile} sourceFile
- * @param {ts.TypeChecker} checker
- * @param {object} options
- * @param {boolean} [options.multiple] - if true, the field is an array
- */
-function typeReferenceToObjectLiteralExpression(
-  identifier,
-  typeRef,
-  comment,
-  objs,
-  sourceFile,
-  checker,
-  options = { multiple: false },
-) {
-  const type = checker.getTypeAtLocation(typeRef)
+function literalItems(type) {
+  // TypeScript collapses a one-member union to a single literal.
+  const variants = type.isUnion() ? type.types : [type]
+  if (variants.every((v) => v.isStringLiteral() || v.isNumberLiteral())) {
+    return variants.map((v) => v.value)
+  }
+}
+
+// Resolve each property against its own parent, including repeated names
+// such as port in different physical machine actions.
+export function fieldData(node, parent, checker) {
+  const label = node.name.text
+  const comment = node.jsDoc?.[0]?.comment ?? ''
+  const schema = parent.properties?.[label]
+  if (!schema) throw new Error(`Missing CRD property for ${node.parent.name.text}.${label}`)
+
   const when = getUIFormWhen(comment)
-
-  // Indicate that the type is a type alias.
-  if (type.aliasSymbol) {
-    if (type.types) {
-      return _nodeToEnumField(identifier, type.types, comment)
-    }
-
-    return _nodeToField(identifier, type.aliasSymbol.declarations[0].type, comment, sourceFile)
+  const rules = {
+    ...getUIFormRules(comment, schema, label),
+    ...(when && { when }),
+    ...(parent.required?.includes(label) && { required: true }),
+  }
+  const multiple = ts.isArrayTypeNode(node.type)
+  const element = multiple ? node.type.elementType : node.type
+  const type = checker.getTypeAtLocation(element)
+  const definition = ts.isTypeReferenceNode(element) && type.symbol?.declarations?.find(ts.isInterfaceDeclaration)
+  if (definition) {
+    const children = definition.members
+      .filter((member) => !isUIFormIgnore(member.jsDoc?.[0]?.comment ?? ''))
+      .map((member) => fieldData(member, multiple ? schema.items : schema, checker))
+    return { field: 'ref', label, ...(multiple && { multiple }), children, ...rules }
   }
 
-  if (type.symbol) {
-    type.symbol.members.forEach((val) => {
-      const { escapedName, valueDeclaration: declaration } = val
-      if (escapedName === '__index') {
-        return
-      }
-
-      const comment = (declaration.jsDoc && declaration.jsDoc[0].comment) ?? ''
-      if (isUIFormIgnore(comment)) {
-        return
-      }
-
-      if (ts.isTypeReferenceNode(declaration.type)) {
-        objs.push(
-          typeReferenceToObjectLiteralExpression(escapedName, declaration.type, comment, [], sourceFile, checker),
-        )
-
-        return
-      }
-
-      // Handle non-primritive array, e.g. `V1alpha1Frame[]`.
-      if (ts.isArrayTypeNode(declaration.type) && ts.isTypeReferenceNode(declaration.type.elementType)) {
-        objs.push(
-          typeReferenceToObjectLiteralExpression(
-            escapedName,
-            declaration.type.elementType,
-            comment,
-            [],
-            sourceFile,
-            checker,
-            { multiple: true },
-          ),
-        )
-
-        return
-      }
-
-      objs.push(_nodeToField(escapedName, declaration.type, comment, sourceFile))
-    })
+  // Orval represents []byte as number[], but the CRD expects base64 text.
+  const bytes = schema.format === 'byte' && schema.type === 'string'
+  const choices = enumItems(comment, schema.items ?? schema, label)
+  const items = choices ?? literalItems(type)
+  let typeText = (type.aliasSymbol?.declarations[0].type ?? node.type).getText()
+  if (bytes) typeText = 'string'
+  if (items) {
+    const scalar = typeof items[0]
+    typeText = multiple ? scalar + '[]' : scalar
   }
 
-  // Create a ref field.
-  //
-  // {
-  //   field: 'ref',
-  //   label: '',
-  //   children: []
-  // }
-  return factory.createObjectLiteralExpression(
-    [
-      factory.createPropertyAssignment(factory.createIdentifier('field'), factory.createStringLiteral('ref')),
-      factory.createPropertyAssignment(factory.createIdentifier('label'), factory.createStringLiteral(identifier)),
-      ...(options.multiple
-        ? [factory.createPropertyAssignment(factory.createIdentifier('multiple'), factory.createTrue())]
-        : []),
-      factory.createPropertyAssignment(
-        factory.createIdentifier('children'),
-        factory.createArrayLiteralExpression(objs, true),
-      ),
-      ...(when
-        ? [factory.createPropertyAssignment(factory.createIdentifier('when'), factory.createStringLiteral(when))]
-        : []),
-    ],
-    true,
-  )
-}
-
-/**
- * Generate atomic form field.
- *
- * @param {string} identifier
- * @param {ts.Declaration} type
- * @param {string} comment
- * @param {ts.SourceFile} sourceFile
- * @return {ts.ObjectLiteralExpression}
- */
-function _nodeToField(identifier, type, comment, sourceFile) {
-  const typeText = type.getText(sourceFile)
-  const when = getUIFormWhen(comment)
-
-  const properties = [
-    ..._genBaseFieldElements(identifier, typeText, comment),
-    ...(when
-      ? [factory.createPropertyAssignment(factory.createIdentifier('when'), factory.createStringLiteral(when))]
-      : []),
-  ]
-
-  /**
-   * The result will be like this:
-   *
-   * {
-   *   ..._genBaseFieldElements(),
-   *   when?: '',
-   * }
-   */
-  return factory.createObjectLiteralExpression(properties, true)
-}
-
-/**
- * Generate base field elements.
- *
- * @param {string} identifier
- * @param {string} typeText
- * @param {string} comment
- * @return {ts.PropertyAssignment[]}
- */
-function _genBaseFieldElements(identifier, typeText, comment) {
-  /**
-   * The result will be like this:
-   *
-   * {
-   *   field: '',
-   *   label: '',
-   *   value: '',
-   *   items: [],
-   *   helperText: '',
-   * }
-   */
-
-  let field
-  let value
-
-  if (/^V1alpha1[a-zA-Z]+\[\]$/.test(typeText)) {
-    field = 'label'
-    value = factory.createArrayLiteralExpression()
-  } else {
-    field = typeTextToFieldType(typeText)
-    value = typeTextToInitialValue(typeText)
+  const field = !multiple && items ? 'select' : typeTextToFieldType(typeText)
+  // Keep lists such as IOChaos.methods open to values supplied by other
+  // server versions when only the Dashboard client has a literal union.
+  if (field === 'label' && items && !choices) rules.freeSolo = true
+  const value = getUIFormDefault(comment, typeText, items) ?? typeTextToInitialValue(typeText)
+  // Fail during generation if a CRD pattern cannot be used in the browser.
+  if (schema.pattern) new RegExp(schema.pattern)
+  for (const key of ['minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'format']) {
+    if (schema[key] !== undefined) rules[key] = schema[key]
   }
+  if (
+    rules.minimum > rules.maximum ||
+    (typeof value === 'number' && (value < rules.minimum || value > rules.maximum))
+  ) {
+    throw new Error(`Invalid range or initial value for ${label}`)
+  }
+  if (schema.default !== undefined) rules.serverDefault = schema.default
 
-  return [
-    factory.createPropertyAssignment(factory.createIdentifier('field'), factory.createStringLiteral(field)),
-    factory.createPropertyAssignment(factory.createIdentifier('label'), factory.createStringLiteral(identifier)),
-    factory.createPropertyAssignment(factory.createIdentifier('value'), value),
-    ...(typeText === 'boolean'
-      ? [
-          factory.createPropertyAssignment(
-            factory.createIdentifier('items'),
-            factory.createArrayLiteralExpression([factory.createTrue(), factory.createFalse()]),
-          ),
-        ]
-      : []),
-    factory.createPropertyAssignment(
-      factory.createIdentifier('helperText'),
-      factory.createStringLiteral(cleanMarkers(comment)),
-    ),
-  ]
+  return {
+    field,
+    label,
+    value,
+    items: typeText === 'boolean' ? [true, false] : items,
+    helperText: cleanMarkers(comment),
+    ...rules,
+  }
 }
 
-function _nodeToEnumField(identifier, types, comment) {
-  const values = types.map((type) => factory.createStringLiteral(type.value))
-  const when = getUIFormWhen(comment)
+function expression(value) {
+  if (Array.isArray(value)) return factory.createArrayLiteralExpression(value.map(expression), !!value[0]?.field)
+  if (typeof value === 'object') {
+    return factory.createObjectLiteralExpression(
+      Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .map(([key, v]) => factory.createPropertyAssignment(key, expression(v))),
+      true,
+    )
+  }
+  if (typeof value === 'boolean') return value ? factory.createTrue() : factory.createFalse()
+  if (typeof value === 'number') {
+    return value < 0
+      ? factory.createPrefixMinus(factory.createNumericLiteral(-value))
+      : factory.createNumericLiteral(value)
+  }
+  return factory.createStringLiteral(value)
+}
 
-  return factory.createObjectLiteralExpression(
-    [
-      factory.createPropertyAssignment(factory.createIdentifier('field'), factory.createStringLiteral('select')),
-      factory.createPropertyAssignment(factory.createIdentifier('label'), factory.createStringLiteral(identifier)),
-      factory.createPropertyAssignment(factory.createIdentifier('value'), factory.createStringLiteral('')),
-      factory.createPropertyAssignment(factory.createIdentifier('items'), factory.createArrayLiteralExpression(values)),
-      factory.createPropertyAssignment(
-        factory.createIdentifier('helperText'),
-        factory.createStringLiteral(cleanMarkers(comment)),
-      ),
-      ...(when
-        ? [factory.createPropertyAssignment(factory.createIdentifier('when'), factory.createStringLiteral(when))]
-        : []),
-    ],
-    true,
-  )
+export function nodeToField(node, schema, checker) {
+  return expression(fieldData(node, schema, checker))
 }

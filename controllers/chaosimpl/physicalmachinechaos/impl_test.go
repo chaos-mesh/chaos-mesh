@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -98,7 +99,7 @@ func processChaos(address string, selector bool) *v1alpha1.PhysicalMachineChaos 
 		Spec: v1alpha1.PhysicalMachineChaosSpec{
 			Action:                  v1alpha1.PMProcessAction,
 			PhysicalMachineSelector: v1alpha1.PhysicalMachineSelector{Address: []string{address}, Mode: v1alpha1.AllMode},
-			ExpInfo:                 v1alpha1.ExpInfo{UID: "process-uid", Process: &v1alpha1.ProcessSpec{Process: "1234", Signal: 9}},
+			ExpInfo:                 v1alpha1.ExpInfo{UID: new("process-uid"), Process: &v1alpha1.ProcessSpec{Process: "1234", Signal: 9}},
 		},
 	}
 	id := address
@@ -166,7 +167,7 @@ func TestProcessApplyMissingUID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			endpoint := newProcessEndpoint(t, http.StatusOK)
 			obj := processChaos(endpoint.server.URL, tc.useSelector)
-			obj.Spec.UID = ""
+			obj.Spec.UID = nil
 			obj.Spec.Process.Signal = tc.signal
 			obj.Status.Experiment.Records[0].InjectedCount = tc.injectedCount
 			c := processClient(t, obj)
@@ -190,10 +191,24 @@ func TestProcessApplyMissingUID(t *testing.T) {
 	}
 }
 
+func TestProcessRecoverMissingUID(t *testing.T) {
+	endpoint := newProcessEndpoint(t, http.StatusOK)
+	obj := processChaos(endpoint.server.URL, false)
+	obj.Spec.Process.Signal = 19
+	impl := &Impl{Log: logr.Discard()}
+	for _, uid := range []*string{nil, new("")} {
+		obj.Spec.UID = uid
+		phase, err := impl.Recover(context.Background(), 0, obj.Status.Experiment.Records, obj)
+		require.ErrorIs(t, err, errMissingUID)
+		require.Equal(t, v1alpha1.Injected, phase)
+		require.Zero(t, endpoint.deletes.Load())
+	}
+}
+
 func TestProcessOneShotMissingUIDAlreadyInjected(t *testing.T) {
 	endpoint := newProcessEndpoint(t, http.StatusOK)
 	obj := processChaos(endpoint.server.URL, true)
-	obj.Spec.UID = ""
+	obj.Spec.UID = nil
 	obj.Status.Experiment.Records[0].InjectedCount = 1
 	c := processClient(t, obj)
 
@@ -432,7 +447,7 @@ func TestRequestContext(t *testing.T) {
 								Address: []string{server.URL},
 							},
 							ExpInfo: v1alpha1.ExpInfo{
-								UID:          "test-experiment",
+								UID:          new("test-experiment"),
 								StressMemory: &v1alpha1.StressMemorySpec{Size: "250MB"},
 							},
 						},
@@ -478,4 +493,41 @@ func TestRequestContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestChaosdOptionalParameters(t *testing.T) {
+	for _, tc := range []struct{ action, parameters, expected string }{
+		{"jvm-mysql", `{"mysqlConnectorVersion":"8","sqlType":"select"}`, `{"action":"mysql","mysql-connector-version":"8","sql-type":"select"}`},
+		{"redis-stop", `{}`, `{"action":"stop"}`},
+		{"redis-stop", `{"flushConfig":false}`, `{"action":"stop","flushConfig":false}`},
+		{"redis-restart", `{"flushConfig":true}`, `{"action":"restart","flushConfig":true}`},
+		{"redis-restart", `{"flushConfig":false}`, `{"action":"restart","flushConfig":false}`},
+		{"stress-mem", `{"size":"1024"}`, `{"action":"mem","size":"1024"}`},
+		{"stress-mem", `{"size":"100MiB","workers":2,"time":"5s"}`, `{"action":"mem","size":"100MiB","workers":2,"time":"5s"}`},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			var spec v1alpha1.PhysicalMachineChaosSpec
+			require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(`{"action":%q,%q:%s}`, tc.action, tc.action, tc.parameters)), &spec))
+			_, body, err := buildChaosdAttackRequest(spec)
+			require.NoError(t, err)
+			require.JSONEq(t, tc.expected, string(body))
+		})
+	}
+}
+
+func TestChaosdSelectedActionPayload(t *testing.T) {
+	obj := &v1alpha1.PhysicalMachineChaos{Spec: v1alpha1.PhysicalMachineChaosSpec{
+		Action: v1alpha1.PMKafkaFillAction,
+		ExpInfo: v1alpha1.ExpInfo{
+			KafkaFill:         &v1alpha1.KafkaFillSpec{Host: " broker ", Topic: " events ", MaxBytes: 9007199254740993},
+			RedisSentinelStop: &v1alpha1.RedisSentinelStopSpec{Password: "unused-secret"},
+		},
+	}}
+	require.NoError(t, obj.Default(context.Background(), obj))
+	_, body, err := buildChaosdAttackRequest(obj.Spec)
+	require.NoError(t, err)
+	var payload map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(body, &payload))
+	require.Equal(t, "9007199254740993", string(payload["maxBytes"]))
+	require.JSONEq(t, fmt.Sprintf(`{"uid":%q,"action":"fill","host":"broker","topic":"events","maxBytes":9007199254740993}`, *obj.Spec.UID), string(body))
 }
