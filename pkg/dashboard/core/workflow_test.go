@@ -21,201 +21,51 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
 func Test_convertWorkflow(t *testing.T) {
-	type args struct {
-		kubeWorkflow v1alpha1.Workflow
+	base := v1alpha1.Workflow{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "fake-namespace", Name: "fake-workflow-0"},
+		Spec:       v1alpha1.WorkflowSpec{Entry: "an-entry"},
 	}
+	scheduled := v1alpha1.WorkflowCondition{Type: v1alpha1.WorkflowConditionScheduled, Status: corev1.ConditionTrue}
+	accomplished := v1alpha1.WorkflowCondition{Type: v1alpha1.WorkflowConditionAccomplished, Status: corev1.ConditionTrue}
 	tests := []struct {
-		name string
-		args args
-		want WorkflowMeta
+		name       string
+		conditions []v1alpha1.WorkflowCondition
+		uid        types.UID
+		want       WorkflowStatus
 	}{
+		{name: "simple workflow", want: WorkflowUnknown},
 		{
-			name: "simple workflow",
-			args: args{
-				v1alpha1.Workflow{
-					TypeMeta:  metav1.TypeMeta{},
-					Namespace: "fake-namespace",
-					Name:      "fake-workflow-0",
-					Spec: v1alpha1.WorkflowSpec{
-						Entry: "an-entry",
-					},
-					Status: v1alpha1.WorkflowStatus{},
-				},
-			},
-			want: WorkflowMeta{
-				Namespace: "fake-namespace",
-				Name:      "fake-workflow-0",
-				Entry:     "an-entry",
-				Status:    WorkflowUnknown,
-			},
-		}, {
-			name: "running workflow",
-			args: args{
-				v1alpha1.Workflow{
-					TypeMeta:  metav1.TypeMeta{},
-					Namespace: "fake-namespace",
-					Name:      "fake-workflow-0",
-					Spec: v1alpha1.WorkflowSpec{
-						Entry: "an-entry",
-					},
-					Status: v1alpha1.WorkflowStatus{
-						Conditions: []v1alpha1.WorkflowCondition{
-							{
-								Type:   v1alpha1.WorkflowConditionScheduled,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-						},
-					},
-				},
-			},
-			want: WorkflowMeta{
-				Namespace: "fake-namespace",
-				Name:      "fake-workflow-0",
-				Entry:     "an-entry",
-				Status:    WorkflowRunning,
-			},
-		}, {
-			name: "running workflow",
-			args: args{
-				v1alpha1.Workflow{
-					TypeMeta:  metav1.TypeMeta{},
-					Namespace: "fake-namespace",
-					Name:      "fake-workflow-0",
-					Spec: v1alpha1.WorkflowSpec{
-						Entry: "an-entry",
-					},
-					Status: v1alpha1.WorkflowStatus{
-						Conditions: []v1alpha1.WorkflowCondition{
-							{
-								Type:   v1alpha1.WorkflowConditionAccomplished,
-								Status: corev1.ConditionUnknown,
-								Reason: "",
-							},
-							{
-								Type:   v1alpha1.WorkflowConditionScheduled,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-						},
-					},
-				},
-			},
-			want: WorkflowMeta{
-				Namespace: "fake-namespace",
-				Name:      "fake-workflow-0",
-				Entry:     "an-entry",
-				Status:    WorkflowRunning,
-			},
-		}, {
-			name: "running workflow",
-			args: args{
-				v1alpha1.Workflow{
-					TypeMeta:  metav1.TypeMeta{},
-					Namespace: "fake-namespace",
-					Name:      "fake-workflow-0",
-					Spec: v1alpha1.WorkflowSpec{
-						Entry: "an-entry",
-					},
-					Status: v1alpha1.WorkflowStatus{
-						Conditions: []v1alpha1.WorkflowCondition{
-							{
-								Type:   v1alpha1.WorkflowConditionAccomplished,
-								Status: corev1.ConditionFalse,
-								Reason: "",
-							},
-							{
-								Type:   v1alpha1.WorkflowConditionScheduled,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-						},
-					},
-				},
-			},
-			want: WorkflowMeta{
-				Namespace: "fake-namespace",
-				Name:      "fake-workflow-0",
-				Entry:     "an-entry",
-				Status:    WorkflowRunning,
-			},
-		}, {
-			name: "succeed workflow",
-			args: args{
-				v1alpha1.Workflow{
-					TypeMeta:  metav1.TypeMeta{},
-					Namespace: "fake-namespace",
-					Name:      "fake-workflow-0",
-					Spec: v1alpha1.WorkflowSpec{
-						Entry: "an-entry",
-					},
-					Status: v1alpha1.WorkflowStatus{
-						Conditions: []v1alpha1.WorkflowCondition{
-							{
-								Type:   v1alpha1.WorkflowConditionAccomplished,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-							{
-								Type:   v1alpha1.WorkflowConditionScheduled,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-						},
-					},
-				},
-			},
-			want: WorkflowMeta{
-				Namespace: "fake-namespace",
-				Name:      "fake-workflow-0",
-				Entry:     "an-entry",
-				Status:    WorkflowSucceed,
-			},
-		}, {
-			name: "converting UID",
-			args: args{
-				v1alpha1.Workflow{
-					TypeMeta:  metav1.TypeMeta{},
-					Namespace: "fake-namespace",
-					Name:      "fake-workflow-0",
-					UID:       "uid-of-workflow",
-					Spec: v1alpha1.WorkflowSpec{
-						Entry: "an-entry",
-					},
-					Status: v1alpha1.WorkflowStatus{
-						Conditions: []v1alpha1.WorkflowCondition{
-							{
-								Type:   v1alpha1.WorkflowConditionAccomplished,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-							{
-								Type:   v1alpha1.WorkflowConditionScheduled,
-								Status: corev1.ConditionTrue,
-								Reason: "",
-							},
-						},
-					},
-				},
-			},
-			want: WorkflowMeta{
-				Namespace: "fake-namespace",
-				Name:      "fake-workflow-0",
-				Entry:     "an-entry",
-				Status:    WorkflowSucceed,
-				UID:       "uid-of-workflow",
-			},
+			name:       "running workflow",
+			conditions: []v1alpha1.WorkflowCondition{scheduled},
+			want:       WorkflowRunning,
+		},
+		{
+			name:       "succeed workflow",
+			conditions: []v1alpha1.WorkflowCondition{scheduled, accomplished},
+			uid:        "uid-of-workflow",
+			want:       WorkflowSucceed,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := convertWorkflow(tt.args.kubeWorkflow); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("convertWorkflow() = %v, want %v", got, tt.want)
+			workflow := base
+			workflow.UID = tt.uid
+			workflow.Status.Conditions = tt.conditions
+			want := WorkflowMeta{
+				Namespace: base.Namespace,
+				Name:      base.Name,
+				Entry:     base.Spec.Entry,
+				UID:       string(tt.uid),
+				Status:    tt.want,
+			}
+			if got := convertWorkflow(workflow); !reflect.DeepEqual(got, want) {
+				t.Errorf("convertWorkflow() = %v, want %v", got, want)
 			}
 		})
 	}
@@ -474,16 +324,6 @@ func Test_convertWorkflowNode(t *testing.T) {
 						TemplateName: "io-chaos",
 						WorkflowName: "another-workflow-0",
 						Type:         v1alpha1.TypeIOChaos,
-						EmbedChaos: &v1alpha1.EmbedChaos{
-							IOChaos: &v1alpha1.IOChaosSpec{
-								Mode:       v1alpha1.OneMode,
-								Action:     "delay",
-								Delay:      "100ms",
-								Path:       "/fake/path",
-								Percent:    new(100),
-								VolumePath: "/fake/path",
-							},
-						},
 					},
 					Status: v1alpha1.WorkflowNodeStatus{},
 				},
@@ -505,6 +345,7 @@ func Test_convertWorkflowNode(t *testing.T) {
 					ObjectMeta: metav1.ObjectMeta{
 						Namespace: "fake-namespace",
 						Name:      "the-entry-0",
+						UID:       "uid-of-workflow-node",
 					},
 					Spec: v1alpha1.WorkflowNodeSpec{
 						TemplateName: "the-entry",
@@ -525,6 +366,7 @@ func Test_convertWorkflowNode(t *testing.T) {
 			},
 			want: Node{
 				Name:  "the-entry-0",
+				UID:   "uid-of-workflow-node",
 				Type:  SerialNode,
 				State: NodeSucceed,
 				Serial: []NodeNameWithTemplate{
@@ -567,45 +409,6 @@ func Test_convertWorkflowNode(t *testing.T) {
 			},
 		},
 		{
-			name: "appending uid",
-			args: args{
-				kubeWorkflowNode: v1alpha1.WorkflowNode{
-					TypeMeta: metav1.TypeMeta{},
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace: "fake-namespace",
-						Name:      "the-entry-0",
-						UID:       "uid-of-workflow-node",
-					},
-					Spec: v1alpha1.WorkflowNodeSpec{
-						TemplateName: "the-entry",
-						WorkflowName: "fake-workflow-0",
-						Type:         v1alpha1.TypeSerial,
-						Children:     []string{"unimportant-task-0"},
-					},
-					Status: v1alpha1.WorkflowNodeStatus{
-						Conditions: []v1alpha1.WorkflowNodeCondition{
-							{
-								Type:   v1alpha1.ConditionAccomplished,
-								Status: corev1.ConditionTrue,
-								Reason: "unit test mocked true",
-							},
-						},
-					},
-				},
-			},
-			want: Node{
-				Name:  "the-entry-0",
-				Type:  SerialNode,
-				State: NodeSucceed,
-				Serial: []NodeNameWithTemplate{
-					{Name: "", Template: "unimportant-task-0"},
-				},
-				Parallel: nil,
-				Template: "the-entry",
-				UID:      "uid-of-workflow-node",
-			},
-		},
-		{
 			name: "task node",
 			args: args{
 				kubeWorkflowNode: v1alpha1.WorkflowNode{
@@ -629,19 +432,6 @@ func Test_convertWorkflowNode(t *testing.T) {
 						},
 					},
 					Status: v1alpha1.WorkflowNodeStatus{
-						ConditionalBranchesStatus: &v1alpha1.ConditionalBranchesStatus{
-							Branches: []v1alpha1.ConditionalBranchStatus{
-								{
-									Target:           "one-node",
-									EvaluationResult: corev1.ConditionFalse,
-								},
-								{
-									Target:           "another-node",
-									EvaluationResult: corev1.ConditionTrue,
-								},
-							},
-							Context: nil,
-						},
 						ActiveChildren: []corev1.LocalObjectReference{
 							{
 								Name: "another-node-0",
@@ -686,227 +476,67 @@ func Test_convertWorkflowNode(t *testing.T) {
 }
 
 func Test_composeTaskAndNodes(t *testing.T) {
-	type args struct {
-		children []string
-		nodes    []string
+	children := []string{"node-0", "node-1", "node-0", "node-2", "node-3"}
+	nodes := []string{"node-0-instance", "node-1-instance", "node-0-another_instance"}
+	want := []NodeNameWithTemplate{
+		{Name: "node-0-instance", Template: "node-0"},
+		{Name: "node-1-instance", Template: "node-1"},
+		{Name: "node-0-another_instance", Template: "node-0"},
+		{Template: "node-2"},
+		{Template: "node-3"},
 	}
-	tests := []struct {
-		name string
-		args args
-		want []NodeNameWithTemplate
-	}{
-		{
-			name: "ordered with serial",
-			args: args{
-				children: []string{"node-0", "node-1", "node-0", "node-2", "node-3"},
-				nodes:    []string{"node-0-instance", "node-1-instance", "node-0-another_instance"},
-			},
-			want: []NodeNameWithTemplate{
-				{
-					Name:     "node-0-instance",
-					Template: "node-0",
-				}, {
-					Name:     "node-1-instance",
-					Template: "node-1",
-				}, {
-					Name:     "node-0-another_instance",
-					Template: "node-0",
-				}, {
-					Name:     "",
-					Template: "node-2",
-				}, {
-					Name:     "",
-					Template: "node-3",
-				},
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := composeSerialTaskAndNodes(tt.args.children, tt.args.nodes, nil); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("composeSerialTaskAndNodes() = %v, want %v", got, tt.want)
-			}
-		})
+	if got := composeSerialTaskAndNodes(children, nodes, nil); !reflect.DeepEqual(got, want) {
+		t.Errorf("composeSerialTaskAndNodes() = %v, want %v", got, want)
 	}
 }
 
 func Test_composeParallelTaskAndNodes(t *testing.T) {
-	type args struct {
-		children []string
-		nodes    []string
+	children := []string{"node-a", "node-b", "node-a", "node-c", "node-d"}
+	nodes := []string{"node-a-instance", "node-a-another_instance", "node-d-instance"}
+	want := []NodeNameWithTemplate{
+		{Name: "node-a-instance", Template: "node-a"},
+		{Template: "node-b"},
+		{Name: "node-a-another_instance", Template: "node-a"},
+		{Template: "node-c"},
+		{Name: "node-d-instance", Template: "node-d"},
 	}
-	tests := []struct {
-		name string
-		args args
-		want []NodeNameWithTemplate
-	}{
-		{
-			name: "parallel",
-			args: args{
-				children: []string{"node-a", "node-b", "node-a", "node-c", "node-d"},
-				nodes:    []string{"node-a-instance", "node-a-another_instance", "node-d-instance"},
-			},
-			want: []NodeNameWithTemplate{
-				{
-					Name:     "node-a-instance",
-					Template: "node-a",
-				}, {
-					Name:     "",
-					Template: "node-b",
-				}, {
-					Name:     "node-a-another_instance",
-					Template: "node-a",
-				}, {
-					Name:     "",
-					Template: "node-c",
-				}, {
-					Name:     "node-d-instance",
-					Template: "node-d",
-				},
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := composeParallelTaskAndNodes(tt.args.children, tt.args.nodes); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("composeParallelTaskAndNodes() = %v, want %v", got, tt.want)
-			}
-		})
+	if got := composeParallelTaskAndNodes(children, nodes); !reflect.DeepEqual(got, want) {
+		t.Errorf("composeParallelTaskAndNodes() = %v, want %v", got, want)
 	}
 }
 
 func Test_composeTaskConditionalBranches(t *testing.T) {
-	type args struct {
-		conditionalBranches []v1alpha1.ConditionalBranch
-		nodes               []string
+	branches := []v1alpha1.ConditionalBranch{
+		{Target: "template-a", Expression: "exitCode == 0"},
+		{Target: "template-b", Expression: "exitCode == 1"},
+		{Target: "template-c", Expression: "exitCode == 2"},
 	}
 	tests := []struct {
-		name string
-		args args
-		want []ConditionalBranch
+		name      string
+		nodes     []string
+		wantNames [3]string
 	}{
 		{
-			name: "task node all of the branch is selected",
-			args: args{
-				conditionalBranches: []v1alpha1.ConditionalBranch{
-					{
-						Target:     "template-a",
-						Expression: "a: whatever valid or not",
-					},
-					{
-						Target:     "template-b",
-						Expression: "b: whatever valid or not",
-					},
-					{
-						Target:     "template-c",
-						Expression: "c: whatever valid or not",
-					},
-				},
-				nodes: []string{
-					"template-a-0",
-					"template-b-0",
-					"template-c-0",
-				},
-			},
-			want: []ConditionalBranch{
-				{
-					Name:       "template-a-0",
-					Template:   "template-a",
-					Expression: "a: whatever valid or not",
-				},
-				{
-					Name:       "template-b-0",
-					Template:   "template-b",
-					Expression: "b: whatever valid or not",
-				},
-				{
-					Name:       "template-c-0",
-					Template:   "template-c",
-					Expression: "c: whatever valid or not",
-				},
-			},
+			name:      "all branches selected",
+			nodes:     []string{"template-a-0", "template-b-0", "template-c-0"},
+			wantNames: [3]string{"template-a-0", "template-b-0", "template-c-0"},
 		},
+		{name: "no branches selected", nodes: []string{}},
 		{
-			name: "none of the branch is selected",
-			args: args{
-				conditionalBranches: []v1alpha1.ConditionalBranch{
-					{
-						Target:     "template-a",
-						Expression: "a: whatever valid or not",
-					},
-					{
-						Target:     "template-b",
-						Expression: "b: whatever valid or not",
-					},
-					{
-						Target:     "template-c",
-						Expression: "c: whatever valid or not",
-					},
-				},
-				nodes: []string{},
-			},
-			want: []ConditionalBranch{
-				{
-					Name:       "",
-					Template:   "template-a",
-					Expression: "a: whatever valid or not",
-				},
-				{
-					Name:       "",
-					Template:   "template-b",
-					Expression: "b: whatever valid or not",
-				},
-				{
-					Name:       "",
-					Template:   "template-c",
-					Expression: "c: whatever valid or not",
-				},
-			},
-		},
-		{
-			name: "part of the branch is selected",
-			args: args{
-				conditionalBranches: []v1alpha1.ConditionalBranch{
-					{
-						Target:     "template-a",
-						Expression: "a: whatever valid or not",
-					},
-					{
-						Target:     "template-b",
-						Expression: "b: whatever valid or not",
-					},
-					{
-						Target:     "template-c",
-						Expression: "c: whatever valid or not",
-					},
-				},
-				nodes: []string{
-					"template-a-0",
-				},
-			},
-			want: []ConditionalBranch{
-				{
-					Name:       "template-a-0",
-					Template:   "template-a",
-					Expression: "a: whatever valid or not",
-				},
-				{
-					Name:       "",
-					Template:   "template-b",
-					Expression: "b: whatever valid or not",
-				},
-				{
-					Name:       "",
-					Template:   "template-c",
-					Expression: "c: whatever valid or not",
-				},
-			},
+			name:      "one branch selected",
+			nodes:     []string{"template-a-0"},
+			wantNames: [3]string{"template-a-0", "", ""},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := composeTaskConditionalBranches(tt.args.conditionalBranches, tt.args.nodes); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("composeTaskConditionalBranches() = %v, want %v", got, tt.want)
+			want := []ConditionalBranch{
+				{Name: tt.wantNames[0], Template: "template-a", Expression: "exitCode == 0"},
+				{Name: tt.wantNames[1], Template: "template-b", Expression: "exitCode == 1"},
+				{Name: tt.wantNames[2], Template: "template-c", Expression: "exitCode == 2"},
+			}
+			if got := composeTaskConditionalBranches(branches, tt.nodes); !reflect.DeepEqual(got, want) {
+				t.Errorf("composeTaskConditionalBranches() = %v, want %v", got, want)
 			}
 		})
 	}

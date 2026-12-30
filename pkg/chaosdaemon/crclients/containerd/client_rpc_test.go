@@ -39,11 +39,6 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-type failingContainersServer struct {
-	containersapi.UnimplementedContainersServer
-	code codes.Code
-}
-
 type testNamespacesServer struct {
 	namespacesapi.UnimplementedNamespacesServer
 	code codes.Code
@@ -70,14 +65,6 @@ func testSocketPath() string {
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(func() { Expect(os.RemoveAll(dir)).To(Succeed()) })
 	return filepath.Join(dir, "c.sock")
-}
-
-func (s failingContainersServer) Get(ctx context.Context, req *containersapi.GetContainerRequest) (*containersapi.GetContainerResponse, error) {
-	defer GinkgoRecover()
-	md, _ := metadata.FromIncomingContext(ctx)
-	Expect(md.Get("containerd-namespace")).To(Equal([]string{"test-namespace"}))
-	Expect(req.ID).To(Equal("missing"))
-	return nil, status.Error(s.code, "container unavailable")
 }
 
 type operationContainersServer struct {
@@ -168,22 +155,10 @@ func newOperationClient(containers operationContainersServer, tasks operationTas
 var _ = Describe("containerd RPC", func() {
 	DescribeTable("classifies container lookup errors",
 		func(code codes.Code) {
-			address := testSocketPath()
-			listener, err := net.Listen("unix", address)
-			Expect(err).NotTo(HaveOccurred())
-			server := grpc.NewServer()
-			containersapi.RegisterContainersServer(server, failingContainersServer{code: code})
-			namespacesapi.RegisterNamespacesServer(server, testNamespacesServer{})
-			versionapi.RegisterVersionServer(server, testVersionServer{})
-			go server.Serve(listener)
-			DeferCleanup(server.Stop)
-
-			client, err := New(address, WithDefaultNamespace("test-namespace"))
-			Expect(err).NotTo(HaveOccurred())
-			DeferCleanup(func() { Expect(client.client.(io.Closer).Close()).To(Succeed()) })
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			DeferCleanup(cancel)
-			_, err = client.GetPidFromContainerID(ctx, "containerd://missing")
+			client, ctx := newOperationClient(operationContainersServer{
+				getErrors: map[string]codes.Code{"missing": code},
+			}, operationTasksServer{})
+			_, err := client.GetPidFromContainerID(ctx, "containerd://missing")
 			Expect(err).To(HaveOccurred())
 			Expect(errdefs.IsNotFound(err)).To(Equal(code == codes.NotFound))
 		},

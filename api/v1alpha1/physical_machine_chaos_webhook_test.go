@@ -483,104 +483,30 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 		})
 	})
 	Context("webhook.Validator of physicalmachinechaos", func() {
-		It("Validate selector", func() {
-			testCases := []struct {
-				chaos PhysicalMachineChaos
-				err   string
-			}{
-				{
-					PhysicalMachineChaos{
-						Spec: PhysicalMachineChaosSpec{
-							Action: "stress-cpu",
-							PhysicalMachineSelector: PhysicalMachineSelector{
-								Address: []string{
-									"123.123.123.123:123",
-									"234.234.234.234:234",
-								},
-								Selector: PhysicalMachineSelectorSpec{
-									PhysicalMachines: map[string][]string{
-										"default": {"physical-machine1"},
-									},
-								},
-							},
-							ExpInfo: ExpInfo{
-								StressCPU: &StressCPUSpec{
-									Load:    10,
-									Workers: 1,
-								},
-							},
-						},
-					},
-					"only one of address or selector could be specified",
-				},
-				{
-					PhysicalMachineChaos{
-						Spec: PhysicalMachineChaosSpec{
-							Action: "stress-cpu",
-							PhysicalMachineSelector: PhysicalMachineSelector{
-								Selector: PhysicalMachineSelectorSpec{
-									PhysicalMachines: map[string][]string{
-										"default": {"physical-machine1"},
-									},
-								},
-							},
-							ExpInfo: ExpInfo{
-								StressCPU: &StressCPUSpec{
-									Load:    10,
-									Workers: 1,
-								},
-							},
-						},
-					},
-					"",
-				},
-				{
-					PhysicalMachineChaos{
-						Spec: PhysicalMachineChaosSpec{
-							Action: "stress-cpu",
-							PhysicalMachineSelector: PhysicalMachineSelector{
-								Address: []string{
-									"123.123.123.123:123",
-									"234.234.234.234:234",
-								},
-							},
-							ExpInfo: ExpInfo{
-								StressCPU: &StressCPUSpec{
-									Load:    10,
-									Workers: 1,
-								},
-							},
-						},
-					},
-					"",
-				},
-				{
-					PhysicalMachineChaos{
-						Spec: PhysicalMachineChaosSpec{
-							Action:                  "stress-cpu",
-							PhysicalMachineSelector: PhysicalMachineSelector{},
-							ExpInfo: ExpInfo{
-								StressCPU: &StressCPUSpec{
-									Load:    10,
-									Workers: 1,
-								},
-							},
-						},
-					},
-					"one of address or selector should be specified",
-				},
-			}
-
-			for _, testCase := range testCases {
-				_, err := testCase.chaos.ValidateCreate(context.Background(), &testCase.chaos)
-				if len(testCase.err) != 0 {
-					Expect(err).To(HaveOccurred())
-					Expect(strings.Contains(err.Error(), testCase.err)).To(BeTrue())
+		addresses := []string{"123.123.123.123:123", "234.234.234.234:234"}
+		selector := PhysicalMachineSelectorSpec{
+			PhysicalMachines: map[string][]string{"default": {"physical-machine1"}},
+		}
+		DescribeTable("validates the selector",
+			func(ctx SpecContext, target PhysicalMachineSelector, wantErr string) {
+				chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+					Action:                  PMStressCPUAction,
+					PhysicalMachineSelector: target,
+					ExpInfo:                 ExpInfo{StressCPU: &StressCPUSpec{Load: 10, Workers: 1}},
+				}}
+				_, err := chaos.ValidateCreate(ctx, chaos)
+				if wantErr == "" {
+					Expect(err).NotTo(HaveOccurred())
 				} else {
-					Expect(err).ToNot(HaveOccurred())
+					Expect(err).To(HaveOccurred())
+					Expect(strings.Contains(err.Error(), wantErr)).To(BeTrue(), "expected %q in %v", wantErr, err)
 				}
-			}
-		})
+			},
+			Entry("both", PhysicalMachineSelector{Address: addresses, Selector: selector}, "only one of address or selector could be specified"),
+			Entry("selector only", PhysicalMachineSelector{Selector: selector}, ""),
+			Entry("addresses only", PhysicalMachineSelector{Address: addresses}, ""),
+			Entry("neither", PhysicalMachineSelector{}, "one of address or selector should be specified"),
+		)
 
 	})
 })

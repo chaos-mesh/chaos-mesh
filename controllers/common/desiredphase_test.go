@@ -17,170 +17,74 @@ package common
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/util/retry"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
-// These tests use Ginkgo (BDD-style Go testing framework). Refer to
-// http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
+func createTimeChaos(name, duration string) *v1alpha1.TimeChaos {
+	GinkgoHelper()
+	chaos := &v1alpha1.TimeChaos{
+		Name:      name,
+		Namespace: "default",
+		Spec: v1alpha1.TimeChaosSpec{
+			TimeOffset: "100ms",
+			ClockIds:   []string{"CLOCK_REALTIME"},
+			Duration:   &duration,
+			Mode:       v1alpha1.OneMode,
+		},
+	}
+	Expect(k8sClient.Create(context.Background(), chaos)).To(Succeed())
+	DeferCleanup(func() error { return k8sClient.Delete(context.Background(), chaos) })
+	return chaos
+}
 
-var _ = Describe("Schedule", func() {
+func waitForPhase(chaos *v1alpha1.TimeChaos, phase v1alpha1.DesiredPhase, timeout, interval time.Duration) {
+	GinkgoHelper()
+	key := client.ObjectKeyFromObject(chaos)
+	Eventually(func() (v1alpha1.DesiredPhase, error) {
+		err := k8sClient.Get(context.Background(), key, chaos)
+		return chaos.Status.Experiment.DesiredPhase, err
+	}, timeout, interval).Should(Equal(phase))
+}
 
-	BeforeEach(func() {
-		// Add any setup steps that needs to be executed before each test
+func setPaused(chaos *v1alpha1.TimeChaos, paused bool) {
+	GinkgoHelper()
+	ctx := context.Background()
+	key := client.ObjectKeyFromObject(chaos)
+	Expect(retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		if err := k8sClient.Get(ctx, key, chaos); err != nil {
+			return err
+		}
+		if chaos.Annotations == nil {
+			chaos.Annotations = make(map[string]string)
+		}
+		chaos.Annotations[v1alpha1.PauseAnnotationKey] = strconv.FormatBool(paused)
+		return k8sClient.Update(ctx, chaos)
+	})).To(Succeed())
+}
+
+var _ = Describe("Desired phase", func() {
+	It("runs the experiment and stops it after its duration", func() {
+		chaos := createTimeChaos("foo1", "10s")
+		waitForPhase(chaos, v1alpha1.RunningPhase, 10*time.Second, time.Second)
+		waitForPhase(chaos, v1alpha1.StoppedPhase, 30*time.Second, time.Second)
 	})
 
-	AfterEach(func() {
-		// Add any teardown steps that needs to be executed after each test
-	})
+	It("stops and resumes the experiment when the pause annotation changes", func() {
+		chaos := createTimeChaos("foo2", "1000s")
+		waitForPhase(chaos, v1alpha1.RunningPhase, 10*time.Second, time.Second)
 
-	Context("Setting phase", func() {
-		It("runs the experiment and stops it after its duration", func() {
-			key := types.NamespacedName{
-				Name:      "foo1",
-				Namespace: "default",
-			}
-			duration := "10s"
-			chaos := &v1alpha1.TimeChaos{
-				Name:      "foo1",
-				Namespace: "default",
-				Spec: v1alpha1.TimeChaosSpec{
-					TimeOffset: "100ms",
-					ClockIds:   []string{"CLOCK_REALTIME"},
-					Duration:   &duration,
-					ContainerSelector: v1alpha1.ContainerSelector{
-						PodSelector: v1alpha1.PodSelector{
-							Mode: v1alpha1.OneMode,
-						},
-					},
-				},
-			}
+		setPaused(chaos, true)
+		waitForPhase(chaos, v1alpha1.StoppedPhase, time.Minute, 5*time.Second)
 
-			By("creating a chaos")
-			{
-				Expect(k8sClient.Create(context.TODO(), chaos)).To(Succeed())
-			}
-
-			By("Reconciling desired phase")
-			{
-				err := wait.PollUntilContextTimeout(context.TODO(), time.Second, time.Second*10, true,
-					func(ctx context.Context) (ok bool, err error) {
-						err = k8sClient.Get(ctx, key, chaos)
-						if err != nil {
-							return false, err
-						}
-						return chaos.GetStatus().Experiment.DesiredPhase == v1alpha1.RunningPhase, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-				err = wait.PollUntilContextTimeout(context.TODO(), time.Second, 30*time.Second, true,
-					func(ctx context.Context) (ok bool, err error) {
-						err = k8sClient.Get(ctx, key, chaos)
-						if err != nil {
-							return false, err
-						}
-						return chaos.GetStatus().Experiment.DesiredPhase == v1alpha1.StoppedPhase, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), chaos)).To(Succeed())
-			}
-		})
-		It("should stop paused chaos", func() {
-			key := types.NamespacedName{
-				Name:      "foo2",
-				Namespace: "default",
-			}
-			duration := "1000s"
-			chaos := &v1alpha1.TimeChaos{
-				Name:      "foo2",
-				Namespace: "default",
-				Spec: v1alpha1.TimeChaosSpec{
-					TimeOffset: "100ms",
-					ClockIds:   []string{"CLOCK_REALTIME"},
-					Duration:   &duration,
-					ContainerSelector: v1alpha1.ContainerSelector{
-						PodSelector: v1alpha1.PodSelector{
-							Mode: v1alpha1.OneMode,
-						},
-					},
-				},
-			}
-
-			By("creating a chaos")
-			{
-				Expect(k8sClient.Create(context.TODO(), chaos)).To(Succeed())
-			}
-
-			By("Reconciling desired phase")
-			{
-				err := wait.PollUntilContextTimeout(context.TODO(), time.Second, time.Second*10, true,
-					func(ctx context.Context) (ok bool, err error) {
-						err = k8sClient.Get(ctx, key, chaos)
-						if err != nil {
-							return false, err
-						}
-						return chaos.GetStatus().Experiment.DesiredPhase == v1alpha1.RunningPhase, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-			By("Pause chaos")
-			{
-				err := retry.RetryOnConflict(retry.DefaultRetry, func() (err error) {
-					err = k8sClient.Get(context.TODO(), key, chaos)
-					if err != nil {
-						return err
-					}
-					chaos.SetAnnotations(map[string]string{v1alpha1.PauseAnnotationKey: "true"})
-					return k8sClient.Update(context.TODO(), chaos)
-				})
-				Expect(err).ToNot(HaveOccurred())
-				err = wait.PollUntilContextTimeout(context.TODO(), time.Second*5, time.Second*60, true,
-					func(ctx context.Context) (ok bool, err error) {
-						err = k8sClient.Get(ctx, key, chaos)
-						if err != nil {
-							return false, err
-						}
-						return chaos.GetStatus().Experiment.DesiredPhase == v1alpha1.StoppedPhase, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("Resume chaos")
-			{
-				err := retry.RetryOnConflict(retry.DefaultRetry, func() (err error) {
-					err = k8sClient.Get(context.TODO(), key, chaos)
-					if err != nil {
-						return err
-					}
-					chaos.SetAnnotations(map[string]string{v1alpha1.PauseAnnotationKey: "false"})
-					return k8sClient.Update(context.TODO(), chaos)
-				})
-				Expect(err).ToNot(HaveOccurred())
-				err = wait.PollUntilContextTimeout(context.TODO(), time.Second*5, time.Second*60, true,
-					func(ctx context.Context) (ok bool, err error) {
-						err = k8sClient.Get(ctx, key, chaos)
-						if err != nil {
-							return false, err
-						}
-						return chaos.GetStatus().Experiment.DesiredPhase == v1alpha1.RunningPhase, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), chaos)).To(Succeed())
-			}
-		})
+		setPaused(chaos, false)
+		waitForPhase(chaos, v1alpha1.RunningPhase, time.Minute, 5*time.Second)
 	})
 })

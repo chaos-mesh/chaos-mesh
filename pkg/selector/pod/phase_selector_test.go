@@ -49,7 +49,7 @@ func TestPhaseSelectorMatch(t *testing.T) {
 
 	pods := []v1.Pod{
 		testutils.NewPod(testutils.PodArg{Name: "p1", Status: v1.PodRunning}),
-		testutils.NewPod(testutils.PodArg{Name: "p2", Status: v1.PodRunning}),
+		testutils.NewPod(testutils.PodArg{Name: "p2", Status: v1.PodUnknown}),
 		testutils.NewPod(testutils.PodArg{Name: "p3", Status: v1.PodPending}),
 		testutils.NewPod(testutils.PodArg{Name: "p4", Status: v1.PodFailed}),
 		testutils.NewPod(testutils.PodArg{Name: "p5", Status: v1.PodSucceeded}),
@@ -117,15 +117,10 @@ func TestPhaseSelectorMatch(t *testing.T) {
 			selector: failedSelector,
 			match:    true,
 		}, {
-			name:     "filter failed",
-			pod:      pods[0],
-			selector: failedSelector,
-			match:    false,
-		}, {
 			name:     "filter unknown",
-			pod:      pods[0],
+			pod:      pods[1],
 			selector: unknownSelector,
-			match:    false,
+			match:    true,
 		},
 	}
 

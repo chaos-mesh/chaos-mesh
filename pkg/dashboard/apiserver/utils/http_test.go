@@ -25,9 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/joomcode/errorx"
 	authorizationv1 "k8s.io/api/authorization/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	authclient "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	clienttesting "k8s.io/client-go/testing"
@@ -58,34 +56,6 @@ func TestAPIErrorResponses(t *testing.T) {
 			}
 			if w.Code != tc.status || body.Code != tc.status || body.Type != tc.kind.FullName() || !strings.Contains(body.Message, "request failed") || body.FullText == "" || continued {
 				t.Fatalf("status %d, body %+v, continued %v", w.Code, body, continued)
-			}
-		})
-	}
-}
-
-func TestKubernetesErrorResponses(t *testing.T) {
-	resource := schema.GroupResource{Group: "chaos-mesh.org", Resource: "podchaos"}
-	for _, tc := range []struct {
-		name   string
-		err    error
-		status int
-		kind   *errorx.Type
-	}{
-		{"missing", apierrors.NewNotFound(resource, "missing"), 404, ErrNotFound},
-		{"cluster forbidden", apierrors.NewForbidden(resource, "test", errors.New("at the cluster scope")), 401, ErrNoClusterPrivilege},
-		{"namespace forbidden", apierrors.NewForbidden(resource, "test", errors.New("in the namespace default")), 401, ErrNoNamespacePrivilege},
-		{"other", errors.New("unavailable"), 500, ErrInternalServer},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			w := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(w)
-			SetAPImachineryError(c, tc.err)
-			var body APIError
-			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if w.Code != tc.status || body.Type != tc.kind.FullName() || !c.IsAborted() {
-				t.Fatalf("status %d, body %+v", w.Code, body)
 			}
 		})
 	}

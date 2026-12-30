@@ -16,7 +16,6 @@
 package dnschaos
 
 import (
-	"context"
 	"net"
 	"strings"
 	"testing"
@@ -30,22 +29,12 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
-type recordingDNSServer struct {
-	dnspb.UnimplementedDNSServer
-	requests chan *dnspb.SetDNSChaosRequest
-}
-
-func (s *recordingDNSServer) SetDNSChaos(_ context.Context, request *dnspb.SetDNSChaosRequest) (*dnspb.DNSChaosResponse, error) {
-	s.requests <- request
-	return &dnspb.DNSChaosResponse{Result: true}, nil
-}
-
 func TestSetDNSServerRulesStaticRPC(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &recordingDNSServer{requests: make(chan *dnspb.SetDNSChaosRequest, 3)}
+	service := &dnsLifecycleServer{applied: make(chan *dnspb.SetDNSChaosRequest, 3)}
 	server := grpc.NewServer()
 	dnspb.RegisterDNSServer(server, service)
 	t.Cleanup(server.Stop)
@@ -57,7 +46,7 @@ func TestSetDNSServerRulesStaticRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := <-service.requests
+	got := <-service.applied
 	want := &dnspb.SetDNSChaosRequest{
 		Name: "static-rule", Action: "static", Pods: []*dnspb.Pod{{Name: "client", Namespace: "default"}}, Patterns: []string{"example.com", "v6.example.com"},
 		IpDomainMaps: []*dnspb.IpDomainMap{{Domain: "example.com", Ip: "192.0.2.10"}, {Domain: "v6.example.com", Ip: "2001:db8::1"}},
@@ -69,7 +58,7 @@ func TestSetDNSServerRulesStaticRPC(t *testing.T) {
 		if err := impl.setDNSServerRules("127.0.0.1", port, "existing-rule", pod, action, nil, []string{"ignored legacy value"}); err != nil {
 			t.Fatal(err)
 		}
-		if request := <-service.requests; len(request.IpDomainMaps) != 0 || request.Action != string(action) {
+		if request := <-service.applied; len(request.IpDomainMaps) != 0 || request.Action != string(action) {
 			t.Fatalf("nonstatic request = %v", request)
 		}
 	}

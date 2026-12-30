@@ -473,11 +473,16 @@ func TestChaosNodeChildReconciliation(t *testing.T) {
 			first := child(node.Namespace, "first", then)
 			duplicate := child(node.Namespace, "duplicate", then.Add(time.Minute))
 			foreign := child("other", "unrelated", then)
-			kube := newCreateTrackingClient(t, node, first, duplicate, foreign)
+			kube := workflowUnitClient(t, node, first, duplicate, foreign)
 
+			creates := 0
 			statusWrites := 0
 			blockDelete := true
-			c := interceptor.NewClient(kube.Client.(client.WithWatch), interceptor.Funcs{
+			c := interceptor.NewClient(kube, interceptor.Funcs{
+				Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+					creates++
+					return c.Create(ctx, obj, opts...)
+				},
 				Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
 					if blockDelete && obj.GetName() == duplicate.GetName() {
 						return errors.New("temporary deletion failure")
@@ -517,7 +522,7 @@ func TestChaosNodeChildReconciliation(t *testing.T) {
 			g.Expect(ConditionEqualsTo(node.Status, v1alpha1.ConditionChaosInjected, corev1.ConditionFalse)).To(BeTrue())
 			g.Expect(kube.Get(ctx, client.ObjectKeyFromObject(first), tc.newChild())).To(Satisfy(apierrors.IsNotFound))
 			g.Expect(kube.Get(ctx, client.ObjectKeyFromObject(foreign), tc.newChild())).To(Succeed())
-			g.Expect(kube.created).To(BeEmpty())
+			g.Expect(creates).To(BeZero())
 		})
 	}
 }

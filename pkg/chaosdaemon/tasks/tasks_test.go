@@ -16,14 +16,11 @@
 package tasks
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/go-logr/logr"
-	"github.com/go-logr/zapr"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/assert"
-	"go.uber.org/zap"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/cerr"
 )
@@ -65,7 +62,6 @@ type FakeChaos struct {
 	C              FakeConfig
 	ErrWhenRecover bool
 	ErrWhenInject  bool
-	logger         logr.Logger
 }
 
 func (f *FakeChaos) Inject(_ IsID) error {
@@ -83,64 +79,20 @@ func (f *FakeChaos) Recover(_ IsID) error {
 }
 
 func TestTasksManager(t *testing.T) {
-	var log logr.Logger
-
-	zapLog, err := zap.NewDevelopment()
-	if err != nil {
-		panic(fmt.Sprintf("who watches the watchmen (%v)?", err))
-	}
-	log = zapr.NewLogger(zapLog)
-
-	m := NewTaskManager(log)
-
-	chaos := FakeChaos{
-		ErrWhenRecover: false,
-		ErrWhenInject:  false,
-		logger:         log,
-	}
-	task1 := FakeConfig{i: 1}
-	uid1 := "1"
-	err = m.Create(uid1, SysPID(1), &task1, &chaos)
-	assert.NoError(t, err)
-	chaosInterface, err := m.GetTaskWithPID(SysPID(1))
-	assert.NoError(t, err)
-	chaoso := chaosInterface.(*FakeChaos)
-	assert.Equal(t, chaoso.C, task1)
-	assert.Equal(t, chaoso, &chaos)
-
-	task2 := FakeConfig{i: 1}
-	uid2 := "2"
-	err = m.Apply(uid2, SysPID(1), &task2)
-	assert.NoError(t, err)
-	chaosInterface, err = m.GetTaskWithPID(SysPID(1))
-	assert.NoError(t, err)
-	chaoso = chaosInterface.(*FakeChaos)
-	assert.Equal(t, chaoso.C, FakeConfig{i: 2})
-	assert.Equal(t, chaos.C, FakeConfig{i: 2})
-
-	assert.Equal(t, task1, FakeConfig{1})
-	assert.Equal(t, task2, FakeConfig{1})
+	m := NewTaskManager(logr.Discard())
+	task1, task2 := FakeConfig{i: 1}, FakeConfig{i: 1}
+	assert.NoError(t, m.Create("1", SysPID(1), &task1, &FakeChaos{}))
+	assert.NoError(t, m.Apply("2", SysPID(1), &task2))
+	assert.Equal(t, FakeConfig{i: 1}, task1)
+	assert.Equal(t, FakeConfig{i: 1}, task2)
 }
 
 func TestTasksManagerError(t *testing.T) {
-	var log logr.Logger
-
-	zapLog, err := zap.NewDevelopment()
-	if err != nil {
-		panic(fmt.Sprintf("who watches the watchmen (%v)?", err))
-	}
-	log = zapr.NewLogger(zapLog)
-
-	m := NewTaskManager(log)
-
-	chaos := FakeChaos{
-		ErrWhenRecover: false,
-		ErrWhenInject:  false,
-		logger:         log,
-	}
+	m := NewTaskManager(logr.Discard())
+	chaos := FakeChaos{}
 	task1 := FakeConfig{i: 1}
 	uid1 := "1"
-	err = m.Create(uid1, SysPID(1), &task1, &chaos)
+	err := m.Create(uid1, SysPID(1), &task1, &chaos)
 	assert.NoError(t, err)
 	err = m.Apply(uid1, SysPID(1), &task1)
 	assert.Equal(t, errors.Cause(err), cerr.ErrDuplicateEntity)

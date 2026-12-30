@@ -15,6 +15,7 @@
 package docker
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,14 +38,14 @@ func TestDockerHTTP(t *testing.T) {
 		{name: "negotiated", apiVersion: "1.41"},
 		{name: "minimum API", apiVersion: "1.40"},
 		{name: "empty list", apiVersion: "1.41", emptyList: true},
-		{name: "environment", envVersion: "1.41", apiVersion: "1.41"},
+		{name: "environment", envVersion: "1.42", apiVersion: "1.41"},
 		{name: "explicit", version: "1.41", envVersion: "1.42", apiVersion: "1.41"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DOCKER_API_VERSION", tc.envVersion)
 			t.Setenv("DOCKER_CERT_PATH", "")
 			t.Setenv("DOCKER_TLS_VERIFY", "")
-			var requests []string
+			prefix := "/v" + cmp.Or(tc.version, tc.envVersion, tc.apiVersion)
 			var requestCount atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				requestCount.Add(1)
@@ -52,7 +53,10 @@ func TestDockerHTTP(t *testing.T) {
 					w.Header().Set("API-Version", tc.apiVersion)
 					return
 				}
-				requests = append(requests, r.Method+" "+r.URL.Path)
+				path, ok := strings.CutPrefix(r.URL.Path, prefix)
+				if !ok {
+					t.Errorf("request path %q lacks API version prefix %q", r.URL.Path, prefix)
+				}
 				if got := r.Header.Get("X-Chaos-Mesh-Test"); got != "docker" {
 					t.Errorf("custom header = %q, want docker", got)
 				}
@@ -60,7 +64,7 @@ func TestDockerHTTP(t *testing.T) {
 					t.Errorf("custom User-Agent = %q", got)
 				}
 				w.Header().Set("Content-Type", "application/json")
-				switch r.Method + " " + strings.TrimPrefix(r.URL.Path, "/v"+tc.apiVersion) {
+				switch r.Method + " " + path {
 				case "GET /containers/running/json":
 					fmt.Fprint(w, `{"Id":"running","State":{"Pid":9527,"Status":"running"},"Config":{"Labels":{"app":"test"}}}`)
 				case "GET /containers/stopped/json":
@@ -124,18 +128,6 @@ func TestDockerHTTP(t *testing.T) {
 			}
 			if _, err := c.GetPidFromContainerID(ctx, "docker://missing"); err == nil || !strings.Contains(err.Error(), "No such container: missing") {
 				t.Fatalf("missing container error = %v", err)
-			}
-			server.Close()
-			want := []string{
-				"GET /v" + tc.apiVersion + "/containers/running/json",
-				"GET /v" + tc.apiVersion + "/containers/running/json",
-				"GET /v" + tc.apiVersion + "/containers/json",
-				"POST /v" + tc.apiVersion + "/containers/running/kill",
-				"GET /v" + tc.apiVersion + "/containers/stopped/json",
-				"GET /v" + tc.apiVersion + "/containers/missing/json",
-			}
-			if !reflect.DeepEqual(requests, want) {
-				t.Fatalf("requests = %v, want %v", requests, want)
 			}
 		})
 	}

@@ -33,11 +33,10 @@ import (
 func TestSelectPhysicalMachines(t *testing.T) {
 	g := NewGomegaWithT(t)
 
-	objects, physicalMachines := testutils.GenerateNPhysicalMachines("p", 5, testutils.PhysicalMachineArg{Labels: map[string]string{"l1": "l1"}})
-	objects2, physicalMachines2 := testutils.GenerateNPhysicalMachines("s", 2, testutils.PhysicalMachineArg{Namespace: "test-s", Labels: map[string]string{"l2": "l2"}})
+	objects, _ := testutils.GenerateNPhysicalMachines("p", 5, testutils.PhysicalMachineArg{Labels: map[string]string{"l1": "l1"}})
+	objects2, _ := testutils.GenerateNPhysicalMachines("s", 2, testutils.PhysicalMachineArg{Namespace: "test-s", Labels: map[string]string{"l2": "l2"}})
 
 	objects = append(objects, objects2...)
-	physicalMachines = append(physicalMachines, physicalMachines2...)
 
 	err := v1alpha1.SchemeBuilder.AddToScheme(scheme.Scheme)
 	g.Expect(err).NotTo(HaveOccurred())
@@ -52,7 +51,7 @@ func TestSelectPhysicalMachines(t *testing.T) {
 	type TestCase struct {
 		name     string
 		selector v1alpha1.PhysicalMachineSelectorSpec
-		expected []v1alpha1.PhysicalMachine
+		expected []string
 	}
 
 	tcs := []TestCase{
@@ -64,7 +63,7 @@ func TestSelectPhysicalMachines(t *testing.T) {
 					"test-s":                {"s1"},
 				},
 			},
-			expected: []v1alpha1.PhysicalMachine{physicalMachines[3], physicalMachines[4], physicalMachines[6]},
+			expected: []string{"p3", "p4", "s1"},
 		},
 		{
 			name: "filter labels physical machines",
@@ -73,7 +72,7 @@ func TestSelectPhysicalMachines(t *testing.T) {
 					LabelSelectors: map[string]string{"l2": "l2"},
 				},
 			},
-			expected: []v1alpha1.PhysicalMachine{physicalMachines[5], physicalMachines[6]},
+			expected: []string{"s0", "s1"},
 		},
 		{
 			name: "filter physicalMachines by label expressions",
@@ -88,7 +87,7 @@ func TestSelectPhysicalMachines(t *testing.T) {
 					},
 				},
 			},
-			expected: []v1alpha1.PhysicalMachine{physicalMachines[5], physicalMachines[6]},
+			expected: []string{"s0", "s1"},
 		},
 		{
 			name: "filter physicalMachines by label selectors and expression selectors",
@@ -114,7 +113,7 @@ func TestSelectPhysicalMachines(t *testing.T) {
 					LabelSelectors: map[string]string{"l2": "l2"},
 				},
 			},
-			expected: []v1alpha1.PhysicalMachine{physicalMachines[5], physicalMachines[6]},
+			expected: []string{"s0", "s1"},
 		},
 		{
 			name: "filter namespace and labels",
@@ -138,6 +137,10 @@ func TestSelectPhysicalMachines(t *testing.T) {
 	for _, tc := range tcs {
 		filtered, err := SelectPhysicalMachines(context.Background(), c, r, tc.selector, testCfgClusterScoped, testCfgTargetNamespace, false, logger)
 		g.Expect(err).ShouldNot(HaveOccurred(), tc.name)
-		g.Expect(len(filtered)).To(Equal(len(tc.expected)), tc.name)
+		names := make([]string, 0, len(filtered))
+		for _, machine := range filtered {
+			names = append(names, machine.Name)
+		}
+		g.Expect(names).To(ConsistOf(tc.expected), tc.name)
 	}
 }

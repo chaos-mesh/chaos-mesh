@@ -60,280 +60,50 @@ var _ = Describe("networkchaos_webhook", func() {
 			Expect(string(networkchaos.Spec.Delay.Jitter)).To(Equal(DefaultJitter))
 		})
 	})
-	Context("webhook.Validator of networkchaos", func() {
-		It("Validate", func() {
 
-			type TestCase struct {
-				name    string
-				chaos   NetworkChaos
-				execute func(chaos *NetworkChaos) error
-				expect  string
+	DescribeTable("validates traffic control fields",
+		func(ctx SpecContext, params TcParameter, fields ...string) {
+			chaos := &NetworkChaos{Spec: NetworkChaosSpec{TcParameter: params}}
+			_, err := chaos.ValidateCreate(ctx, chaos)
+			for _, field := range fields {
+				Expect(err).To(MatchError(ContainSubstring("Spec.TcParameter." + field + ":")))
 			}
-			tcs := []TestCase{
-				{
-					name: "simple ValidateCreate",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo1",
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "simple ValidateUpdate",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo2",
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateUpdate(context.Background(), chaos, chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "simple ValidateDelete",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo3",
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateDelete(context.Background(), chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "validate the delay",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo6",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Delay: &DelaySpec{
-									Latency:     "1S",
-									Jitter:      "1S",
-									Correlation: "num",
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the reorder",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo7",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Delay: &DelaySpec{
-									Reorder: &ReorderSpec{
-										Reorder:     "num",
-										Correlation: "num",
-									},
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the loss",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo8",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Loss: &LossSpec{
-									Loss:        "num",
-									Correlation: "num",
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the duplicate",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo9",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Duplicate: &DuplicateSpec{
-									Duplicate:   "num",
-									Correlation: "num",
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the corrupt",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo10",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Corrupt: &CorruptSpec{
-									Corrupt:     "num",
-									Correlation: "num",
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the bandwidth",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo11",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Bandwidth: &BandwidthSpec{
-									Rate: "10",
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the rate",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo11",
-						},
-						Spec: NetworkChaosSpec{
-							TcParameter: TcParameter{
-								Rate: &RateSpec{
-									Rate: "10",
-								},
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the target",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo12",
-						},
-						Spec: NetworkChaosSpec{
-							Target: &PodSelector{
-								Mode:  FixedMode,
-								Value: "0",
-							},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate direction and externalTargets",
-					chaos: NetworkChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo12",
-						},
-						Spec: NetworkChaosSpec{
-							Direction:       From,
-							ExternalTargets: []string{"8.8.8.8"},
-						},
-					},
-					execute: func(chaos *NetworkChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-			}
+		},
+		Entry("delay", TcParameter{Delay: &DelaySpec{Latency: "1S", Jitter: "1S", Correlation: "num"}},
+			"Delay.Latency", "Delay.Jitter", "Delay.Correlation"),
+		Entry("reorder", TcParameter{Delay: &DelaySpec{Reorder: &ReorderSpec{Reorder: "num", Correlation: "num"}}},
+			"Delay.Reorder.Reorder", "Delay.Reorder.Correlation"),
+		Entry("loss", TcParameter{Loss: &LossSpec{Loss: "num", Correlation: "num"}}, "Loss.Loss", "Loss.Correlation"),
+		Entry("duplicate", TcParameter{Duplicate: &DuplicateSpec{Duplicate: "num", Correlation: "num"}}, "Duplicate.Duplicate", "Duplicate.Correlation"),
+		Entry("corrupt", TcParameter{Corrupt: &CorruptSpec{Corrupt: "num", Correlation: "num"}}, "Corrupt.Corrupt", "Corrupt.Correlation"),
+		Entry("bandwidth", TcParameter{Bandwidth: &BandwidthSpec{Rate: "10"}}, "Bandwidth.Rate"),
+		Entry("rate", TcParameter{Rate: &RateSpec{Rate: "10"}}, "Rate.Rate"),
+	)
 
-			for _, tc := range tcs {
-				err := tc.execute(&tc.chaos)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
+	It("validates the target selector", func(ctx SpecContext) {
+		chaos := &NetworkChaos{Spec: NetworkChaosSpec{Target: &PodSelector{Mode: FixedMode, Value: "0"}}}
+		Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring("Spec.Target.value")))
 	})
-	Context("isValidRateUnit", func() {
-		It("mbps unit, should convert number with unit successfully", func() {
-			isValid, err := isValidRateUnit("  10   mbPs  ")
-			Expect(err).Should(Succeed())
-			Expect(isValid).To(Equal(true))
-		})
 
-		It("kbit unit, should convert number with unit successfully", func() {
-			isValid, err := isValidRateUnit("  10   kbit  ")
-			Expect(err).Should(Succeed())
-			Expect(isValid).To(Equal(true))
-		})
-
-		It("should return error with invalid unit", func() {
-			isValid, err := isValidRateUnit(" 10 cpbs")
-			Expect(err).Should(HaveOccurred())
-			Expect(isValid).To(Equal(false))
-		})
+	It("rejects external targets and requires a target for the from direction", func(ctx SpecContext) {
+		chaos := &NetworkChaos{Spec: NetworkChaosSpec{Direction: From, ExternalTargets: []string{"8.8.8.8"}}}
+		_, err := chaos.ValidateCreate(ctx, chaos)
+		Expect(err).To(MatchError(ContainSubstring("external targets cannot be used")))
+		Expect(err).To(MatchError(ContainSubstring("cannot be used when targets is empty")))
 	})
+
+	DescribeTable("checks rate units",
+		func(rate string, valid bool) {
+			ok, err := isValidRateUnit(rate)
+			Expect(ok).To(Equal(valid))
+			if valid {
+				Expect(err).NotTo(HaveOccurred())
+			} else {
+				Expect(err).To(MatchError("invalid unit"))
+			}
+		},
+		Entry("mixed case", "  10   mbPs  ", true),
+		Entry("kbit", "  10   kbit  ", true),
+		Entry("unknown unit", " 10 cpbs", false),
+	)
 })

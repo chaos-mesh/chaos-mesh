@@ -33,74 +33,9 @@ var _ = Describe("podchaos_webhook", func() {
 			Expect(podchaos.Spec.Selector.Namespaces[0]).To(Equal(metav1.NamespaceDefault))
 		})
 	})
-	Context("webhook.Validator of podchaos", func() {
-		It("Validate", func() {
 
-			type TestCase struct {
-				name    string
-				chaos   PodChaos
-				execute func(chaos *PodChaos) error
-				expect  string
-			}
-			tcs := []TestCase{
-				{
-					name: "simple ValidateCreate for ContainerKillAction",
-					chaos: PodChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo1",
-						},
-						Spec: PodChaosSpec{
-							Action: ContainerKillAction,
-						},
-					},
-					execute: func(chaos *PodChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "simple ValidateDelete",
-					chaos: PodChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo3",
-						},
-					},
-					execute: func(chaos *PodChaos) error {
-						_, err := chaos.ValidateDelete(context.Background(), chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "validate the ContainerNames",
-					chaos: PodChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo7",
-						},
-						Spec: PodChaosSpec{
-							Action: ContainerKillAction,
-						},
-					},
-					execute: func(chaos *PodChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-			}
-
-			for _, tc := range tcs {
-				err := tc.execute(&tc.chaos)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
+	It("requires containerNames for container-kill", func(ctx SpecContext) {
+		chaos := &PodChaos{Spec: PodChaosSpec{Action: ContainerKillAction}}
+		Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring("containerNames")))
 	})
 })

@@ -16,7 +16,7 @@
 package crclients
 
 import (
-	"fmt"
+	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -26,60 +26,41 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
-var _ = Describe("chaosdaemon util", func() {
-	Context("CreateContainerRuntimeInfoClient", func() {
-		It("should work without socket path", func() {
-			_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{Runtime: ContainerRuntimeDocker})
-			Expect(err).To(BeNil())
-			_, err = CreateContainerRuntimeInfoClient(&CrClientConfig{Runtime: ContainerRuntimeDocker})
-			Expect(err).To(BeNil())
-			defer func() {
-				err := mock.With("MockContainerdClient", &test.MockClient{})()
-				Expect(err).To(BeNil())
-			}()
-			_, err = CreateContainerRuntimeInfoClient(&CrClientConfig{Runtime: ContainerRuntimeContainerd})
-			Expect(err).To(BeNil())
-		})
+func TestCrClients(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "Container runtime clients")
+}
 
-		It("should work with socket path", func() {
-			_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{Runtime: ContainerRuntimeDocker})
-			Expect(err).To(BeNil())
-			_, err = CreateContainerRuntimeInfoClient(&CrClientConfig{
-				Runtime:    ContainerRuntimeDocker,
-				SocketPath: "/foo/bar/docker.socket"})
-			Expect(err).To(BeNil())
-			defer func() {
-				err := mock.With("MockContainerdClient", &test.MockClient{})()
-				Expect(err).To(BeNil())
-			}()
-			_, err = CreateContainerRuntimeInfoClient(&CrClientConfig{
-				Runtime:    ContainerRuntimeContainerd,
-				SocketPath: "/foo/bar/containerd.socket"})
-			Expect(err).To(BeNil())
+var _ = Describe("CreateContainerRuntimeInfoClient", func() {
+	DescribeTable("creates a Docker client", func(socket string) {
+		_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{
+			Runtime:    ContainerRuntimeDocker,
+			SocketPath: socket,
 		})
+		Expect(err).NotTo(HaveOccurred())
+	},
+		Entry("with the default socket", ""),
+		Entry("with a custom socket", "/foo/bar/docker.socket"),
+	)
 
-		It("should work with socket path and ns", func() {
-			defer func() {
-				err := mock.With("MockContainerdClient", &test.MockClient{})()
-				Expect(err).To(BeNil())
-			}()
-			_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{
-				Runtime:      ContainerRuntimeContainerd,
-				SocketPath:   "/foo/bar/containerd.socket",
-				ContainerdNS: "chaos-mesh.org"})
-			Expect(err).To(BeNil())
+	DescribeTable("creates a containerd client", func(socket, namespace string) {
+		DeferCleanup(mock.With("MockContainerdClient", &test.MockClient{}))
+		_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{
+			Runtime:      ContainerRuntimeContainerd,
+			SocketPath:   socket,
+			ContainerdNS: namespace,
 		})
+		Expect(err).NotTo(HaveOccurred())
+	},
+		Entry("with defaults", "", ""),
+		Entry("with a custom socket", "/foo/bar/containerd.socket", ""),
+		Entry("with a custom socket and namespace", "/foo/bar/containerd.socket", "chaos-mesh.org"),
+	)
 
-		It("should error on newContaineredClient", func() {
-			errorStr := "this is a mocked error"
-
-			defer func() {
-				err := mock.With("NewContainerdClientError", errors.New(errorStr))()
-				Expect(err).To(BeNil())
-			}()
-			_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{Runtime: ContainerRuntimeContainerd})
-			Expect(err).ToNot(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(Equal(errorStr))
-		})
+	It("returns the containerd construction error", func() {
+		want := errors.New("containerd unavailable")
+		DeferCleanup(mock.With("NewContainerdClientError", want))
+		_, err := CreateContainerRuntimeInfoClient(&CrClientConfig{Runtime: ContainerRuntimeContainerd})
+		Expect(err).To(MatchError(want))
 	})
 })

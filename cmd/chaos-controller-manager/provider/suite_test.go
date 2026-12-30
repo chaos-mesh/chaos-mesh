@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-logr/logr"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.uber.org/fx"
@@ -91,11 +90,10 @@ var _ = BeforeSuite(func(_ SpecContext) {
 		),
 		fx.Populate(&k8sClient),
 		fx.Populate(&mgr),
-		fx.Invoke(Run),
 	)
+	Expect(app.Err()).ToNot(HaveOccurred())
 	startCtx, cancel := context.WithTimeout(context.Background(), app.StartTimeout())
 	defer cancel()
-	Expect(err).ToNot(HaveOccurred())
 	Expect(k8sClient).ToNot(BeNil())
 
 	if err = app.Start(startCtx); err != nil {
@@ -116,15 +114,3 @@ var _ = AfterSuite(func() {
 	err := testEnv.Stop()
 	Expect(err).ToNot(HaveOccurred())
 })
-
-type RunParams struct {
-	fx.In
-
-	Mgr    ctrl.Manager
-	Logger logr.Logger
-	Client client.Client
-}
-
-func Run(_ RunParams) error {
-	return nil
-}

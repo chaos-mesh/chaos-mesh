@@ -24,17 +24,6 @@ import (
 func Test_compressName(t *testing.T) {
 	g := NewWithT(t)
 
-	t.Run("compress name", func(_ *testing.T) {
-		name := `Running tool: /usr/bin/go test -timeout 30s github.com/chaos-mesh/chaos-mesh/controllers/networkchaos/netutils -run ^Test_compressName$`
-
-		name = CompressName(name, 20, "test")
-
-		g.Expect(name).Should(Equal("Runni_292d1924b_test"))
-
-		name = "test executed panic(nil) or runtime.Goexit: subtest may have called FailNow on a parent test"
-
-		name = CompressName(name, 13, "test")
-
-		g.Expect(name).Should(Equal("test _90_test"))
-	})
+	g.Expect(CompressName("store-api-network-delay", 20, "tgt")).To(Equal("store_6abed54a8e_tgt"))
+	g.Expect(CompressName("cart", 20, "tgt")).To(Equal("cart_tgt"))
 }

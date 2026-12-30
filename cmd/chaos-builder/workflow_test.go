@@ -18,44 +18,17 @@ package main
 import "testing"
 
 func Test_lowercaseCamelCase(t *testing.T) {
-	type args struct {
-		str string
-	}
 	tests := []struct {
-		name string
-		args args
-		want string
+		input string
+		want  string
 	}{
-		{
-			name: "common",
-			args: args{
-				str: "PodChaos",
-			},
-			want: "podChaos",
-		}, {
-			name: "ALLCAP",
-			args: args{
-				str: "DNSChaos",
-			},
-			want: "dnsChaos",
-		}, {
-			name: "ALLCAP",
-			args: args{
-				str: "JVMChaos",
-			},
-			want: "jvmChaos",
-		}, {
-			name: "workflow",
-			args: args{
-				str: "Workflow",
-			},
-			want: "workflow",
-		},
-		// TODO: Add test cases.
+		{"PodChaos", "podChaos"},
+		{"DNSChaos", "dnsChaos"},
+		{"Workflow", "workflow"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := lowercaseCamelCase(tt.args.str); got != tt.want {
+		t.Run(tt.input, func(t *testing.T) {
+			if got := lowercaseCamelCase(tt.input); got != tt.want {
 				t.Errorf("lowercaseCamelCase() = %v, want %v", got, tt.want)
 			}
 		})

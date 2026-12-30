@@ -47,16 +47,8 @@ func TestBootstrapMultipleClusters(t *testing.T) {
 	require.NoError(t, app.Err())
 	require.NotEmpty(t, registered.Objs)
 
-	scheme := runtime.NewScheme()
-	require.NoError(t, v1alpha1.AddToScheme(scheme))
-	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{v1alpha1.SchemeGroupVersion})
 	var allowlist []string
 	for _, obj := range registered.Objs {
-		gvks, _, err := scheme.ObjectKinds(obj.Object)
-		require.NoError(t, err)
-		for _, gvk := range gvks {
-			mapper.Add(gvk, meta.RESTScopeNamespace)
-		}
 		allowlist = append(allowlist, obj.Name+"-remotechaos-monitor")
 	}
 
@@ -77,35 +69,52 @@ func TestBootstrapMultipleClusters(t *testing.T) {
 			// Controller names remain registered globally across repeated test runs.
 			runID := uuid.NewString()
 			for _, clusterName := range []string{"cluster-a-" + runID, "cluster-b-" + runID} {
-				remoteClient := fake.NewClientBuilder().WithScheme(scheme).Build()
-				mgr, err := ctrl.NewManager(&rest.Config{Host: "https://localhost"}, ctrl.Options{
-					Scheme: scheme,
-					MapperProvider: func(*rest.Config, *http.Client) (meta.RESTMapper, error) {
-						return mapper, nil
-					},
-					NewClient: func(*rest.Config, client.Options) (client.Client, error) {
-						return remoteClient, nil
-					},
-					Logger:                 logr.Discard(),
-					Metrics:                metricsserver.Options{BindAddress: "0"},
-					HealthProbeBindAddress: "0",
-				})
-				require.NoError(t, err)
-				observedManager := &registrationManager{Manager: mgr}
-
-				params := Params{
-					Mgr:          observedManager,
-					ManageClient: fake.NewClientBuilder().WithScheme(scheme).Build(),
-					LocalClient:  remoteClient,
-					ClusterName:  clusterName,
-					Logger:       logr.Discard(),
-					Objs:         registered.Objs,
-				}
-				require.NoError(t, Bootstrap(params), "register controllers for %s", clusterName)
-				require.Equal(t, len(registered.Objs), observedManager.registrations)
+				registrations := bootstrapRegistrations(t, registered.Objs, clusterName)
+				require.Equal(t, len(registered.Objs), registrations)
 			}
 		})
 	}
+}
+
+func bootstrapRegistrations(t *testing.T, objects []types.Object, clusterName string) int {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	require.NoError(t, v1alpha1.AddToScheme(scheme))
+	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{v1alpha1.SchemeGroupVersion})
+	for _, obj := range objects {
+		gvks, _, err := scheme.ObjectKinds(obj.Object)
+		require.NoError(t, err)
+		for _, gvk := range gvks {
+			mapper.Add(gvk, meta.RESTScopeNamespace)
+		}
+	}
+
+	remoteClient := fake.NewClientBuilder().WithScheme(scheme).Build()
+	mgr, err := ctrl.NewManager(&rest.Config{Host: "https://localhost"}, ctrl.Options{
+		Scheme: scheme,
+		MapperProvider: func(*rest.Config, *http.Client) (meta.RESTMapper, error) {
+			return mapper, nil
+		},
+		NewClient: func(*rest.Config, client.Options) (client.Client, error) {
+			return remoteClient, nil
+		},
+		Logger:                 logr.Discard(),
+		Metrics:                metricsserver.Options{BindAddress: "0"},
+		HealthProbeBindAddress: "0",
+	})
+	require.NoError(t, err)
+	observedManager := &registrationManager{Manager: mgr}
+
+	params := Params{
+		Mgr:          observedManager,
+		ManageClient: fake.NewClientBuilder().WithScheme(scheme).Build(),
+		LocalClient:  remoteClient,
+		ClusterName:  clusterName,
+		Logger:       logr.Discard(),
+		Objs:         objects,
+	}
+	require.NoError(t, Bootstrap(params), "register controllers for %s", clusterName)
+	return observedManager.registrations
 }
 
 type registrationManager struct {

@@ -36,7 +36,6 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 		schedule          string
 		missedRun         *string
 		nextRun           *string
-		err               error
 	}
 
 	zeroTime := "0001-01-01T00:00:00.000Z"
@@ -48,7 +47,6 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 			schedule:          "@every 5s",
 			missedRun:         pointer.String("2021-04-28T05:59:43.0Z"),
 			nextRun:           pointer.String("2021-04-28T05:59:48.0Z"),
-			err:               nil,
 		},
 		{
 			now:               "2021-04-28T06:49:35.079Z",
@@ -57,7 +55,6 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 			schedule:          "@every 5s",
 			missedRun:         nil,
 			nextRun:           pointer.String("2021-04-28T06:49:40.000Z"),
-			err:               nil,
 		},
 		{
 			now:               "2021-04-28T06:49:35.079Z",
@@ -66,16 +63,6 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 			schedule:          "@every 5s",
 			missedRun:         nil,
 			nextRun:           pointer.String("2021-04-28T06:49:40.000Z"),
-			err:               nil,
-		},
-		{
-			now:               "2021-04-28T06:49:38.079Z",
-			lastScheduleTime:  zeroTime,
-			creationTimeStamp: "2021-04-28T06:49:35.000Z",
-			schedule:          "@every 5s",
-			missedRun:         nil,
-			nextRun:           pointer.String("2021-04-28T06:49:40.000Z"),
-			err:               nil,
 		},
 		{
 			now:               "2021-04-28T06:49:40.079Z",
@@ -84,7 +71,6 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 			schedule:          "@every 5s",
 			missedRun:         pointer.String("2021-04-28T06:49:40.000Z"),
 			nextRun:           pointer.String("2021-04-28T06:49:45.000Z"),
-			err:               nil,
 		},
 	}
 	for _, t := range testCases {
@@ -109,10 +95,10 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 			},
 		}
 		missedRun, nextRun, err := getRecentUnmetScheduleTime(&schedule, now)
+		g.Expect(err).NotTo(HaveOccurred())
 
 		expectedMissedRun := BeNil()
 		expectedNextRun := BeNil()
-		expectedErr := BeNil()
 		if t.missedRun != nil {
 			missedRun, err := time.Parse(time.RFC3339, *t.missedRun)
 			g.Expect(err).To(BeNil())
@@ -123,11 +109,7 @@ func TestGetRecentUnmetScheduleTime(t *testing.T) {
 			g.Expect(err).To(BeNil())
 			expectedNextRun = Equal(&nextRun)
 		}
-		if t.err != nil {
-			expectedErr = Equal(t.err)
-		}
 
-		g.Expect(err).To(expectedErr)
 		g.Expect(missedRun).To(expectedMissedRun)
 		g.Expect(nextRun).To(expectedNextRun)
 	}

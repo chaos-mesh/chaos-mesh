@@ -81,9 +81,17 @@ type StatusCheck struct{}`,
 	g.Expect(api).NotTo(ContainSubstring("func (in *Workflow) IsOneShot()"))
 
 	webhookTests := readGo("zz_generated.chaosmesh_test.go")
-	g.Expect(webhookTests).To(ContainSubstring("func TestPodChaosGetDuration("))
+	g.Expect(webhookTests).NotTo(ContainSubstring("GetDuration("))
+	for _, method := range []string{"IsDeleted", "IsIsPaused", "GetStatus", "GetSpecAndMetaString", "ListChaos"} {
+		g.Expect(webhookTests).To(ContainSubstring("func TestPodChaos" + method + "("))
+	}
 	workflowTests := readGo("zz_generated.workflow.chaosmesh_test.go")
-	g.Expect(workflowTests).To(ContainSubstring("func TestChaosKindMapShouldContainsHTTPChaos("))
+	g.Expect(strings.Count(workflowTests, "func Test")).To(Equal(1))
+	g.Expect(workflowTests).To(ContainSubstring("func TestChaosKindMap("))
+	g.Expect(workflowTests).To(ContainSubstring("TypeHTTPChaos,"))
+	g.Expect(workflowTests).To(ContainSubstring("TypePodChaos,"))
+	g.Expect(workflowTests).NotTo(ContainSubstring("TypeWorkflow"))
+	g.Expect(workflowTests).To(ContainSubstring("all.kinds[string(kind)]"))
 
 	workflow := readGo("zz_generated.workflow.chaosmesh.go")
 	g.Expect(workflow).To(ContainSubstring("TypePodChaos TemplateType"))

@@ -19,6 +19,8 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -30,55 +32,15 @@ import (
 )
 
 var _ = Describe("iptables mode detection", func() {
-	Context("kubeletChainsRegex", func() {
-		It("should match KUBE-IPTABLES-HINT chain", func() {
-			output := []byte(`*mangle
-:PREROUTING ACCEPT [0:0]
-:INPUT ACCEPT [0:0]
-:FORWARD ACCEPT [0:0]
-:OUTPUT ACCEPT [0:0]
-:POSTROUTING ACCEPT [0:0]
-:KUBE-IPTABLES-HINT - [0:0]
-:KUBE-KUBELET-CANARY - [0:0]
-COMMIT
-`)
-			Expect(kubeletChainsRegex.Match(output)).To(BeTrue())
-		})
-
-		It("should match KUBE-KUBELET-CANARY chain", func() {
-			output := []byte(`*mangle
-:PREROUTING ACCEPT [0:0]
-:KUBE-KUBELET-CANARY - [0:0]
-COMMIT
-`)
-			Expect(kubeletChainsRegex.Match(output)).To(BeTrue())
-		})
-
-		It("should not match when no kubelet chains present", func() {
-			output := []byte(`*mangle
-:PREROUTING ACCEPT [0:0]
-:INPUT ACCEPT [0:0]
-:FORWARD ACCEPT [0:0]
-:OUTPUT ACCEPT [0:0]
-:POSTROUTING ACCEPT [0:0]
-COMMIT
-`)
-			Expect(kubeletChainsRegex.Match(output)).To(BeFalse())
-		})
-
-		It("should not match empty output", func() {
-			Expect(kubeletChainsRegex.Match([]byte{})).To(BeFalse())
-		})
-
-		It("should not match chain name appearing in a rule (not a chain definition)", func() {
-			output := []byte(`*mangle
-:PREROUTING ACCEPT [0:0]
--A PREROUTING -j KUBE-IPTABLES-HINT
-COMMIT
-`)
-			Expect(kubeletChainsRegex.Match(output)).To(BeFalse())
-		})
-	})
+	DescribeTable("kubeletChainsRegex", func(output string, want bool) {
+		Expect(kubeletChainsRegex.MatchString(output)).To(Equal(want))
+	},
+		Entry("matches HINT", "*mangle\n:KUBE-IPTABLES-HINT - [0:0]\nCOMMIT\n", true),
+		Entry("matches CANARY", "*mangle\n:KUBE-KUBELET-CANARY - [0:0]\nCOMMIT\n", true),
+		Entry("ignores unrelated chains", "*mangle\n:PREROUTING ACCEPT [0:0]\nCOMMIT\n", false),
+		Entry("ignores empty output", "", false),
+		Entry("ignores jumps to HINT", "*mangle\n-A PREROUTING -j KUBE-IPTABLES-HINT\nCOMMIT\n", false),
+	)
 
 	Context("ParseIPTablesMode", func() {
 		It("accepts auto, legacy, and nft", func() {
@@ -262,6 +224,12 @@ COMMIT
 	})
 
 	Context("SetIptablesChains with resolved mode", func() {
+		BeforeEach(func() {
+			if runtime.GOOS != "linux" {
+				Skip("network namespaces require Linux")
+			}
+		})
+
 		It("uses the nft backend for both families and cleans stale legacy chains", func(ctx SpecContext) {
 			runtimeClient := &httpChaosRuntimeClientStub{containerPID: 42}
 			server := &DaemonServer{
@@ -304,50 +272,29 @@ COMMIT
 				EnterNS:     true,
 			})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(commands).To(Equal([]string{
-				"iptables-nft -w -t filter -S",
-				"ip6tables-nft -w -t filter -S",
-				"iptables-legacy-save",
-				"iptables-legacy -w -D INPUT -j CHAOS-INPUT",
-				"iptables-legacy -w -F CHAOS-INPUT",
-				"iptables-legacy -w -F INPUT-0",
-				"iptables-legacy -w -X INPUT-0",
-				"iptables-legacy -w -X CHAOS-INPUT",
-				"iptables-nft -w -N CHAOS-INPUT",
-				"iptables-nft -w -F CHAOS-INPUT",
-				"iptables-nft -w -S INPUT",
-				"iptables-nft -w -A INPUT -j CHAOS-INPUT",
-				"iptables-nft -w -N CHAOS-OUTPUT",
-				"iptables-nft -w -F CHAOS-OUTPUT",
-				"iptables-nft -w -S OUTPUT",
-				"iptables-nft -w -A OUTPUT -j CHAOS-OUTPUT",
-				"ip6tables-legacy-save",
-				"ip6tables-legacy -w -D INPUT -j CHAOS6-INPUT",
-				"ip6tables-legacy -w -F CHAOS6-INPUT",
-				"ip6tables-legacy -w -F INPUT-0",
-				"ip6tables-legacy -w -X INPUT-0",
-				"ip6tables-legacy -w -X CHAOS6-INPUT",
-				"ip6tables-nft -w -N CHAOS6-INPUT",
-				"ip6tables-nft -w -F CHAOS6-INPUT",
-				"ip6tables-nft -w -S INPUT",
-				"ip6tables-nft -w -A INPUT -j CHAOS6-INPUT",
-				"ip6tables-nft -w -N CHAOS6-OUTPUT",
-				"ip6tables-nft -w -F CHAOS6-OUTPUT",
-				"ip6tables-nft -w -S OUTPUT",
-				"ip6tables-nft -w -A OUTPUT -j CHAOS6-OUTPUT",
-				"iptables-nft -w -N INPUT-0",
-				"iptables-nft -w -F INPUT-0",
-				"iptables-nft -w -S INPUT-0",
-				"iptables-nft -w -A INPUT-0 -i eth0 -j DROP -w 5",
-				"iptables-nft -w -S CHAOS-INPUT",
-				"iptables-nft -w -A CHAOS-INPUT -j INPUT-0",
-				"ip6tables-nft -w -N INPUT-6",
-				"ip6tables-nft -w -F INPUT-6",
-				"ip6tables-nft -w -S INPUT-6",
-				"ip6tables-nft -w -A INPUT-6 -i eth0 -j DROP -w 5",
-				"ip6tables-nft -w -S CHAOS6-INPUT",
-				"ip6tables-nft -w -A CHAOS6-INPUT -j INPUT-6",
-			}))
+			for _, family := range []struct{ binary, root, chain string }{
+				{"iptables", "CHAOS-", "INPUT-0"},
+				{"ip6tables", "CHAOS6-", "INPUT-6"},
+			} {
+				legacy := family.binary + "-legacy -w "
+				nft := family.binary + "-nft -w "
+				input := family.root + "INPUT"
+				install := slices.Index(commands, nft+"-N "+input)
+				Expect(install).To(BeNumerically(">", 0), "missing nft install for %s", input)
+				Expect(commands[:install]).To(ContainElements(
+					nft+"-t filter -S",
+					family.binary+"-legacy-save",
+					legacy+"-D INPUT -j "+input,
+					legacy+"-X INPUT-0",
+					legacy+"-X "+input,
+				))
+				Expect(commands[install:]).To(ContainElements(
+					nft+"-A INPUT -j "+input,
+					nft+"-A OUTPUT -j "+family.root+"OUTPUT",
+					nft+"-A "+input+" -j "+family.chain,
+					nft+"-A "+family.chain+" -i eth0 -j DROP -w 5",
+				))
+			}
 		})
 
 		It("ignores errors when the other backend is unavailable and handles nft chain-exists stderr", func(ctx SpecContext) {

@@ -19,6 +19,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
 var _ = Describe("common_webhook", func() {
@@ -29,4 +30,28 @@ var _ = Describe("common_webhook", func() {
 			Expect(selector.Namespaces[0]).To(Equal(metav1.NamespaceDefault))
 		})
 	})
+
+	It("rejects an invalid duration unit", func() {
+		duration := Duration("400S")
+		errs := duration.Validate(nil, field.NewPath("spec", "duration"))
+		Expect(errs).To(ConsistOf(HaveField("Field", "spec.duration")))
+	})
+
+	DescribeTable("rejects invalid pod selector values",
+		func(mode SelectorMode, value, detail string) {
+			selector := PodSelector{Mode: mode, Value: value}
+			errs := selector.Validate(nil, field.NewPath("spec"))
+			Expect(errs).To(HaveLen(1))
+			Expect(errs[0].Field).To(Equal("spec.value"))
+			Expect(errs[0].Detail).To(ContainSubstring(detail))
+		},
+		Entry("zero count", FixedMode, "0", "greater than 0"),
+		Entry("non-numeric count", FixedMode, "num", "parse value"),
+		Entry("zero percentage", FixedPercentMode, "0", "(0,100]"),
+		Entry("non-numeric percentage", FixedPercentMode, "num", "parse value"),
+		Entry("percentage above 100", FixedPercentMode, "101", "(0,100]"),
+		Entry("zero maximum", RandomMaxPercentMode, "0", "(0,100]"),
+		Entry("non-numeric maximum", RandomMaxPercentMode, "num", "parse value"),
+		Entry("maximum above 100", RandomMaxPercentMode, "101", "(0,100]"),
+	)
 })

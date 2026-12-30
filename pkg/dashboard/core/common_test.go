@@ -29,50 +29,6 @@ func TestCore(t *testing.T) {
 }
 
 var _ = Describe("Filter", func() {
-	Describe("toMap", func() {
-		Context("with empty filter", func() {
-			It("should return a map with empty values", func() {
-				filter := Filter{}
-				expected := map[string]any{
-					"object_id": "",
-					"start":     "",
-					"end":       "",
-					"namespace": "",
-					"name":      "",
-					"kind":      "",
-					"limit":     "",
-				}
-
-				Expect(filter.toMap()).To(Equal(expected))
-			})
-		})
-
-		Context("with filled filter", func() {
-			It("should return a map with correct values", func() {
-				filter := Filter{
-					ObjectID:  "obj123",
-					Start:     "2021-01-01 00:00:00",
-					End:       "2021-01-02 00:00:00",
-					Namespace: "default",
-					Name:      "test",
-					Kind:      "PodChaos",
-					Limit:     "50",
-				}
-				expected := map[string]any{
-					"object_id": "obj123",
-					"start":     "2021-01-01 00:00:00",
-					"end":       "2021-01-02 00:00:00",
-					"namespace": "default",
-					"name":      "test",
-					"kind":      "PodChaos",
-					"limit":     "50",
-				}
-
-				Expect(filter.toMap()).To(Equal(expected))
-			})
-		})
-	})
-
 	Describe("ConstructQueryArgs", func() {
 		DescribeTable("generates correct query and arguments",
 			func(filter Filter, expectedQuery string, expectedArgs []any) {

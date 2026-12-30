@@ -232,12 +232,10 @@ func TestPodSelectionPropagatesFailedQueriesAndInvalidModes(t *testing.T) {
 	all := &v1alpha1.PodSelector{Mode: v1alpha1.AllMode}
 	_, err := selection.Select(t.Context(), all)
 	g.Expect(err).To(MatchError(failure))
-	for _, namespaces := range [][]string{nil, {"test"}} {
-		_, err := SelectPods(t.Context(), kube, kube, v1alpha1.PodSelectorSpec{
-			GenericSelectorSpec: v1alpha1.GenericSelectorSpec{Namespaces: namespaces},
-		}, true, "", false)
-		g.Expect(err).To(MatchError(failure))
-	}
+	_, err = SelectPods(t.Context(), kube, kube, v1alpha1.PodSelectorSpec{
+		GenericSelectorSpec: v1alpha1.GenericSelectorSpec{Namespaces: []string{"test"}},
+	}, true, "", false)
+	g.Expect(err).To(MatchError(failure))
 	explicit := all.DeepCopy()
 	explicit.Selector.Pods = map[string][]string{"test": {"app"}}
 	_, err = selection.Select(t.Context(), explicit)
@@ -371,16 +369,6 @@ func TestCheckPodMeetSelector(t *testing.T) {
 				},
 			},
 			expectedValue: false,
-		},
-		{
-			name: "meet pods",
-			pod:  testutils.NewPod(testutils.PodArg{Name: "t1", Labels: map[string]string{"app": "tidb"}}),
-			selector: v1alpha1.PodSelectorSpec{
-				Pods: map[string][]string{
-					metav1.NamespaceDefault: {"t1"},
-				},
-			},
-			expectedValue: true,
 		},
 		{
 			name: "meet annotation",

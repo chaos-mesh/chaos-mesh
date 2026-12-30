@@ -35,6 +35,7 @@ func TestResourceJSONBoundaryNoMutation(t *testing.T) {
 	for _, resource := range apiResources() {
 		for _, body := range []struct{ name, value string }{
 			{"null", "null"}, {"array", "[]"},
+			{"truncated object", `{"metadata":`},
 			{"trailing garbage", resource.body + " garbage"},
 			{"second object", resource.body + " {}"},
 		} {

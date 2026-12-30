@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-logr/logr"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.uber.org/fx"
@@ -39,7 +38,6 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/controllers/common/desiredphase"
 	"github.com/chaos-mesh/chaos-mesh/controllers/common/finalizers"
 	"github.com/chaos-mesh/chaos-mesh/controllers/common/pipeline"
-	"github.com/chaos-mesh/chaos-mesh/controllers/schedule/utils"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/chaosdaemon"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/test"
 	"github.com/chaos-mesh/chaos-mesh/pkg/log"
@@ -51,7 +49,6 @@ import (
 
 var app *fx.App
 var k8sClient client.Client
-var lister *utils.ActiveLister
 var cfg *rest.Config
 var testEnv *envtest.Environment
 var setupLog = ctrl.Log.WithName("setup")
@@ -90,19 +87,16 @@ var _ = BeforeSuite(func(_ SpecContext) {
 	rootLogger := log.NewZapLoggerWithWriter(GinkgoWriter)
 	By("start application")
 	app = fx.New(
-		fx.Options(
-			fx.Supply(rootLogger),
-			test.Module,
-			chaosimpl.AllImpl,
-			selector.Module,
-			fx.Provide(chaosdaemon.New),
-			fx.Provide(func() []pipeline.Step {
-				return []pipeline.Step{finalizers.InitStep, desiredphase.Step, condition.Step, finalizers.CleanStep}
-			}),
-			fx.Invoke(Bootstrap),
-			fx.Supply(cfg),
-		),
-		fx.Invoke(Run),
+		fx.Supply(rootLogger),
+		test.Module,
+		chaosimpl.AllImpl,
+		selector.Module,
+		fx.Provide(chaosdaemon.New),
+		fx.Provide(func() []pipeline.Step {
+			return []pipeline.Step{finalizers.InitStep, desiredphase.Step, condition.Step, finalizers.CleanStep}
+		}),
+		fx.Invoke(Bootstrap),
+		fx.Supply(cfg),
 	)
 	startCtx, cancel := context.WithTimeout(context.Background(), app.StartTimeout())
 	defer cancel()
@@ -125,15 +119,3 @@ var _ = AfterSuite(func() {
 	err := testEnv.Stop()
 	Expect(err).ToNot(HaveOccurred())
 })
-
-type RunParams struct {
-	fx.In
-
-	Mgr    ctrl.Manager
-	Logger logr.Logger
-}
-
-func Run(params RunParams) error {
-	lister = utils.NewActiveLister(k8sClient, params.Logger)
-	return nil
-}

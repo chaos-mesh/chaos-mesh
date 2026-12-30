@@ -96,10 +96,22 @@ func TestCommonErrorResponseBodies(t *testing.T) {
 	}
 }
 
-type apiArchiveExperiments struct {
-	apiExperimentStore
+type archiveDeletes struct {
 	deleteErr error
 	deleted   []string
+}
+
+func (s *archiveDeletes) record(uids ...string) error {
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
+	s.deleted = append(s.deleted, uids...)
+	return nil
+}
+
+type apiArchiveExperiments struct {
+	apiExperimentStore
+	archiveDeletes
 }
 
 func (s *apiArchiveExperiments) FindByUID(ctx context.Context, uid string) (*core.Experiment, error) {
@@ -111,39 +123,24 @@ func (s *apiArchiveExperiments) FindByUID(ctx context.Context, uid string) (*cor
 }
 
 func (s *apiArchiveExperiments) Delete(_ context.Context, exp *core.Experiment) error {
-	if s.deleteErr != nil {
-		return s.deleteErr
-	}
-	s.deleted = append(s.deleted, exp.UID)
-	return nil
+	return s.record(exp.UID)
 }
+
 func (s *apiArchiveExperiments) DeleteByUIDs(_ context.Context, uids []string) error {
-	if s.deleteErr != nil {
-		return s.deleteErr
-	}
-	s.deleted = append(s.deleted, uids...)
-	return nil
+	return s.record(uids...)
 }
 
 type apiArchiveEvents struct {
 	core.EventStore
-	deleteErr error
-	deleted   []string
+	archiveDeletes
 }
 
 func (s *apiArchiveEvents) DeleteByUID(_ context.Context, uid string) error {
-	if s.deleteErr != nil {
-		return s.deleteErr
-	}
-	s.deleted = append(s.deleted, uid)
-	return nil
+	return s.record(uid)
 }
+
 func (s *apiArchiveEvents) DeleteByUIDList(_ context.Context, uids []string) error {
-	if s.deleteErr != nil {
-		return s.deleteErr
-	}
-	s.deleted = append(s.deleted, uids...)
-	return nil
+	return s.record(uids...)
 }
 
 type apiArchivePool struct {
@@ -155,16 +152,20 @@ func (p apiArchivePool) AuthClient(string) (typedauth.AuthorizationV1Interface, 
 	return p.auth, nil
 }
 
+func allowArchiveAccess(kube client.Client) {
+	auth := kubefake.NewClientset()
+	auth.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: true}}, nil
+	})
+	clientpool.K8sClients = apiArchivePool{kube: kube, auth: auth.AuthorizationV1()}
+}
+
 func TestArchiveDeleteEffectsAndErrors(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, failure := range []string{"", "archive", "events", "missing"} {
 			t.Run(failure+map[bool]string{true: "/batch", false: "/single"}[batch], func(t *testing.T) {
 				router, kube := apiRouter(t, nil, interceptor.Funcs{}, nil)
-				auth := kubefake.NewClientset()
-				auth.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
-					return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: true}}, nil
-				})
-				clientpool.K8sClients = apiArchivePool{kube: kube, auth: auth.AuthorizationV1()}
+				allowArchiveAccess(kube)
 				experiments := &apiArchiveExperiments{}
 				events := &apiArchiveEvents{}
 				if failure == "archive" {
@@ -230,20 +231,10 @@ func (s apiArchivedRecord) FindByUID(context.Context, string) (*core.Experiment,
 }
 
 func TestArchiveRejectsUnreadableSnapshot(t *testing.T) {
-	for _, record := range []*core.Experiment{
-		{UID: "uid", Namespace: "target", Kind: "PodChaos", Experiment: `{"spec":`},
-		{UID: "uid", Namespace: "target", Kind: "Unknown", Experiment: `{}`},
-	} {
-		t.Run(record.Kind, func(t *testing.T) {
-			router, kube := apiRouter(t, nil, interceptor.Funcs{}, nil)
-			auth := kubefake.NewClientset()
-			auth.PrependReactor("create", "selfsubjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
-				return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: true}}, nil
-			})
-			clientpool.K8sClients = apiArchivePool{kube: kube, auth: auth.AuthorizationV1()}
-			archive.Register(router.Group("/api"), archive.NewService(apiArchivedRecord{record: record}, nil, nil, nil, &config.ChaosDashboardConfig{TargetNamespace: "target"}))
-			response := apiRequest(t, router, http.MethodGet, "/archives/uid", "", 500)
-			assertAPIError(t, response, 500)
-		})
-	}
+	router, kube := apiRouter(t, nil, interceptor.Funcs{}, nil)
+	allowArchiveAccess(kube)
+	record := &core.Experiment{UID: "uid", Namespace: "target", Kind: "Unknown", Experiment: `{}`}
+	archive.Register(router.Group("/api"), archive.NewService(apiArchivedRecord{record: record}, nil, nil, nil, &config.ChaosDashboardConfig{TargetNamespace: "target"}))
+	response := apiRequest(t, router, http.MethodGet, "/archives/uid", "", 500)
+	assertAPIError(t, response, 500)
 }

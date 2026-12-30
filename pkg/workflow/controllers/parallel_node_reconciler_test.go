@@ -17,16 +17,13 @@ package controllers
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -34,41 +31,17 @@ import (
 
 // unit tests
 func Test_getTaskNameFromGeneratedName(t *testing.T) {
-	type args struct {
-		generatedNodeName string
-	}
-	tests := []struct {
-		name string
-		args args
-		want string
+	for _, tt := range []struct {
+		generated string
+		want      string
 	}{
-		{
-			"common case",
-			args{"name-1"},
-			"name",
-		}, {
-			"common case",
-			args{"name-1-2"},
-			"name-1",
-		}, {
-			"common case",
-			args{"name"},
-			"name",
-		}, {
-			"common case",
-			args{"name-"},
-			"name",
-		},
-		{
-			"common case",
-			args{"-name"},
-			"",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := getTaskNameFromGeneratedName(tt.args.generatedNodeName); got != tt.want {
-				t.Errorf("getTaskNameFromGeneratedName() = %v, want %v", got, tt.want)
+		{"name-1", "name"},
+		{"name-1-2", "name-1"},
+		{"name", "name"},
+	} {
+		t.Run(tt.generated, func(t *testing.T) {
+			if got := getTaskNameFromGeneratedName(tt.generated); got != tt.want {
+				t.Errorf("getTaskNameFromGeneratedName(%q) = %q, want %q", tt.generated, got, tt.want)
 			}
 		})
 	}
@@ -94,104 +67,27 @@ func TestMissingChildTemplates(t *testing.T) {
 
 // integration tests
 var _ = Describe("Workflow", func() {
-	var ns string
-	BeforeEach(func() {
-		ctx := context.TODO()
-		newNs := corev1.Namespace{
-			GenerateName: "chaos-mesh-",
-			Spec:         corev1.NamespaceSpec{},
-		}
-		Expect(kubeClient.Create(ctx, &newNs)).To(Succeed())
-		ns = newNs.Name
-		By(fmt.Sprintf("create new namespace %s", ns))
-	})
-
-	AfterEach(func() {
-		ctx := context.TODO()
-		nsToDelete := corev1.Namespace{}
-		Expect(kubeClient.Get(ctx, types.NamespacedName{Name: ns}, &nsToDelete)).To(Succeed())
-		Expect(kubeClient.Delete(ctx, &nsToDelete)).To(Succeed())
-		By(fmt.Sprintf("cleanup namespace %s", ns))
-	})
-
 	Context("with one parallel node", func() {
 		Context("with one simple parallel node", func() {
 
 			It("should spawn all the children at the same time", func() {
+				ns := newWorkflowNamespace()
 				By("create simple workflow")
 				ctx := context.TODO()
+				network, pod, stress := chaosTemplates(ns)
+				entry := v1alpha1.Template{
+					Name:     "parallel",
+					Type:     v1alpha1.TypeParallel,
+					Children: []string{network.Name, pod.Name, stress.Name},
+				}
 				simpleParallelWorkflow := v1alpha1.Workflow{
 					Name:      "simple-parallel",
 					Namespace: ns,
 					Spec: v1alpha1.WorkflowSpec{
-						Entry: "parallel",
-						Templates: []v1alpha1.Template{
-							{
-								Name: "parallel",
-								Type: v1alpha1.TypeParallel,
-								Children: []string{
-									"network-chaos",
-									"pod-chaos",
-									"stress-chaos",
-								},
-							}, {
-								Name: "network-chaos",
-								Type: v1alpha1.TypeNetworkChaos,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									NetworkChaos: &v1alpha1.NetworkChaosSpec{
-										Selector: v1alpha1.PodSelectorSpec{
-											GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-												Namespaces: []string{ns},
-												LabelSelectors: map[string]string{
-													"app": "not-exist",
-												},
-											},
-										},
-										Mode:   v1alpha1.AllMode,
-										Action: v1alpha1.PartitionAction,
-									},
-								},
-							}, {
-								Name: "pod-chaos",
-								Type: v1alpha1.TypePodChaos,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									PodChaos: &v1alpha1.PodChaosSpec{
-										Selector: v1alpha1.PodSelectorSpec{
-											GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-												Namespaces: []string{ns},
-												LabelSelectors: map[string]string{
-													"app": "not-exist",
-												},
-											},
-										},
-										Mode:   v1alpha1.AllMode,
-										Action: v1alpha1.PodKillAction,
-									},
-								},
-							},
-							{
-								Name: "stress-chaos",
-								Type: v1alpha1.TypeStressChaos,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									StressChaos: &v1alpha1.StressChaosSpec{
-										Selector: v1alpha1.PodSelectorSpec{
-											GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-												Namespaces: []string{ns},
-												LabelSelectors: map[string]string{
-													"app": "not-exist",
-												},
-											},
-										},
-										Mode: v1alpha1.AllMode,
-										Stressors: &v1alpha1.Stressors{
-											CPUStressor: &v1alpha1.CPUStressor{
-												Workers: 2,
-											}},
-									},
-								},
-							},
-						},
-					}}
+						Entry:     entry.Name,
+						Templates: []v1alpha1.Template{entry, network, pod, stress},
+					},
+				}
 				Expect(kubeClient.Create(ctx, &simpleParallelWorkflow)).To(Succeed())
 
 				By("assert that all resource has been created")

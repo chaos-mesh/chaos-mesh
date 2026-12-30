@@ -83,16 +83,7 @@ func TestArchivedMetricsRefreshAfterDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]float64{}
-	for _, family := range metrics {
-		for _, metric := range family.Metric {
-			key := family.GetName()
-			for _, label := range metric.Label {
-				key += "/" + label.GetName() + "=" + label.GetValue()
-			}
-			got[key] = metric.GetGauge().GetValue()
-		}
-	}
+	got := metricValues(metrics)
 	want := map[string]float64{
 		"chaos_dashboard_archived_experiments/namespace=default/type=PodChaos":   2,
 		"chaos_dashboard_archived_experiments/namespace=other/type=NetworkChaos": 1,

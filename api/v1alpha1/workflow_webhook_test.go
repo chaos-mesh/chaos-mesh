@@ -75,298 +75,61 @@ func Test_entryMustExists(t *testing.T) {
 	}
 }
 
+func expectInvalidTemplate(t *testing.T, errs field.ErrorList, path *field.Path) {
+	t.Helper()
+	if len(errs) != 1 || errs[0].Type != field.ErrorTypeInvalid || errs[0].Field != path.String() {
+		t.Errorf("expected one invalid field error at %s, got %v", path, errs)
+	}
+}
+
 func Test_validateTemplates(t *testing.T) {
-	templatesPath := field.NewPath("spec", "templates")
-	var nilTemplates []Template
-	type args struct {
-		path      *field.Path
+	path := field.NewPath("spec", "templates")
+	for _, tc := range []struct {
+		name      string
 		templates []Template
-	}
-	tests := []struct {
-		name string
-		args args
-		want field.ErrorList
 	}{
-		{
-			name: "templates is nil",
-			args: args{
-				path:      templatesPath,
-				templates: nil,
-			},
-			want: field.ErrorList{
-				field.Invalid(templatesPath, nilTemplates, "templates in workflow could not be empty"),
-			},
-		}, {
-			name: "templates is empty",
-			args: args{
-				path:      templatesPath,
-				templates: []Template{},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatesPath, []Template{}, "templates in workflow could not be empty"),
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := validateTemplates(tt.args.path, tt.args.templates); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("validateTemplates() = %v, want %v", got, tt.want)
-			}
+		{"nil", nil},
+		{"empty", []Template{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			expectInvalidTemplate(t, validateTemplates(path, tc.templates), path)
 		})
 	}
 }
 
-func Test_shouldBeNoTask(t *testing.T) {
-	templatePath := field.NewPath("spec", "templates").Index(0)
-	mockTask := Task{
-		Container: &corev1.Container{Name: "fake-container"},
-	}
-	type args struct {
-		path     *field.Path
-		template Template
-	}
-	tests := []struct {
-		name string
-		args args
-		want field.ErrorList
+func Test_shouldBeNoTemplateFields(t *testing.T) {
+	path := field.NewPath("spec", "templates").Index(0)
+	for _, tc := range []struct {
+		name     string
+		validate func(*field.Path, Template) field.ErrorList
+		invalid  Template
 	}{
-		{
-			name: "contains unexpected task",
-			args: args{
-				path: templatePath,
-				template: Template{
-					Task: &mockTask,
-				},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatePath, &mockTask, "this template should not contain Task"),
-			},
-		}, {
-			name: "does not contain task",
-			args: args{
-				path:     templatePath,
-				template: Template{},
-			},
-			want: nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldBeNoTask(tt.args.path, tt.args.template); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("shouldBeNoTask() = %v, want %v", got, tt.want)
+		{"task", shouldBeNoTask, Template{Task: &Task{Container: &corev1.Container{Name: "fake-container"}}}},
+		{"children", shouldBeNoChildren, Template{Children: []string{"child"}}},
+		{"conditional branches", shouldBeNoConditionalBranches, Template{ConditionalBranches: []ConditionalBranch{{}}}},
+		{"embedded chaos", shouldBeNoEmbedChaos, Template{EmbedChaos: &EmbedChaos{PodChaos: &PodChaosSpec{Action: PodKillAction}}}},
+		{"schedule", shouldBeNoSchedule, Template{Schedule: &ChaosOnlyScheduleSpec{Type: ScheduleTypePodChaos}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			expectInvalidTemplate(t, tc.validate(path, tc.invalid), path)
+			if errs := tc.validate(path, Template{}); len(errs) != 0 {
+				t.Errorf("absent field should be valid, got %v", errs)
 			}
 		})
 	}
-}
 
-func Test_shouldBeNoChildren(t *testing.T) {
-	templatePath := field.NewPath("spec", "templates").Index(0)
-	mockChildren := []string{"child-a", "child-b"}
-	type args struct {
-		path     *field.Path
-		template Template
-	}
-	tests := []struct {
-		name string
-		args args
-		want field.ErrorList
-	}{
-		{
-			name: "contains unexpected children",
-			args: args{
-				path: templatePath,
-				template: Template{
-					Children: mockChildren,
-				},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatePath, mockChildren, "this template should not contain Children"),
-			},
-		}, {
-			name: "does not contain children",
-			args: args{
-				path:     templatePath,
-				template: Template{},
-			},
-			want: nil,
-		}, {
-			name: "empty array is also valid",
-			args: args{
-				path: templatePath,
-				template: Template{
-					Children: []string{},
-				},
-			},
-			want: nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldBeNoChildren(tt.args.path, tt.args.template); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("shouldBeNoChildren() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func Test_shouldBeNoConditionalBranches(t *testing.T) {
-	templatePath := field.NewPath("spec", "templates").Index(0)
-	mockConditionalBranches := []ConditionalBranch{
-		{Target: "", Expression: ""},
-	}
-	type args struct {
-		path     *field.Path
-		template Template
-	}
-	tests := []struct {
-		name string
-		args args
-		want field.ErrorList
-	}{
-		{
-			name: "contains unexpected conditional branches",
-			args: args{
-				path: templatePath,
-				template: Template{
-					ConditionalBranches: mockConditionalBranches,
-				},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatePath, mockConditionalBranches, "this template should not contain ConditionalBranches"),
-			},
-		}, {
-			name: "does not contain conditional branches",
-			args: args{
-				path:     templatePath,
-				template: Template{},
-			},
-			want: nil,
-		}, {
-			name: "empty array is also valid",
-			args: args{
-				path: templatePath,
-				template: Template{
-					ConditionalBranches: []ConditionalBranch{},
-				},
-			},
-			want: nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldBeNoConditionalBranches(tt.args.path, tt.args.template); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("shouldBeNoConditionalBranches() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func Test_shouldBeNoEmbedChaos(t *testing.T) {
-	templatePath := field.NewPath("spec", "templates").Index(0)
-	type args struct {
-		path     *field.Path
-		template Template
-	}
-	mockedEmbedChaos := &EmbedChaos{
-		PodChaos: &PodChaosSpec{
-			Selector: PodSelectorSpec{
-				GenericSelectorSpec: GenericSelectorSpec{
-					Namespaces: []string{"default"},
-				},
-			},
-			Action: PodKillAction,
-		},
-	}
-	tests := []struct {
-		name string
-		args args
-		want field.ErrorList
-	}{
-		{
-			name: "unexpected embedded chaos",
-			args: args{
-				path: templatePath,
-				template: Template{
-					EmbedChaos: mockedEmbedChaos,
-				},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatePath, mockedEmbedChaos, "this template should not contain any Chaos"),
-			},
-		}, {
-			name: "only nil embedded chaos is valid",
-			args: args{
-				path: templatePath,
-				template: Template{
-					EmbedChaos: nil,
-				},
-			},
-			want: nil,
-		}, {
-			name: "an embedded chaos with all the nil fields is also INVALID",
-			args: args{
-				path: templatePath,
-				template: Template{
-					EmbedChaos: &EmbedChaos{},
-				},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatePath, &EmbedChaos{}, "this template should not contain any Chaos"),
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldBeNoEmbedChaos(tt.args.path, tt.args.template); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("shouldBeNoEmbedChaos() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func Test_shouldBeNoSchedule(t *testing.T) {
-	templatePath := field.NewPath("spec", "templates").Index(0)
-	type args struct {
-		path     *field.Path
-		template Template
-	}
-	mockedSchedule := &ChaosOnlyScheduleSpec{
-		Type: ScheduleTypePodChaos,
-	}
-	tests := []struct {
-		name string
-		args args
-		want field.ErrorList
-	}{
-		{
-			name: "unexpected schedule",
-			args: args{
-				path: templatePath,
-				template: Template{
-					Schedule: mockedSchedule,
-				},
-			},
-			want: field.ErrorList{
-				field.Invalid(templatePath, mockedSchedule, "this template should not contain Schedule"),
-			},
-		}, {
-			name: "no schedule",
-			args: args{
-				path: templatePath,
-				template: Template{
-					Schedule: nil,
-				},
-			},
-			want: nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldBeNoSchedule(tt.args.path, tt.args.template); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("shouldBeNoSchedule() = %v, want %v", got, tt.want)
-			}
-		})
-	}
+	t.Run("empty children and branches are allowed", func(t *testing.T) {
+		empty := Template{Children: []string{}, ConditionalBranches: []ConditionalBranch{}}
+		if errs := shouldBeNoChildren(path, empty); len(errs) != 0 {
+			t.Errorf("empty children should be valid, got %v", errs)
+		}
+		if errs := shouldBeNoConditionalBranches(path, empty); len(errs) != 0 {
+			t.Errorf("empty conditional branches should be valid, got %v", errs)
+		}
+	})
+	t.Run("even an empty embedded chaos must be nil", func(t *testing.T) {
+		expectInvalidTemplate(t, shouldBeNoEmbedChaos(path, Template{EmbedChaos: &EmbedChaos{}}), path)
+	})
 }
 
 func Test_namesCouldNotBeDuplicated(t *testing.T) {

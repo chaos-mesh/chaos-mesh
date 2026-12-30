@@ -100,6 +100,21 @@ func TestContainerSelector(t *testing.T) {
 		},
 	}
 
+	newSelector := func(names ...string) *v1alpha1.ContainerSelector {
+		return &v1alpha1.ContainerSelector{
+			PodSelector: v1alpha1.PodSelector{
+				Selector: v1alpha1.PodSelectorSpec{
+					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
+						Namespaces:     []string{metav1.NamespaceDefault},
+						LabelSelectors: map[string]string{"app": "test"},
+					},
+				},
+				Mode: v1alpha1.AllMode,
+			},
+			ContainerNames: names,
+		}
+	}
+
 	selectForContainerKill := func(selector v1alpha1.ContainerSelector) ([]*Container, error) {
 		experiment := &v1alpha1.PodChaos{
 			Spec: v1alpha1.PodChaosSpec{
@@ -113,20 +128,7 @@ func TestContainerSelector(t *testing.T) {
 
 	t.Run("select first regular container when no names specified", func(t *testing.T) {
 		g := NewWithT(t)
-		selector := &v1alpha1.ContainerSelector{
-			PodSelector: v1alpha1.PodSelector{
-				Selector: v1alpha1.PodSelectorSpec{
-					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-						Namespaces: []string{metav1.NamespaceDefault},
-						LabelSelectors: map[string]string{
-							"app": "test",
-						},
-					},
-				},
-				Mode: v1alpha1.AllMode,
-			},
-			ContainerNames: []string{},
-		}
+		selector := newSelector()
 
 		containers, err := impl.Select(context.Background(), selector)
 		g.Expect(err).ShouldNot(HaveOccurred())
@@ -146,20 +148,7 @@ func TestContainerSelector(t *testing.T) {
 
 	t.Run("select specific regular container by name", func(t *testing.T) {
 		g := NewWithT(t)
-		selector := &v1alpha1.ContainerSelector{
-			PodSelector: v1alpha1.PodSelector{
-				Selector: v1alpha1.PodSelectorSpec{
-					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-						Namespaces: []string{metav1.NamespaceDefault},
-						LabelSelectors: map[string]string{
-							"app": "test",
-						},
-					},
-				},
-				Mode: v1alpha1.AllMode,
-			},
-			ContainerNames: []string{"sidecar"},
-		}
+		selector := newSelector("sidecar")
 
 		containers, err := impl.Select(context.Background(), selector)
 		g.Expect(err).ShouldNot(HaveOccurred())
@@ -173,20 +162,7 @@ func TestContainerSelector(t *testing.T) {
 
 	t.Run("select init container by name", func(t *testing.T) {
 		g := NewWithT(t)
-		selector := &v1alpha1.ContainerSelector{
-			PodSelector: v1alpha1.PodSelector{
-				Selector: v1alpha1.PodSelectorSpec{
-					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-						Namespaces: []string{metav1.NamespaceDefault},
-						LabelSelectors: map[string]string{
-							"app": "test",
-						},
-					},
-				},
-				Mode: v1alpha1.AllMode,
-			},
-			ContainerNames: []string{"init-setup"},
-		}
+		selector := newSelector("init-setup")
 
 		containers, err := selectForContainerKill(*selector)
 		g.Expect(err).ShouldNot(HaveOccurred())
@@ -198,20 +174,7 @@ func TestContainerSelector(t *testing.T) {
 
 	t.Run("select multiple init and regular containers by name", func(t *testing.T) {
 		g := NewWithT(t)
-		selector := &v1alpha1.ContainerSelector{
-			PodSelector: v1alpha1.PodSelector{
-				Selector: v1alpha1.PodSelectorSpec{
-					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-						Namespaces: []string{metav1.NamespaceDefault},
-						LabelSelectors: map[string]string{
-							"app": "test",
-						},
-					},
-				},
-				Mode: v1alpha1.AllMode,
-			},
-			ContainerNames: []string{"init-config", "main-app", "sidecar"},
-		}
+		selector := newSelector("init-config", "main-app", "sidecar")
 
 		containers, err := selectForContainerKill(*selector)
 		g.Expect(err).ShouldNot(HaveOccurred())
@@ -270,20 +233,7 @@ func TestContainerSelector(t *testing.T) {
 
 	t.Run("no match for non-existent container name", func(t *testing.T) {
 		g := NewWithT(t)
-		selector := &v1alpha1.ContainerSelector{
-			PodSelector: v1alpha1.PodSelector{
-				Selector: v1alpha1.PodSelectorSpec{
-					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-						Namespaces: []string{metav1.NamespaceDefault},
-						LabelSelectors: map[string]string{
-							"app": "test",
-						},
-					},
-				},
-				Mode: v1alpha1.AllMode,
-			},
-			ContainerNames: []string{"non-existent"},
-		}
+		selector := newSelector("non-existent")
 
 		containers, err := impl.Select(context.Background(), selector)
 		g.Expect(err).ShouldNot(HaveOccurred())
@@ -292,20 +242,7 @@ func TestContainerSelector(t *testing.T) {
 
 	t.Run("init containers without restartPolicy Always are filtered out", func(t *testing.T) {
 		g := NewWithT(t)
-		selector := &v1alpha1.ContainerSelector{
-			PodSelector: v1alpha1.PodSelector{
-				Selector: v1alpha1.PodSelectorSpec{
-					GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-						Namespaces: []string{metav1.NamespaceDefault},
-						LabelSelectors: map[string]string{
-							"app": "test",
-						},
-					},
-				},
-				Mode: v1alpha1.AllMode,
-			},
-			ContainerNames: []string{"init-once"},
-		}
+		selector := newSelector("init-once")
 
 		containers, err := selectForContainerKill(*selector)
 		g.Expect(err).ShouldNot(HaveOccurred())

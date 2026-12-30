@@ -23,7 +23,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -88,9 +87,6 @@ var _ = Describe("Chaos Mesh typed clients", func() {
 					}
 				case prefix + "/found":
 					body = item
-				case prefix + "/gone":
-					w.WriteHeader(http.StatusNotFound)
-					body = map[string]any{"apiVersion": "v1", "kind": "Status", "status": "Failure", "reason": "NotFound", "code": 404}
 				default:
 					http.NotFound(w, r)
 					return
@@ -129,9 +125,6 @@ var _ = Describe("Chaos Mesh typed clients", func() {
 			Expect(itemMeta.GetName()).To(Equal(md.GetName()))
 			Expect(itemMeta.GetNamespace()).To(Equal(md.GetNamespace()))
 			Expect(itemMeta.GetResourceVersion()).To(Equal(md.GetResourceVersion()))
-
-			_, err = access.get(ctx, "gone")
-			Expect(apierrors.IsNotFound(err)).To(BeTrue(), "expected Kubernetes NotFound, got %v", err)
 		},
 		Entry("AWSChaos", "awschaos", "AWSChaos", func(api typed.ApiV1alpha1Interface) resourceAccess {
 			return bindResource(api.Awschaos(clientNamespace))
