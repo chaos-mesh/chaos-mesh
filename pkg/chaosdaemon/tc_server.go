@@ -261,7 +261,7 @@ func (s *DaemonServer) setFilterTcs(
 	probeOnce := func(version pb.IpVersion) (error, error) {
 		if !probed[version] {
 			probed[version] = true
-			unavailErr, fatalErr := iptablesCli.probeFamily(version)
+			_, unavailErr, fatalErr := iptablesCli.probeFamily(version)
 			if fatalErr != nil {
 				return nil, fatalErr
 			}
