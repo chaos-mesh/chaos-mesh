@@ -87,7 +87,7 @@ type DaemonServer struct {
 	backgroundProcessManager *bpm.BackgroundProcessManager
 	rootLogger               logr.Logger
 
-	// tproxyLocker is a set of tproxy processes to lock stdin/stdout/stderr
+	// tproxyLocker serializes Pod lifecycle changes and per-process stdio exchanges.
 	tproxyLocker *sync.Map
 
 	IPSetLocker     *locker.Locker

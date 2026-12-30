@@ -107,7 +107,7 @@ type BackgroundProcessManager struct {
 	// wait group to await all processes exit
 	wg *sync.WaitGroup
 
-	// identifiers is a map to prevent duplicated processes
+	// identifiers maps each identifier to its process UID, or "" during startup.
 	identifiers *sync.Map
 
 	// UID -> Process
@@ -218,7 +218,7 @@ func (m *BackgroundProcessManager) recycle(uid string) {
 func (m *BackgroundProcessManager) StartProcess(ctx context.Context, cmd *ManagedCommand) (*Process, error) {
 	log := m.getLoggerFromContext(ctx)
 	if cmd.Identifier != nil {
-		_, loaded := m.identifiers.LoadOrStore(*cmd.Identifier, true)
+		_, loaded := m.identifiers.LoadOrStore(*cmd.Identifier, "")
 		if loaded {
 			return nil, errors.Errorf("process with identifier %s is running", *cmd.Identifier)
 		}
@@ -234,7 +234,9 @@ func (m *BackgroundProcessManager) StartProcess(ctx context.Context, cmd *Manage
 
 	m.processes.Store(process.UID, process)
 	m.pidPairToUID.Store(process.Pair, process.UID)
-	// end
+	if cmd.Identifier != nil {
+		m.identifiers.Store(*cmd.Identifier, process.UID)
+	}
 
 	if m.metricsCollector != nil {
 		m.metricsCollector.bpmControlledProcessTotal.Inc()
@@ -290,6 +292,15 @@ func (m *BackgroundProcessManager) getProc(uid string) (*Process, bool) {
 		return proc.(*Process), true
 	}
 	return nil, false
+}
+
+// GetProcessByIdentifier returns the running process, excluding pending starts.
+func (m *BackgroundProcessManager) GetProcessByIdentifier(identifier string) (*Process, bool) {
+	uid, ok := m.identifiers.Load(identifier)
+	if !ok {
+		return nil, false
+	}
+	return m.getProc(uid.(string))
 }
 
 func (m *BackgroundProcessManager) GetPipes(uid string) (Pipes, bool) {

@@ -123,6 +123,24 @@ func (c Client) GetLabelsFromContainerID(ctx context.Context, containerID string
 	return container.Container.Config.Labels, nil
 }
 
+// GetSandboxID returns the running pod sandbox, excluding workload containers.
+func (c Client) GetSandboxID(ctx context.Context, podUID string) (string, error) {
+	result, err := c.client.ContainerList(ctx, dockerclient.ContainerListOptions{
+		Filters: dockerclient.Filters{
+			"label": {containerKindLabel + "=podsandbox": true, "io.kubernetes.pod.uid=" + podUID: true},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	for _, item := range result.Items {
+		if item.Labels[containerKindLabel] == "podsandbox" && item.Labels["io.kubernetes.pod.uid"] == podUID {
+			return item.ID, nil
+		}
+	}
+	return "", crerrors.ErrSandboxNotFound
+}
+
 // GetSandboxPidFromPodUID is not supported for Docker runtime.
 func (c Client) GetSandboxPidFromPodUID(_ context.Context, _ string) (uint32, error) {
 	return 0, crerrors.ErrNotSupported

@@ -109,6 +109,7 @@ func (s operationContainersServer) List(_ context.Context, req *containersapi.Li
 
 type operationTasksServer struct {
 	tasksapi.UnimplementedTasksServer
+	missingTask string
 	containerID string
 	pid         uint32
 	getError    codes.Code
@@ -118,6 +119,9 @@ type operationTasksServer struct {
 
 func (s operationTasksServer) Get(_ context.Context, req *tasksapi.GetRequest) (*tasksapi.GetResponse, error) {
 	defer GinkgoRecover()
+	if req.ContainerID == s.missingTask {
+		return nil, status.Error(codes.NotFound, "sandbox already stopped")
+	}
 	Expect(req.ContainerID).To(Equal(s.containerID))
 	Expect(req.ExecID).To(BeEmpty())
 	if s.getError != codes.OK {
@@ -283,12 +287,12 @@ var _ = Describe("containerd RPC", func() {
 					{ID: "unreadable", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
 					{ID: "other-pod", Labels: map[string]string{"io.kubernetes.pod.uid": "other-pod"}},
 					{ID: "no-pod-label"},
+					{ID: "stopped", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
 					{ID: "wanted-sandbox", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
-					{ID: "later-sandbox", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
 				},
-				filter:    `labels."io.cri-containerd.kind"=="sandbox"`,
+				filter:    `labels."io.cri-containerd.kind"=="sandbox",labels."io.kubernetes.pod.uid"=="wanted-pod"`,
 				getErrors: map[string]codes.Code{"unreadable": codes.PermissionDenied},
-			}, operationTasksServer{containerID: "wanted-sandbox", pid: 9876, getError: code})
+			}, operationTasksServer{missingTask: "stopped", containerID: "wanted-sandbox", pid: 9876, getError: code})
 			pid, err := client.GetSandboxPidFromPodUID(ctx, "wanted-pod")
 			if code == codes.OK {
 				Expect(err).NotTo(HaveOccurred())
