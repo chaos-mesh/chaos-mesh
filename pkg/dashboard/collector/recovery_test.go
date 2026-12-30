@@ -314,85 +314,52 @@ func TestCollectorsHonorCancellationAfterGet(t *testing.T) {
 	}
 }
 
-func TestManagedCleanupRetriesPartialFailure(t *testing.T) {
-	for _, failure := range []string{"list", "events", "experiment"} {
-		t.Run(failure, func(t *testing.T) {
-			f := newRecoveryFixture(t, "chaos")
-			collector := f.reconciler.(*ChaosCollector)
-			for _, uid := range []string{"first", "second"} {
-				exp := &core.Experiment{Name: "resource", Namespace: "default", UID: uid, Archived: true, Experiment: `{"apiVersion":"chaos-mesh.org/v1alpha1","kind":"PodChaos","metadata":{"labels":{"managed-by":"workflow"}}}`}
-				if err := collector.store.Save(context.Background(), exp); err != nil {
-					t.Fatal(err)
-				}
-				if err := collector.eventStore.Create(context.Background(), &core.Event{ObjectID: uid}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := collector.eventStore.Create(context.Background(), &core.Event{ObjectID: "unrelated"}); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.kube.Delete(context.Background(), f.object); err != nil {
-				t.Fatal(err)
-			}
-			restore := func() {}
-			if failure == "list" {
-				restore = failCollectorDB(t, f.db, "query", "experiments")
-			} else {
-				table := "events"
-				if failure == "experiment" {
-					table = "experiments"
-				}
-				enabled := true
-				deletes := 0
-				if err := f.db.Callback().Delete().Before("gorm:delete").Register("partial_failure", func(tx *gorm.DB) {
-					if enabled && tx.Statement.Table == table {
-						deletes++
-						if deletes == 2 {
-							tx.AddError(errors.New("second delete failed"))
-						}
-					}
-				}); err != nil {
-					t.Fatal(err)
-				}
-				restore = func() { enabled = false }
-			}
-			result, err := f.run(context.Background())
-			requireCollectorRetry(t, result, err)
-			restore()
-			if failure != "list" {
-				if got := f.rowCount(t); got != 1 {
-					t.Errorf("partial cleanup retained %d retry anchors, want 1", got)
-				}
-				remaining, err := collector.store.ListArchivedManagedByNamespaceName(context.Background(), "default", "resource")
-				if err != nil || len(remaining) != 1 {
-					t.Errorf("failed cleanup lost retry anchor, rows=%#v err=%v", remaining, err)
-				} else {
-					events, err := collector.eventStore.ListByUID(context.Background(), remaining[0].UID)
-					if err != nil {
-						t.Fatal(err)
-					}
-					want := 0
-					if failure == "events" {
-						want = 1
-					}
-					if len(events) != want {
-						t.Errorf("remaining events %d, want %d", len(events), want)
-					}
-				}
-			}
-			reconcileObject(t, f.reconciler, f.object)
-			reconcileObject(t, f.reconciler, f.object)
-			if got := f.rowCount(t); got != 0 {
-				t.Errorf("retry left %d managed rows", got)
-			}
-			events, err := collector.eventStore.List(context.Background())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(events) != 1 || events[0].ObjectID != "unrelated" {
-				t.Errorf("retry left events %#v", events)
-			}
-		})
+func TestManagedExperimentsRetainedAfterDeletion(t *testing.T) {
+	f := newRecoveryFixture(t, "chaos")
+	collector := f.reconciler.(*ChaosCollector)
+	for _, uid := range []string{"first", "second"} {
+		exp := &core.Experiment{Name: "resource", Namespace: "default", UID: uid, Archived: true, Experiment: `{"apiVersion":"chaos-mesh.org/v1alpha1","kind":"PodChaos","metadata":{"labels":{"managed-by":"workflow"}}}`}
+		if err := collector.store.Save(context.Background(), exp); err != nil {
+			t.Fatal(err)
+		}
+		if err := collector.eventStore.Create(context.Background(), &core.Event{ObjectID: uid}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := collector.eventStore.Create(context.Background(), &core.Event{ObjectID: "unrelated"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.kube.Delete(context.Background(), f.object); err != nil {
+		t.Fatal(err)
+	}
+	result, err := f.run(context.Background())
+	if err != nil || result != (ctrl.Result{}) {
+		t.Fatalf("reconcile = %#v, %v", result, err)
+	}
+	if got := f.rowCount(t); got != 2 {
+		t.Fatalf("managed rows after deletion = %d, want 2", got)
+	}
+	remaining, err := collector.store.ListArchivedManagedByNamespaceName(context.Background(), "default", "resource")
+	if err != nil || len(remaining) != 2 {
+		t.Fatalf("managed rows = %#v, error = %v", remaining, err)
+	}
+	for _, exp := range remaining {
+		events, err := collector.eventStore.ListByUID(context.Background(), exp.UID)
+		if err != nil || len(events) != 1 {
+			t.Fatalf("events for %s = %#v, error = %v", exp.UID, events, err)
+		}
+	}
+	reconcileObject(t, f.reconciler, f.object)
+	reconcileObject(t, f.reconciler, f.object)
+	if got := f.rowCount(t); got != 2 {
+		t.Errorf("repeated reconciliation left %d managed rows, want 2", got)
+	}
+	events, err := collector.eventStore.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 3 {
+		t.Errorf("retained events = %#v", events)
 	}
 }
 
