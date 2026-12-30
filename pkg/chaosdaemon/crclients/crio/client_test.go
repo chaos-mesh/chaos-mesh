@@ -43,8 +43,13 @@ func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 
 type runtimeStub struct {
 	runtimev1.RuntimeServiceClient
-	list   func(context.Context, *runtimev1.ListContainersRequest) (*runtimev1.ListContainersResponse, error)
-	status func(context.Context, *runtimev1.ContainerStatusRequest) (*runtimev1.ContainerStatusResponse, error)
+	sandboxes func(context.Context, *runtimev1.ListPodSandboxRequest) (*runtimev1.ListPodSandboxResponse, error)
+	list      func(context.Context, *runtimev1.ListContainersRequest) (*runtimev1.ListContainersResponse, error)
+	status    func(context.Context, *runtimev1.ContainerStatusRequest) (*runtimev1.ContainerStatusResponse, error)
+}
+
+func (r runtimeStub) ListPodSandbox(ctx context.Context, req *runtimev1.ListPodSandboxRequest, _ ...grpc.CallOption) (*runtimev1.ListPodSandboxResponse, error) {
+	return r.sandboxes(ctx, req)
 }
 
 func (r runtimeStub) ListContainers(ctx context.Context, req *runtimev1.ListContainersRequest, _ ...grpc.CallOption) (*runtimev1.ListContainersResponse, error) {
@@ -60,6 +65,21 @@ var _ = Describe("CRI-O container identity and inspection", func() {
 	ctx := context.WithValue(context.Background(), contextKey{}, "experiment")
 	const target = "cri-o://abc123"
 	unavailable := errors.New("runtime unavailable")
+
+	It("only tracks ready sandboxes for the original Pod UID", func() {
+		items := []*runtimev1.PodSandbox{
+			{Id: "old", Metadata: &runtimev1.PodSandboxMetadata{Uid: "pod"}, State: runtimev1.PodSandboxState_SANDBOX_NOTREADY},
+			{Id: "other", Metadata: &runtimev1.PodSandboxMetadata{Uid: "other"}},
+		}
+		client := Client{runtimeClient: runtimeStub{sandboxes: func(_ context.Context, req *runtimev1.ListPodSandboxRequest) (*runtimev1.ListPodSandboxResponse, error) {
+			Expect(req.Filter.LabelSelector).To(HaveKeyWithValue("io.kubernetes.pod.uid", "pod"))
+			Expect(req.Filter.State.State).To(Equal(runtimev1.PodSandboxState_SANDBOX_READY))
+			return &runtimev1.ListPodSandboxResponse{Items: items}, nil
+		}}}
+		Expect(client.GetSandboxID(ctx, "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
+		items = append(items, &runtimev1.PodSandbox{Id: "ready", Metadata: &runtimev1.PodSandboxMetadata{Uid: "pod"}})
+		Expect(client.GetSandboxID(ctx, "pod")).To(Equal("ready"))
+	})
 
 	It("looks up the container without the runtime prefix and retains the request context", func() {
 		client := Client{socketPath: "runtime.fixture", client: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {

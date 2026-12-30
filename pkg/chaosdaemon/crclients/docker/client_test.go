@@ -20,10 +20,13 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/moby/moby/api/types/container"
+	dockerclient "github.com/moby/moby/client"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/test"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
@@ -34,7 +37,30 @@ func TestDockerClient(t *testing.T) {
 	RunSpecs(t, "Docker Container Client Test Suit")
 }
 
+type sandboxClient struct {
+	*test.MockClient
+	items []container.Summary
+}
+
+func (s *sandboxClient) ContainerList(_ context.Context, opts dockerclient.ContainerListOptions) (dockerclient.ContainerListResult, error) {
+	Expect(opts.All).To(BeFalse())
+	Expect(opts.Filters["label"]).To(HaveKey("io.kubernetes.docker.type=podsandbox"))
+	Expect(opts.Filters["label"]).To(HaveKey("io.kubernetes.pod.uid=pod"))
+	return dockerclient.ContainerListResult{Items: s.items}, nil
+}
+
 var _ = Describe("docker client", func() {
+	It("finds only the running sandbox of the requested Pod", func() {
+		m := &sandboxClient{items: []container.Summary{
+			{ID: "app", Labels: map[string]string{containerKindLabel: "container", "io.kubernetes.pod.uid": "pod"}},
+			{ID: "other", Labels: map[string]string{containerKindLabel: "podsandbox", "io.kubernetes.pod.uid": "other"}},
+		}}
+		c := Client{client: m}
+		Expect(c.GetSandboxID(context.Background(), "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
+		m.items = append(m.items, container.Summary{ID: "sandbox", Labels: map[string]string{containerKindLabel: "podsandbox", "io.kubernetes.pod.uid": "pod"}})
+		Expect(c.GetSandboxID(context.Background(), "pod")).To(Equal("sandbox"))
+	})
+
 	Context("DockerClient GetPidFromContainerID", func() {
 		It("should return the magic number 9527", func() {
 			defer mock.With("pid", int(9527))()

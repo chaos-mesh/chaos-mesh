@@ -23,6 +23,7 @@ import (
 	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/containerd/errdefs"
 	"github.com/pkg/errors"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -146,29 +147,33 @@ func (c Client) GetLabelsFromContainerID(ctx context.Context, containerID string
 // GetSandboxPidFromPodUID returns the PID of the sandbox (pause) container for the given pod.
 // This container is always running, making it reliable for network operations
 func (c Client) GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error) {
-	sandboxFilter := fmt.Sprintf("labels.%q==%q", containerKindLabel, containerKindSandbox)
+	sandboxFilter := fmt.Sprintf("labels.%q==%q,labels.%q==%q", containerKindLabel, containerKindSandbox, podUIDLabel, podUID)
 
 	containers, err := c.client.Containers(ctx, sandboxFilter)
 	if err != nil {
 		return 0, err
 	}
 
+	lookupErr := crerrors.ErrSandboxNotFound
 	for _, container := range containers {
 		labels, err := container.Labels(ctx)
-		if err != nil {
+		if err != nil || labels[podUIDLabel] != podUID {
 			continue
 		}
-
-		if labels[podUIDLabel] == podUID {
-			task, err := container.Task(ctx, nil)
-			if err != nil {
-				return 0, err
-			}
+		task, err := container.Task(ctx, nil)
+		if errdefs.IsNotFound(err) {
+			// A previous sandbox for this UID may still be awaiting GC.
+			lookupErr = err
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if task.Pid() != 0 {
 			return task.Pid(), nil
 		}
 	}
-
-	return 0, crerrors.ErrSandboxNotFound
+	return 0, lookupErr
 }
 
 func New(address string, opts ...containerd.Opt) (*Client, error) {
