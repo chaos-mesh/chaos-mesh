@@ -85,6 +85,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Record the real error instead of a literal string in the finalizer update failure event. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Preserve explicit zero and false values in Dashboard experiments, schedules and workflows. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
 - Recover HTTPChaos after its TLS Secret is deleted and clear TLS settings left on Pods. [#5386](https://github.com/chaos-mesh/chaos-mesh/pull/5386)
 - Stop StatusCheck worker goroutines when `chaos-controller-manager` loses leadership or shuts down. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
