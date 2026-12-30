@@ -4961,6 +4961,17 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Phase": {
+            "type": "string",
+            "enum": [
+                "Not Injected",
+                "Injected"
+            ],
+            "x-enum-varnames": [
+                "NotInjected",
+                "Injected"
+            ]
+        },
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PhysicalMachineChaosSpec": {
             "type": "object",
             "properties": {
@@ -5705,6 +5716,28 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventOperation": {
+            "type": "string",
+            "enum": [
+                "Apply",
+                "Recover"
+            ],
+            "x-enum-varnames": [
+                "Apply",
+                "Recover"
+            ]
+        },
+        "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventType": {
+            "type": "string",
+            "enum": [
+                "Succeeded",
+                "Failed"
+            ],
+            "x-enum-varnames": [
+                "TypeSucceeded",
+                "TypeFailed"
+            ]
         },
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RedisCacheLimitSpec": {
             "type": "object",
@@ -6880,6 +6913,12 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
+                "target_records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetRecord"
+                    }
+                },
                 "uid": {
                     "type": "string"
                 }
@@ -6935,7 +6974,53 @@ const docTemplate = `{
                 "status": {
                     "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ChaosStatus"
                 },
+                "target_records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetRecord"
+                    }
+                },
                 "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetEvent": {
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventOperation"
+                },
+                "timestamp": {
+                    "type": "string"
+                },
+                "type": {
+                    "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.RecordEventType"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetRecord": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ExperimentTargetEvent"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "injectedCount": {
+                    "type": "integer"
+                },
+                "phase": {
+                    "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Phase"
+                },
+                "recoveredCount": {
+                    "type": "integer"
+                },
+                "selectorKey": {
                     "type": "string"
                 }
             }

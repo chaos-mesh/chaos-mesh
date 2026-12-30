@@ -300,14 +300,14 @@ func (s *Service) chaosDetail(c *gin.Context, chaos client.Object) *apiservertyp
 	}
 
 	kind := gvk.Kind
-
 	return &apiservertypes.ExperimentDetail{
-		Namespace: reflect.ValueOf(chaos).MethodByName("GetNamespace").Call(nil)[0].String(),
-		Name:      reflect.ValueOf(chaos).MethodByName("GetName").Call(nil)[0].String(),
-		Kind:      kind,
-		UID:       reflect.ValueOf(chaos).MethodByName("GetUID").Call(nil)[0].String(),
-		Created:   reflect.ValueOf(chaos).MethodByName("GetCreationTimestamp").Call(nil)[0].Interface().(metav1.Time).Format(time.RFC3339),
-		Status:    status.GetChaosStatus(chaos.(v1alpha1.InnerObject)),
+		TargetRecords: apiservertypes.ProjectExperimentTargetRecords(chaos.(v1alpha1.InnerObject).GetStatus()),
+		Namespace:     reflect.ValueOf(chaos).MethodByName("GetNamespace").Call(nil)[0].String(),
+		Name:          reflect.ValueOf(chaos).MethodByName("GetName").Call(nil)[0].String(),
+		Kind:          kind,
+		UID:           reflect.ValueOf(chaos).MethodByName("GetUID").Call(nil)[0].String(),
+		Created:       reflect.ValueOf(chaos).MethodByName("GetCreationTimestamp").Call(nil)[0].Interface().(metav1.Time).Format(time.RFC3339),
+		Status:        status.GetChaosStatus(chaos.(v1alpha1.InnerObject)),
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{
 				APIVersion: gvk.GroupVersion().String(),
