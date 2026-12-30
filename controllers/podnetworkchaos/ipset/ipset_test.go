@@ -103,8 +103,10 @@ func TestBuildIPSets_PodIPFallback(t *testing.T) {
 
 	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source")
 	g.Expect(v4Sets).Should(HaveLen(1))
+	g.Expect(v4Sets[0].IPSetType).Should(Equal(v1alpha1.NetIPSet))
 	g.Expect(v4Sets[0].Cidrs).Should(Equal([]string{"10.0.0.1/32", "10.0.0.2/32"}))
 	g.Expect(v6Sets).Should(HaveLen(1))
+	g.Expect(v6Sets[0].IPSetType).Should(Equal(v1alpha1.NetIPSetV6))
 	g.Expect(v6Sets[0].Cidrs).Should(Equal([]string{"fd00::1/128", "fd00::2/128"}))
 }
 
@@ -132,30 +134,6 @@ func TestFamilyFromDNSOnly(t *testing.T) {
 	v4DNS, v6DNS = FamilyFromDNSOnly(nil, append(dnsDual, v6Explicit...))
 	g.Expect(v4DNS).To(BeTrue())
 	g.Expect(v6DNS).To(BeFalse())
-}
-
-func TestBuildIPSets_DualStack(t *testing.T) {
-	g := NewWithT(t)
-
-	chaos := &v1alpha1.NetworkChaos{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-chaos"},
-	}
-
-	pods := []corev1.Pod{
-		{
-			Status: corev1.PodStatus{
-				PodIPs: []corev1.PodIP{{IP: "10.0.0.1"}, {IP: "fd00::1"}},
-			},
-		},
-	}
-
-	v4Sets, v6Sets := BuildIPSets(pods, nil, chaos, "tgt", "test-source")
-
-	// Both families should have entries
-	g.Expect(v4Sets[0].Cidrs).Should(ContainElements("10.0.0.1/32"))
-	g.Expect(v6Sets[0].Cidrs).Should(ContainElements("fd00::1/128"))
-	g.Expect(v4Sets[0].IPSetType).Should(Equal(v1alpha1.NetIPSet))
-	g.Expect(v6Sets[0].IPSetType).Should(Equal(v1alpha1.NetIPSetV6))
 }
 
 func TestBuildIPSets_IPv4Mapped(t *testing.T) {

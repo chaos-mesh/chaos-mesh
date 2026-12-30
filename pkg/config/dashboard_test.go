@@ -17,6 +17,7 @@ package config
 
 import (
 	"testing"
+	"time"
 
 	"github.com/kelseyhightower/envconfig"
 )
@@ -60,49 +61,29 @@ func TestTTLConfigWithStringTime(t *testing.T) {
 		t.Fatal("Error parsing empty TTLConfigWithStringTime", err)
 	}
 
-	if config.ResyncPeriod != "12h" {
-		t.Error("ResyncPeriod is not set")
+	defaults := TTLConfigWithStringTime{
+		ResyncPeriod:  "12h",
+		EventTTL:      "168h",
+		ExperimentTTL: "336h",
+		ScheduleTTL:   "336h",
+		WorkflowTTL:   "336h",
 	}
-
-	if config.EventTTL != "168h" {
-		t.Error("EventTTL is not set")
-	}
-
-	if config.ExperimentTTL != "336h" {
-		t.Error("ExperimentTTL is not set")
-	}
-
-	if config.ScheduleTTL != "336h" {
-		t.Error("ScheduleTTL is not set")
-	}
-
-	if config.WorkflowTTL != "336h" {
-		t.Error("WorkflowTTL is not set")
+	if config != defaults {
+		t.Errorf("default TTL config = %+v, want %+v", config, defaults)
 	}
 
 	parsed, err := config.Parse()
-
 	if err != nil {
 		t.Fatal("Error parsing config", err)
 	}
-
-	if parsed.ResyncPeriod.Hours() != 12 {
-		t.Errorf("ResyncPeriod is not 12h, but %v", parsed.ResyncPeriod)
+	want := TTLConfig{
+		ResyncPeriod:  12 * time.Hour,
+		EventTTL:      168 * time.Hour,
+		ExperimentTTL: 336 * time.Hour,
+		ScheduleTTL:   336 * time.Hour,
+		WorkflowTTL:   336 * time.Hour,
 	}
-
-	if parsed.EventTTL.Hours() != 168 {
-		t.Errorf("EventTTL is not 168h, but %v", parsed.EventTTL)
-	}
-
-	if parsed.ExperimentTTL.Hours() != 336 {
-		t.Errorf("ExperimentTTL is not 336h, but %v", parsed.ExperimentTTL)
-	}
-
-	if parsed.ScheduleTTL.Hours() != 336 {
-		t.Errorf("ScheduleTTL is not 336h, but %v", parsed.ScheduleTTL)
-	}
-
-	if parsed.WorkflowTTL.Hours() != 336 {
-		t.Errorf("WorkflowTTL is not 336h, but %v", parsed.WorkflowTTL)
+	if *parsed != want {
+		t.Errorf("parsed TTL config = %+v, want %+v", *parsed, want)
 	}
 }

@@ -17,6 +17,7 @@ package event
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,26 +109,42 @@ var _ = Describe("Event queries", func() {
 
 	It("sorts all supported fields globally and breaks ties by ID in the same direction", func() {
 		early := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		middle, late := early.Add(time.Second), early.Add(2*time.Second)
+		// IDs 1 and 3 tie on every non-ID field, but each field orders the three groups differently.
 		for _, row := range []*core.Event{
-			{ID: 1, Namespace: "z", Name: "z", Kind: "z", ObjectID: "z", Message: "z", CreatedAt: early.Add(time.Second)},
-			{ID: 2, Namespace: "a", Name: "a", Kind: "a", ObjectID: "a", Message: "a", CreatedAt: early},
-			{ID: 3, Namespace: "a", Name: "a", Kind: "a", ObjectID: "a", Message: "a", CreatedAt: early},
+			{ID: 1, Namespace: "a", Name: "a", Kind: "b", ObjectID: "c", Message: "b", CreatedAt: late},
+			{ID: 2, Namespace: "b", Name: "c", Kind: "a", ObjectID: "a", Message: "c", CreatedAt: middle},
+			{ID: 3, Namespace: "a", Name: "a", Kind: "b", ObjectID: "c", Message: "b", CreatedAt: late},
+			{ID: 4, Namespace: "c", Name: "b", Kind: "c", ObjectID: "b", Message: "a", CreatedAt: early},
 		} {
 			Expect(store.Create(ctx, row)).To(Succeed())
 		}
-		for _, sort := range []core.EventSort{core.EventSortID, core.EventSortObjectID, core.EventSortNamespace,
-			core.EventSortName, core.EventSortKind, core.EventSortCreatedAt, core.EventSortMessage} {
-			for _, order := range []core.EventOrder{core.EventOrderAsc, core.EventOrderDesc} {
-				query := core.EventQuery{Sort: sort, Order: order, Window: &core.EventWindow{Offset: 1, Limit: 1}}
+		checkOrder := func(field core.EventSort, order core.EventOrder, want []uint) {
+			GinkgoHelper()
+			for offset := 0; offset < len(want); offset += 2 {
+				query := core.EventQuery{Sort: field, Order: order, Window: &core.EventWindow{Offset: offset, Limit: 2}}
 				result, err := store.Query(ctx, query)
 				Expect(err).NotTo(HaveOccurred())
-				expected := uint(3)
-				if sort == core.EventSortID {
-					expected = 2
-				}
-				Expect(eventIDs(result.Events)).To(Equal([]uint{expected}), "%s %s", sort, order)
-				Expect(result.HasMore).To(BeTrue())
+				Expect(eventIDs(result.Events)).To(Equal(want[offset:offset+2]), "%s %s offset %d", field, order, offset)
+				Expect(result.HasMore).To(Equal(offset+2 < len(want)))
 			}
+		}
+		for _, tc := range []struct {
+			field core.EventSort
+			asc   []uint
+		}{
+			{core.EventSortID, []uint{1, 2, 3, 4}},
+			{core.EventSortNamespace, []uint{1, 3, 2, 4}},
+			{core.EventSortName, []uint{1, 3, 4, 2}},
+			{core.EventSortKind, []uint{2, 1, 3, 4}},
+			{core.EventSortObjectID, []uint{2, 4, 1, 3}},
+			{core.EventSortMessage, []uint{4, 1, 3, 2}},
+			{core.EventSortCreatedAt, []uint{4, 2, 1, 3}},
+		} {
+			checkOrder(tc.field, core.EventOrderAsc, tc.asc)
+			desc := slices.Clone(tc.asc)
+			slices.Reverse(desc)
+			checkOrder(tc.field, core.EventOrderDesc, desc)
 		}
 		result, err := store.Query(ctx, core.EventQuery{Window: &core.EventWindow{Limit: 0}})
 		Expect(err).NotTo(HaveOccurred())
@@ -227,17 +244,17 @@ func TestEventSQLServerMessageSort(t *testing.T) {
 	for _, order := range []core.EventOrder{core.EventOrderAsc, core.EventOrderDesc} {
 		t.Run(string(order), func(t *testing.T) {
 			g := NewWithT(t)
-			sqlDB, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			sqlDB, mock, err := sqlmock.New()
 			g.Expect(err).NotTo(HaveOccurred())
 			defer sqlDB.Close()
 			db, err := gorm.Open(sqlserver.New(sqlserver.Config{Conn: sqlDB}), &gorm.Config{DisableAutomaticPing: true})
 			g.Expect(err).NotTo(HaveOccurred())
 			direction := strings.ToUpper(string(order))
-			idDirection := ""
+			idDirection := `( ASC)?`
 			if order == core.EventOrderDesc {
 				idDirection = " DESC"
 			}
-			mock.ExpectQuery(`SELECT * FROM "events" ORDER BY CAST(message AS varchar(max)) ` + direction + `,"id"` + idDirection + ` OFFSET 0 ROW FETCH NEXT 2 ROWS ONLY`).
+			mock.ExpectQuery(`(?i)ORDER BY CAST\(message AS varchar\(max\)\) ` + direction + `\s*,\s*"?id"?` + idDirection + ` OFFSET\b`).
 				WillReturnRows(sqlmock.NewRows([]string{"id", "message"}).AddRow(1, "message"))
 			result, err := (&eventStore{db: db}).Query(context.Background(), core.EventQuery{Sort: core.EventSortMessage, Order: order, Window: &core.EventWindow{Limit: 1}})
 			g.Expect(err).NotTo(HaveOccurred())

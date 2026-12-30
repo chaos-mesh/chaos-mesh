@@ -17,11 +17,11 @@ package statuscheck
 
 import (
 	"context"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/go-logr/logr"
+	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -46,212 +46,47 @@ var (
 )
 
 func Test_limitRecords(t *testing.T) {
-	type args struct {
+	tests := []struct {
+		name    string
 		records []v1alpha1.StatusCheckRecord
 		limit   uint
-	}
-	tests := []struct {
-		name string
-		args args
-		want []v1alpha1.StatusCheckRecord
+		want    []v1alpha1.StatusCheckRecord
 	}{
-		{
-			name: "not exceeded",
-			args: args{
-				records: []v1alpha1.StatusCheckRecord{record1},
-				limit:   2,
-			},
-			want: []v1alpha1.StatusCheckRecord{record1},
-		},
-		{
-			name: "exceeded",
-			args: args{
-				records: []v1alpha1.StatusCheckRecord{record1, record2},
-				limit:   1,
-			},
-			want: []v1alpha1.StatusCheckRecord{record2},
-		},
-		{
-			name: "empty",
-			args: args{
-				records: []v1alpha1.StatusCheckRecord{},
-				limit:   1,
-			},
-			want: []v1alpha1.StatusCheckRecord{},
-		},
+		{"not exceeded", []v1alpha1.StatusCheckRecord{record1}, 2, []v1alpha1.StatusCheckRecord{record1}},
+		{"exceeded", []v1alpha1.StatusCheckRecord{record1, record2}, 1, []v1alpha1.StatusCheckRecord{record2}},
+		{"empty", []v1alpha1.StatusCheckRecord{}, 1, []v1alpha1.StatusCheckRecord{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := limitRecords(tt.args.records, tt.args.limit); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("limitRecords() = %v, want %v", got, tt.want)
-			}
+			NewWithT(t).Expect(limitRecords(tt.records, tt.limit)).To(Equal(tt.want))
 		})
 	}
 }
 
-func Test_resultCache_get(t *testing.T) {
-	type fields struct {
-		results map[types.NamespacedName]Result
-	}
-	type args struct {
-		key types.NamespacedName
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-		want   Result
-		want1  bool
-	}{
-		{
-			name: "found",
-			fields: fields{
-				results: map[types.NamespacedName]Result{
-					key: {
-						Records:             []v1alpha1.StatusCheckRecord{record1},
-						Count:               1,
-						recordsHistoryLimit: 1,
-					},
-				},
-			},
-			args: args{key: key},
-			want: Result{
-				Records:             []v1alpha1.StatusCheckRecord{record1},
-				Count:               1,
-				recordsHistoryLimit: 1,
-			},
-			want1: true,
-		},
-		{
-			name: "not found",
-			fields: fields{
-				results: map[types.NamespacedName]Result{
-					key: {
-						Records:             []v1alpha1.StatusCheckRecord{record1},
-						Count:               1,
-						recordsHistoryLimit: 1,
-					},
-				},
-			},
-			args: args{key: types.NamespacedName{
-				Namespace: "default",
-				Name:      "cache-test",
-			}},
-			want:  Result{},
-			want1: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &resultCache{
-				results: tt.fields.results,
-			}
-			got, got1 := c.get(tt.args.key)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("get() got = %v, want %v", got, tt.want)
-			}
-			if got1 != tt.want1 {
-				t.Errorf("get() got1 = %v, want %v", got1, tt.want1)
-			}
-		})
-	}
-}
+func TestResultCacheLifecycle(t *testing.T) {
+	g := NewWithT(t)
+	cache := &resultCache{results: make(map[types.NamespacedName]Result)}
+	cache.init(key, []v1alpha1.StatusCheckRecord{record1}, 1, 2)
 
-func Test_resultCache_append(t *testing.T) {
-	type fields struct {
-		results map[types.NamespacedName]Result
-	}
-	type args struct {
-		key types.NamespacedName
-		obj v1alpha1.StatusCheckRecord
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-		want   Result
-		want1  bool
-	}{
-		{
-			name: "append",
-			fields: fields{
-				results: map[types.NamespacedName]Result{
-					key: {
-						Records:             []v1alpha1.StatusCheckRecord{record1},
-						Count:               1,
-						recordsHistoryLimit: 2,
-					},
-				},
-			},
-			args: args{
-				key: key,
-				obj: record2,
-			},
-			want: Result{
-				Records:             []v1alpha1.StatusCheckRecord{record1, record2},
-				Count:               2,
-				recordsHistoryLimit: 2,
-				lastOutcome:         v1alpha1.StatusCheckOutcomeSuccess,
-				consecutiveCount:    1,
-			},
-			want1: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &resultCache{
-				results: tt.fields.results,
-			}
-			c.append(tt.args.key, tt.args.obj)
-			got, got1 := c.get(tt.args.key)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("append() got = %v, want %v", got, tt.want)
-			}
-			if got1 != tt.want1 {
-				t.Errorf("append() got1 = %v, want %v", got1, tt.want1)
-			}
-		})
-	}
-}
+	missing, ok := cache.get(types.NamespacedName{Namespace: key.Namespace, Name: "missing"})
+	g.Expect(ok).To(BeFalse())
+	g.Expect(missing).To(Equal(Result{}))
 
-func Test_resultCache_delete(t *testing.T) {
-	type fields struct {
-		results map[types.NamespacedName]Result
-	}
-	type args struct {
-		key types.NamespacedName
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		args   args
-	}{
-		{
-			name: "delete",
-			fields: fields{
-				results: map[types.NamespacedName]Result{
-					key: {
-						Records:             []v1alpha1.StatusCheckRecord{record1},
-						Count:               1,
-						recordsHistoryLimit: 1,
-					},
-				},
-			},
-			args: args{key: key},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &resultCache{
-				results: tt.fields.results,
-			}
-			c.delete(tt.args.key)
-			_, ok := c.get(tt.args.key)
-			if ok {
-				t.Errorf("object exists after delete it")
-			}
-		})
-	}
+	cache.append(key, record2)
+	got, ok := cache.get(key)
+	g.Expect(ok).To(BeTrue())
+	g.Expect(got).To(Equal(Result{
+		Records:             []v1alpha1.StatusCheckRecord{record1, record2},
+		Count:               2,
+		recordsHistoryLimit: 2,
+		lastOutcome:         v1alpha1.StatusCheckOutcomeSuccess,
+		consecutiveCount:    1,
+	}))
+
+	cache.delete(key)
+	got, ok = cache.get(key)
+	g.Expect(ok).To(BeFalse())
+	g.Expect(got).To(Equal(Result{}))
 }
 
 type noopExecutor struct{}

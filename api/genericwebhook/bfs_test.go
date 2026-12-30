@@ -24,96 +24,44 @@ import (
 )
 
 func TestBfs(t *testing.T) {
-	g := gomega.NewGomegaWithT(t)
-
-	{
-		type Test struct {
-			A, B, C int
-		}
-
-		testStruct := &Test{1, 2, 3}
-		walker := NewFieldWalker(testStruct, func(_ *field.Path, obj any, _ *reflect.StructField) bool {
-			val := obj.(*int)
-			*val = 2
-			return true
-		})
-		walker.Walk()
-		g.Expect(testStruct).To(gomega.Equal(&Test{2, 2, 2}))
-	}
-
-	{
-		type Test struct {
+	t.Run("updates values and pointers", func(t *testing.T) {
+		g := gomega.NewGomegaWithT(t)
+		type mixed struct {
 			A, B int
 			C    *int
 		}
-
-		testC := 3
-		two := 2
-		testStruct := &Test{1, 2, &testC}
-		walker := NewFieldWalker(testStruct, func(_ *field.Path, obj any, _ *reflect.StructField) bool {
-			switch obj := obj.(type) {
-			case *int:
-				*obj = 2
-			case **int:
-				*obj = &two
-			default:
-				panic("unexpected type")
-			}
+		obj := &mixed{1, 3, new(4)}
+		NewFieldWalker(obj, func(_ *field.Path, value any, _ *reflect.StructField) bool {
+			*value.(*int) = 2
 			return true
-		})
-		walker.Walk()
-		g.Expect(testStruct).To(gomega.Equal(&Test{2, 2, &two}))
+		}).Walk()
+		g.Expect(obj).To(gomega.Equal(&mixed{2, 2, new(2)}))
+	})
+
+	type inner struct{ A, B int }
+	type nested struct {
+		A, B int
+		C    inner
 	}
-
-	{
-		type Inside struct {
-			A, B int
-		}
-		type DeepTest struct {
-			A, B int
-			C    Inside
-		}
-
-		testStruct := &DeepTest{1, 2, Inside{3, 4}}
-		walker := NewFieldWalker(testStruct, func(_ *field.Path, obj any, _ *reflect.StructField) bool {
-			switch obj := obj.(type) {
-			case *int:
-				*obj = 2
-			case *Inside:
-				*obj = Inside{2, 2}
-			default:
-				panic("unexpected type")
-			}
-
-			return false
+	for _, tc := range []struct {
+		name    string
+		descend bool
+		want    inner
+	}{
+		{"stop at nested struct", false, inner{3, 4}},
+		{"visit nested fields", true, inner{2, 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := gomega.NewGomegaWithT(t)
+			obj := &nested{1, 5, inner{3, 4}}
+			NewFieldWalker(obj, func(_ *field.Path, value any, _ *reflect.StructField) bool {
+				if n, ok := value.(*int); ok {
+					*n = 2
+					return false
+				}
+				return tc.descend
+			}).Walk()
+			g.Expect(obj).To(gomega.Equal(&nested{2, 2, tc.want}))
 		})
-		walker.Walk()
-		g.Expect(testStruct).To(gomega.Equal(&DeepTest{2, 2, Inside{2, 2}}))
-	}
-
-	{
-		type Inside struct {
-			A, B int
-		}
-		type DeepTest struct {
-			A, B int
-			C    Inside
-		}
-
-		testStruct := &DeepTest{1, 2, Inside{3, 4}}
-		walker := NewFieldWalker(testStruct, func(_ *field.Path, obj any, _ *reflect.StructField) bool {
-			switch obj := obj.(type) {
-			case *int:
-				*obj = 2
-			case *Inside:
-				return true
-			default:
-				panic("unexpected type")
-			}
-
-			return false
-		})
-		walker.Walk()
-		g.Expect(testStruct).To(gomega.Equal(&DeepTest{2, 2, Inside{2, 2}}))
 	}
 }

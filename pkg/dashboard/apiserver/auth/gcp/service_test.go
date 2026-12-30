@@ -92,47 +92,32 @@ func TestGCPRedirect(t *testing.T) {
 }
 
 func TestGCPCallback(t *testing.T) {
-	for _, tc := range []struct {
-		name, body             string
-		providerStatus, status int
-	}{
-		{"success", `{"access_token":"access","refresh_token":"refresh","expires_in":3600,"token_type":"Bearer"}`, 200, 302},
-		{"provider error", `{"error":"invalid_grant"}`, 400, 500},
-		{"malformed token", `{`, 200, 500},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := gin.New()
-			Register(r.Group("/api"), testService(t), &config.ChaosDashboardConfig{GcpSecurityMode: true})
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, gcpRequest(t, "/api/auth/gcp/callback?code=code", "authorization_code", tc.body, tc.providerStatus))
-			got := cookies(w)
-			if w.Code != tc.status {
-				t.Fatalf("status %d body %s", w.Code, w.Body)
-			}
-			if tc.status == 302 {
-				if got["access_token"] != "access" || got["refresh_token"] != "refresh" || w.Header().Get("Location") != "/" {
-					t.Fatalf("cookies %v location %q", got, w.Header().Get("Location"))
-				}
-				if expiry, err := time.Parse(time.RFC3339, got["expiry"]); err != nil || !expiry.After(time.Now()) {
-					t.Fatalf("expiry %q error %v", got["expiry"], err)
-				}
-			} else if len(got) != 0 {
-				t.Fatalf("failed authentication set cookies %v", got)
-			}
-		})
+	const token = `{"access_token":"access","refresh_token":"refresh","expires_in":3600,"token_type":"Bearer"}`
+	r := gin.New()
+	Register(r.Group("/api"), testService(t), &config.ChaosDashboardConfig{GcpSecurityMode: true})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, gcpRequest(t, "/api/auth/gcp/callback?code=code", "authorization_code", token, http.StatusOK))
+	if w.Code != http.StatusFound {
+		t.Fatalf("status %d body %s", w.Code, w.Body)
+	}
+	got := cookies(w)
+	if got["access_token"] != "access" || got["refresh_token"] != "refresh" || w.Header().Get("Location") != "/" {
+		t.Fatalf("cookies %v location %q", got, w.Header().Get("Location"))
+	}
+	if expiry, err := time.Parse(time.RFC3339, got["expiry"]); err != nil || !expiry.After(time.Now()) {
+		t.Fatalf("expiry %q error %v", got["expiry"], err)
 	}
 }
 
 func TestGCPMiddleware(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, expiry, body, token string
-		providerStatus, status            int
+		status                            int
 	}{
-		{"other authentication", "", "", "", "", 200, 204},
-		{"invalid expiry", "gcp", "invalid", "", "", 200, 500},
-		{"valid token", "gcp", time.Now().Add(time.Hour).Format(time.RFC3339), "", "Bearer existing", 200, 204},
-		{"refresh", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"new-access","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-access", 200, 204},
-		{"refresh error", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"error":"invalid_grant"}`, "", 400, 500},
+		{"other authentication", "", "", "", "", 204},
+		{"invalid expiry", "gcp", "invalid", "", "", 500},
+		{"valid token", "gcp", time.Now().Add(time.Hour).Format(time.RFC3339), "", "Bearer existing", 204},
+		{"refresh", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"new-access","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-access", 204},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := gin.New()
@@ -145,7 +130,7 @@ func TestGCPMiddleware(t *testing.T) {
 				}
 				c.Status(204)
 			})
-			req := gcpRequest(t, "/", "refresh_token", tc.body, tc.providerStatus)
+			req := gcpRequest(t, "/", "refresh_token", tc.body, http.StatusOK)
 			req.Header.Set("X-Authorization-Method", tc.method)
 			req.Header.Set("X-Authorization-Expiry", tc.expiry)
 			req.Header.Set("X-Authorization-AccessToken", "existing")

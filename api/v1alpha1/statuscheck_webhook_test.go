@@ -17,7 +17,6 @@ package v1alpha1
 
 import (
 	"context"
-	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -31,173 +30,36 @@ var _ = Describe("statuscheck_webhook", func() {
 			Expect(statusCheck.Spec.Mode).To(Equal(StatusCheckSynchronous))
 		})
 	})
-	Context("webhook.Validator of statuscheck", func() {
-		It("Validate", func() {
-			type TestCase struct {
-				name        string
-				statusCheck StatusCheck
-				expect      string
-			}
-			tcs := []TestCase{
-				{
-					name: "simple Validate",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "200",
-									},
-								},
-							},
-						},
-					},
-					expect: "",
-				},
-				{
-					name: "simple Validate with status code range",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "200-400",
-									},
-								},
-							},
-						},
-					},
-					expect: "",
-				},
-				{
-					name: "unknown type",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: "CMD",
-						},
-					},
-					expect: "unrecognized type",
-				},
-				{
-					name: "invalid request url",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "-1",
-									},
-								},
-							},
-						},
-					},
-					expect: "invalid http request url",
-				},
-				{
-					name: "invalid status code",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "-1",
-									},
-								},
-							},
-						},
-					},
-					expect: "invalid status code",
-				},
-				{
-					name: "invalid status code range",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "200-x",
-									},
-								},
-							},
-						},
-					},
-					expect: "incorrect status code format",
-				},
-				{
-					name: "valid expression",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "200",
-										Expression: `double(response.data.result[0].value[1]) < 0.15`,
-									},
-								},
-							},
-						},
-					},
-					expect: "",
-				},
-				{
-					name: "expression with syntax error",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "200",
-										Expression: `response.status ==`,
-									},
-								},
-							},
-						},
-					},
-					expect: "invalid expression",
-				},
-				{
-					name: "expression that is not a bool",
-					statusCheck: StatusCheck{
-						Spec: StatusCheckSpec{
-							Type: TypeHTTP,
-							EmbedStatusCheck: &EmbedStatusCheck{
-								HTTPStatusCheck: &HTTPStatusCheck{
-									RequestUrl: "http://1.1.1.1",
-									Criteria: HTTPCriteria{
-										StatusCode: "200",
-										Expression: `"ok"`,
-									},
-								},
-							},
-						},
-					},
-					expect: "expression must evaluate to a bool",
-				},
-			}
 
-			for _, tc := range tcs {
-				_, err := tc.statusCheck.ValidateCreate(context.Background(), &tc.statusCheck)
-				if len(tc.expect) != 0 {
-					Expect(err).To(HaveOccurred())
-					Expect(strings.Contains(err.Error(), tc.expect)).To(BeTrue(), "expected error: %s, got: %s", tc.expect, err.Error())
-				} else {
-					Expect(err).ToNot(HaveOccurred())
-				}
-			}
-		})
+	It("rejects an unknown type", func(ctx SpecContext) {
+		check := &StatusCheck{Spec: StatusCheckSpec{Type: "CMD"}}
+		Expect(check.ValidateCreate(ctx, check)).Error().To(MatchError(ContainSubstring("unrecognized type")))
 	})
+
+	const url = "http://1.1.1.1"
+	DescribeTable("validates HTTP status checks",
+		func(ctx SpecContext, requestURL, code, expression, wantErr string) {
+			check := &StatusCheck{Spec: StatusCheckSpec{
+				Type: TypeHTTP,
+				EmbedStatusCheck: &EmbedStatusCheck{HTTPStatusCheck: &HTTPStatusCheck{
+					RequestUrl: requestURL,
+					Criteria:   HTTPCriteria{StatusCode: code, Expression: expression},
+				}},
+			}}
+			_, err := check.ValidateCreate(ctx, check)
+			if wantErr == "" {
+				Expect(err).NotTo(HaveOccurred())
+			} else {
+				Expect(err).To(MatchError(ContainSubstring(wantErr)))
+			}
+		},
+		Entry("single code", url, "200", "", ""),
+		Entry("code range", url, "200-400", "", ""),
+		Entry("invalid URL", "1.1.1.1", "200", "", "invalid http request url"),
+		Entry("invalid code", url, "-1", "", "invalid status code"),
+		Entry("invalid range", url, "200-x", "", "incorrect status code format"),
+		Entry("boolean expression", url, "200", `double(response.data.result[0].value[1]) < 0.15`, ""),
+		Entry("syntax error", url, "200", `response.status ==`, "invalid expression"),
+		Entry("non-boolean expression", url, "200", `"ok"`, "expression must evaluate to a bool"),
+	)
 })

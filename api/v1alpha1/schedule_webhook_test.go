@@ -20,95 +20,30 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 var _ = Describe("schedule_webhook", func() {
-	Context("webhook.Validator of schedule", func() {
-		It("Validate", func() {
-			type TestCase struct {
-				name     string
-				schedule Schedule
-				execute  func(schedule *Schedule) error
-				expect   string
+	workflow := ScheduleItem{Workflow: &WorkflowSpec{
+		Entry:     "wait",
+		Templates: []Template{{Name: "wait", Type: TypeSuspend, Deadline: new("1s")}},
+	}}
+	DescribeTable("validates scheduled templates",
+		func(ctx SpecContext, spec ScheduleSpec, wantErr string) {
+			schedule := &Schedule{Spec: spec}
+			_, err := schedule.ValidateCreate(ctx, schedule)
+			if wantErr == "" {
+				Expect(err).NotTo(HaveOccurred())
+			} else {
+				Expect(err).To(MatchError(ContainSubstring(wantErr)))
 			}
-
-			validWorkflow := &WorkflowSpec{
-				Entry:     "wait",
-				Templates: []Template{{Name: "wait", Type: TypeSuspend, Deadline: new("1s")}},
-			}
-			tcs := []TestCase{
-				{
-					name: "validation for normal chaos",
-					schedule: Schedule{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo",
-						},
-						Spec: ScheduleSpec{
-							ScheduleItem: ScheduleItem{EmbedChaos: EmbedChaos{PodChaos: &PodChaosSpec{
-								Action: ContainerKillAction,
-							}}},
-							Type:     ScheduleTypePodChaos,
-							Schedule: "@every 5s",
-						},
-					},
-					execute: func(schedule *Schedule) error {
-						_, err := schedule.ValidateCreate(context.Background(), schedule)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validation for workflow",
-					schedule: Schedule{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo3",
-						},
-						Spec: ScheduleSpec{
-							ScheduleItem: ScheduleItem{Workflow: validWorkflow},
-							Type:         ScheduleTypeWorkflow,
-							Schedule:     "@every 5s",
-						},
-					},
-					execute: func(schedule *Schedule) error {
-						_, err := schedule.ValidateCreate(context.Background(), schedule)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "validation for cron with second",
-					schedule: Schedule{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo3",
-						},
-						Spec: ScheduleSpec{
-							ScheduleItem: ScheduleItem{Workflow: validWorkflow},
-							Type:         ScheduleTypeWorkflow,
-							Schedule:     "*/1 * * * * *",
-						},
-					},
-					execute: func(schedule *Schedule) error {
-						_, err := schedule.ValidateCreate(context.Background(), schedule)
-						return err
-					},
-					expect: "",
-				},
-			}
-
-			for _, tc := range tcs {
-				err := tc.execute(&tc.schedule)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
-	})
+		},
+		Entry("invalid PodChaos", ScheduleSpec{
+			Type: ScheduleTypePodChaos, Schedule: "@every 5s",
+			ScheduleItem: ScheduleItem{EmbedChaos: EmbedChaos{PodChaos: &PodChaosSpec{Action: ContainerKillAction}}},
+		}, "containerNames"),
+		Entry("workflow", ScheduleSpec{Type: ScheduleTypeWorkflow, Schedule: "@every 5s", ScheduleItem: workflow}, ""),
+		Entry("cron with seconds", ScheduleSpec{Type: ScheduleTypeWorkflow, Schedule: "*/1 * * * * *", ScheduleItem: workflow}, ""),
+	)
 
 	It("defaults the concurrency policy on the admitted schedule", func() {
 		s := &Schedule{}

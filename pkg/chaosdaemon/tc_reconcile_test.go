@@ -221,10 +221,3 @@ var _ = Describe("Traffic control reconciliation", func() {
 		Entry("empty interface name", `[{"ifname":""}]`),
 	)
 })
-
-func daemonTestCommand(ctx context.Context, output string, failed bool) *exec.Cmd {
-	if failed {
-		return exec.CommandContext(ctx, "/bin/sh", "-c", `printf '%s' "$1" >&2; exit 1`, "sh", output)
-	}
-	return exec.CommandContext(ctx, "/bin/sh", "-c", `printf '%s' "$1"`, "sh", output)
-}

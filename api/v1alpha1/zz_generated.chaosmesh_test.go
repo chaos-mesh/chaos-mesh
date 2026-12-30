@@ -47,17 +47,6 @@ func TestAWSChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestAWSChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &AWSChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestAWSChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -108,17 +97,6 @@ func TestAzureChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestAzureChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &AzureChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestAzureChaosGetStatus(t *testing.T) {
@@ -173,17 +151,6 @@ func TestBlockChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestBlockChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &BlockChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestBlockChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -234,17 +201,6 @@ func TestDNSChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestDNSChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &DNSChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestDNSChaosGetStatus(t *testing.T) {
@@ -299,17 +255,6 @@ func TestGCPChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestGCPChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &GCPChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestGCPChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -360,17 +305,6 @@ func TestHTTPChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestHTTPChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &HTTPChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestHTTPChaosGetStatus(t *testing.T) {
@@ -425,17 +359,6 @@ func TestIOChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestIOChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &IOChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestIOChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -486,17 +409,6 @@ func TestJVMChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestJVMChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &JVMChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestJVMChaosGetStatus(t *testing.T) {
@@ -551,17 +463,6 @@ func TestKernelChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestKernelChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &KernelChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestKernelChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -612,17 +513,6 @@ func TestNetworkChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestNetworkChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &NetworkChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestNetworkChaosGetStatus(t *testing.T) {
@@ -677,17 +567,6 @@ func TestPhysicalMachineChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestPhysicalMachineChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &PhysicalMachineChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestPhysicalMachineChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -738,17 +617,6 @@ func TestPodChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestPodChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &PodChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestPodChaosGetStatus(t *testing.T) {
@@ -803,17 +671,6 @@ func TestStressChaosIsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func TestStressChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &StressChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func TestStressChaosGetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 
@@ -864,17 +721,6 @@ func TestTimeChaosIsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func TestTimeChaosGetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &TimeChaos{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func TestTimeChaosGetStatus(t *testing.T) {

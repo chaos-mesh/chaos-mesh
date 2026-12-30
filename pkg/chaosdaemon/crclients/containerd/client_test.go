@@ -16,8 +16,6 @@
 package containerd
 
 import (
-	"context"
-	"fmt"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -36,193 +34,67 @@ func TestContainerdClient(t *testing.T) {
 }
 
 var _ = Describe("containerd client", func() {
-	Context("ContainerdClient GetPidFromContainerID", func() {
-		It("should return the magic number 9527", func() {
-			defer mock.With("pid", int(9527))()
+	It("inspects, lists and kills a container", func(ctx SpecContext) {
+		const id = "valid-container-id"
+		const containerID = containerdProtocolPrefix + id
+		labels := map[string]string{"app": "busybox"}
+		DeferCleanup(mock.With("pid", 9527))
+		DeferCleanup(mock.With("labels", labels))
+		DeferCleanup(mock.With("containerID", id))
 
-			m := &test.MockClient{}
-			c := Client{client: m}
-			pid, err := c.GetPidFromContainerID(context.TODO(), "containerd://valid-container-id")
-			Expect(err).To(BeNil())
-			Expect(pid).To(Equal(uint32(9527)))
-		})
-
-		It("should error with wrong protocol", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetPidFromContainerID(context.TODO(), "docker://this-is-a-wrong-protocol")
-			Expect(err).NotTo(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(ContainSubstring(fmt.Sprintf("expected %s but got", containerdProtocolPrefix)))
-		})
-
-		It("should error with specified string", func() {
-			errorStr := "this is a mocked error"
-			mock.With("LoadContainerError", errors.New(errorStr))
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetPidFromContainerID(context.TODO(), "containerd://valid-container-id")
-			Expect(err).NotTo(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(Equal(errorStr))
-			mock.Reset("LoadContainerError")
-
-			mock.With("TaskError", errors.New(errorStr))
-			m = &test.MockClient{}
-			c = Client{client: m}
-			_, err = c.GetPidFromContainerID(context.TODO(), "containerd://valid-container-id")
-			Expect(err).NotTo(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(Equal(errorStr))
-			mock.Reset("TaskError")
-		})
+		c := Client{client: &test.MockClient{}}
+		Expect(c.GetPidFromContainerID(ctx, containerID)).To(Equal(uint32(9527)))
+		Expect(c.GetLabelsFromContainerID(ctx, containerID)).To(Equal(labels))
+		Expect(c.ListContainerIDs(ctx)).To(Equal([]string{containerID}))
+		Expect(c.ContainerKillByContainerID(ctx, containerID)).To(Succeed())
 	})
 
-	Context("ContainerdClient ContainerKillByContainerID", func() {
-		It("should work", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			err := c.ContainerKillByContainerID(context.TODO(), "containerd://valid-container-id")
-			Expect(err).To(BeNil())
-		})
-
-		errorPoints := []string{"LoadContainer", "Task", "Kill"}
-		for _, e := range errorPoints {
-			It(fmt.Sprintf("should error on %s", e), func() {
-				errorStr := fmt.Sprintf("this is a mocked error on %s", e)
-				m := &test.MockClient{}
-				c := Client{client: m}
-				defer mock.With(e+"Error", errors.New(errorStr))()
-				err := c.ContainerKillByContainerID(context.TODO(), "containerd://valid-container-id")
-				Expect(err).ToNot(BeNil())
-				Expect(fmt.Sprintf("%s", err)).To(Equal(errorStr))
-			})
+	DescribeTable("propagates container operation errors", func(ctx SpecContext, point string) {
+		const id = "containerd://valid-container-id"
+		want := errors.New(point)
+		DeferCleanup(mock.With(point, want))
+		c := Client{client: &test.MockClient{}}
+		if point != "KillError" {
+			Expect(c.GetPidFromContainerID(ctx, id)).Error().To(MatchError(want))
 		}
+		Expect(c.ContainerKillByContainerID(ctx, id)).To(MatchError(want))
+	},
+		Entry("loading a container", "LoadContainerError"),
+		Entry("getting its task", "TaskError"),
+		Entry("killing its task", "KillError"),
+	)
 
-		It("should error on wrong protocol", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			err := c.ContainerKillByContainerID(context.TODO(), "docker://this-is-a-wrong-protocol")
-			Expect(err).ToNot(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(ContainSubstring(fmt.Sprintf("expected %s but got", containerdProtocolPrefix)))
-		})
+	DescribeTable("rejects invalid container IDs", func(ctx SpecContext, id, message string) {
+		c := Client{client: &test.MockClient{}}
+		want := MatchError(ContainSubstring(message))
+		Expect(c.GetPidFromContainerID(ctx, id)).Error().To(want)
+		Expect(c.ContainerKillByContainerID(ctx, id)).To(want)
+		Expect(c.GetLabelsFromContainerID(ctx, id)).Error().To(want)
+	},
+		Entry("wrong protocol", "docker://wrong-protocol", "expected containerd:// but got"),
+		Entry("short protocol", "dock:", "is not a containerd container id"),
+	)
 
-		It("should error on short protocol", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			err := c.ContainerKillByContainerID(context.TODO(), "dock:")
-			Expect(err).ToNot(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(ContainSubstring("is not a containerd container id"))
-		})
-	})
+	Context("GetSandboxPidFromPodUID", func() {
+		DescribeTable("returns ErrSandboxNotFound", func(ctx SpecContext, point string, value any) {
+			DeferCleanup(mock.With(point, value))
+			c := Client{client: &test.MockClient{}}
+			Expect(c.GetSandboxPidFromPodUID(ctx, "my-pod-uid")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
+		},
+			Entry("no sandboxes", "emptyContainers", true),
+			Entry("different pod", "labels", map[string]string{podUIDLabel: "other-pod-uid"}),
+			Entry("unreadable labels", "LabelsError", errors.New("labels unavailable")),
+		)
 
-	Context("ContainerdClient ListContainerIDs", func() {
-		It("should work", func() {
-			containerID := "valid-container-id"
-			containerIDWithPrefix := fmt.Sprintf("%s%s", containerdProtocolPrefix, containerID)
-			defer mock.With("containerID", containerID)()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			containerIDs, err := c.ListContainerIDs(context.Background())
-
-			Expect(err).To(BeNil())
-			Expect(containerIDs).To(Equal([]string{containerIDWithPrefix}))
-		})
-	})
-
-	Context("ContainerdClient GetLabelsFromContainerID", func() {
-		It("should work", func() {
-			sampleLabels := map[string]string{
-				"io.kubernetes.pod.namespace":  "default",
-				"io.kubernetes.pod.name":       "busybox-5f8dd756dd-6rjzw",
-				"io.kubernetes.container.name": "busybox",
-			}
-			defer mock.With("labels", sampleLabels)()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			labels, err := c.GetLabelsFromContainerID(context.Background(), "containerd://valid-container-id")
-
-			Expect(err).To(BeNil())
-			Expect(labels).To(Equal(sampleLabels))
-		})
-
-		It("should error on wrong protocol", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetLabelsFromContainerID(context.Background(), "docker://this-is-a-wrong-protocol")
-
-			Expect(err).ToNot(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(ContainSubstring(fmt.Sprintf("expected %s but got", containerdProtocolPrefix)))
-		})
-
-		It("should error on short protocol", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetLabelsFromContainerID(context.TODO(), "dock:")
-
-			Expect(err).ToNot(BeNil())
-			Expect(fmt.Sprintf("%s", err)).To(ContainSubstring("is not a containerd container id"))
-		})
-	})
-
-	Context("ContainerdClient GetSandboxPidFromPodUID", func() {
-		It("should return ErrSandboxNotFound when no sandbox exists", func() {
-			defer mock.With("emptyContainers", true)()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetSandboxPidFromPodUID(context.TODO(), "nonexistent-pod-uid")
-
-			Expect(err).NotTo(BeNil())
-			Expect(errors.Is(err, crerrors.ErrSandboxNotFound)).To(BeTrue())
-		})
-
-		It("should return error when Containers() fails", func() {
-			defer mock.With("ContainersError", errors.New("containerd connection failed"))()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetSandboxPidFromPodUID(context.TODO(), "test-pod-uid")
-
-			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(ContainSubstring("containerd connection failed"))
-		})
-
-		It("should return ErrSandboxNotFound when pod UID does not match", func() {
-			defer mock.With("labels", map[string]string{
-				"io.kubernetes.pod.uid": "other-pod-uid",
-			})()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetSandboxPidFromPodUID(context.TODO(), "my-pod-uid")
-
-			Expect(err).NotTo(BeNil())
-			Expect(errors.Is(err, crerrors.ErrSandboxNotFound)).To(BeTrue())
-		})
-
-		It("should skip container when Labels() fails", func() {
-			defer mock.With("LabelsError", errors.New("labels unavailable"))()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetSandboxPidFromPodUID(context.TODO(), "my-pod-uid")
-
-			Expect(err).NotTo(BeNil())
-			Expect(errors.Is(err, crerrors.ErrSandboxNotFound)).To(BeTrue())
-		})
-
-		It("should return error when Task() fails after pod UID match", func() {
-			defer mock.With("labels", map[string]string{
-				"io.kubernetes.pod.uid": "my-pod-uid",
-			})()
-			defer mock.With("TaskError", errors.New("task crashed"))()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			_, err := c.GetSandboxPidFromPodUID(context.TODO(), "my-pod-uid")
-
-			Expect(err).NotTo(BeNil())
-			Expect(err.Error()).To(ContainSubstring("task crashed"))
-		})
+		DescribeTable("propagates sandbox lookup errors", func(ctx SpecContext, point string) {
+			want := errors.New(point)
+			DeferCleanup(mock.With("labels", map[string]string{podUIDLabel: "my-pod-uid"}))
+			DeferCleanup(mock.With(point, want))
+			c := Client{client: &test.MockClient{}}
+			Expect(c.GetSandboxPidFromPodUID(ctx, "my-pod-uid")).Error().To(MatchError(want))
+		},
+			Entry("listing containers", "ContainersError"),
+			Entry("getting the matching sandbox task", "TaskError"),
+		)
 	})
 })

@@ -21,364 +21,124 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/wait"
-	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
-// These tests use Ginkgo (BDD-style Go testing framework). Refer to
-// http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
+func createSchedule(schedule *v1alpha1.Schedule) *v1alpha1.Schedule {
+	GinkgoHelper()
+	ctx := context.Background()
+	Expect(k8sClient.Create(ctx, schedule)).To(Succeed())
+	key := client.ObjectKeyFromObject(schedule)
+	DeferCleanup(func() {
+		Expect(k8sClient.Delete(ctx, schedule)).To(Succeed())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, key, schedule))).To(BeTrue())
+	})
+	return schedule
+}
+
+func createTimeChaosSchedule(name, interval, duration string, policy v1alpha1.ConcurrencyPolicy) *v1alpha1.Schedule {
+	GinkgoHelper()
+	return createSchedule(&v1alpha1.Schedule{
+		Name:      name,
+		Namespace: "default",
+		Spec: v1alpha1.ScheduleSpec{
+			Schedule:          "@every " + interval,
+			ConcurrencyPolicy: policy,
+			HistoryLimit:      2,
+			Type:              v1alpha1.ScheduleTypeTimeChaos,
+			TimeChaos: &v1alpha1.TimeChaosSpec{
+				TimeOffset: "100ms",
+				ClockIds:   []string{"CLOCK_REALTIME"},
+				Duration:   &duration,
+				Mode:       v1alpha1.OneMode,
+			},
+		},
+		Status: v1alpha1.ScheduleStatus{LastScheduleTime: metav1.Now()},
+	})
+}
+
+func createWorkflowSchedule(name string, policy v1alpha1.ConcurrencyPolicy, templates ...v1alpha1.Template) *v1alpha1.Schedule {
+	GinkgoHelper()
+	return createSchedule(&v1alpha1.Schedule{
+		Name:      name,
+		Namespace: "default",
+		Spec: v1alpha1.ScheduleSpec{
+			Schedule:          "@every 3s",
+			ConcurrencyPolicy: policy,
+			HistoryLimit:      2,
+			Type:              v1alpha1.ScheduleTypeWorkflow,
+			Workflow:          &v1alpha1.WorkflowSpec{Entry: "the-entry", Templates: templates},
+		},
+	})
+}
+
+func activeJobs(schedule *v1alpha1.Schedule) func() ([]corev1.ObjectReference, error) {
+	key := client.ObjectKeyFromObject(schedule)
+	return func() ([]corev1.ObjectReference, error) {
+		err := k8sClient.Get(context.Background(), key, schedule)
+		return schedule.Status.Active, err
+	}
+}
+
+func expectNoOverlap(schedule *v1alpha1.Schedule, window time.Duration) {
+	GinkgoHelper()
+	active := activeJobs(schedule)
+	Eventually(active, time.Minute, time.Second).Should(HaveLen(1))
+	Consistently(active, window, time.Second).Should(HaveLen(1))
+}
+
+func expectGarbageCollection(schedule *v1alpha1.Schedule) {
+	GinkgoHelper()
+	active := activeJobs(schedule)
+	Eventually(active, time.Minute, time.Second).ShouldNot(BeEmpty())
+	first := schedule.Status.Active[0].Name
+
+	// A full history alone can pass before the first collection.
+	Eventually(active, time.Minute, time.Second).Should(And(
+		HaveLen(2),
+		Not(ContainElement(HaveField("Name", first))),
+	))
+}
 
 var _ = Describe("Schedule", func() {
+	Context("TimeChaos", func() {
+		It("forbids concurrent experiments", func() {
+			schedule := createTimeChaosSchedule("foo1", "1s", "100s", v1alpha1.ForbidConcurrent)
+			expectNoOverlap(schedule, 5*time.Second)
+		})
 
-	BeforeEach(func() {
-		// Add any setup steps that needs to be executed before each test
-	})
+		It("keeps running experiments beyond the history limit", func() {
+			schedule := createTimeChaosSchedule("foo2", "2s", "100s", v1alpha1.AllowConcurrent)
+			Eventually(activeJobs(schedule), time.Minute, 5*time.Second).Should(
+				WithTransform(func(jobs []corev1.ObjectReference) int { return len(jobs) }, BeNumerically(">=", 4)),
+			)
+		})
 
-	AfterEach(func() {
-		// Add any teardown steps that needs to be executed after each test
-	})
-
-	Context(("Schedule basic"), func() {
-		It(("Should be created and deleted successfully"), func() {
-			key := types.NamespacedName{
-				Name:      "foo0",
-				Namespace: "default",
-			}
-			duration := "100m"
-			schedule := &v1alpha1.Schedule{
-				Name:      "foo0",
-				Namespace: "default",
-				Spec: v1alpha1.ScheduleSpec{
-					Schedule: "@every 10s",
-					ScheduleItem: v1alpha1.ScheduleItem{
-						EmbedChaos: v1alpha1.EmbedChaos{TimeChaos: &v1alpha1.TimeChaosSpec{
-							TimeOffset: "100ms",
-							ClockIds:   []string{"CLOCK_REALTIME"},
-							Duration:   &duration,
-							Mode:       v1alpha1.OneMode,
-						}},
-					},
-					ConcurrencyPolicy: v1alpha1.ForbidConcurrent,
-					HistoryLimit:      5,
-					Type:              v1alpha1.ScheduleTypeTimeChaos,
-				},
-				Status: v1alpha1.ScheduleStatus{
-					LastScheduleTime: metav1.NewTime(time.Time{}),
-				},
-			}
-
-			By("creating an API obj")
-			Expect(k8sClient.Create(context.TODO(), schedule)).To(Succeed())
-
-			fetched := &v1alpha1.Schedule{}
-			Expect(k8sClient.Get(context.TODO(), key, fetched)).To(Succeed())
-			Expect(fetched).To(Equal(schedule))
-
-			By("deleting the created object")
-			Expect(k8sClient.Delete(context.TODO(), schedule)).To(Succeed())
-			Expect(k8sClient.Get(context.TODO(), key, schedule)).ToNot(Succeed())
+		It("collects finished experiments beyond the history limit", func() {
+			schedule := createTimeChaosSchedule("foo3", "3s", "1s", v1alpha1.AllowConcurrent)
+			expectGarbageCollection(schedule)
 		})
 	})
 
-	Context("Schedule cron", func() {
-		It("should create non-concurrent chaos", func() {
-			key := types.NamespacedName{
-				Name:      "foo1",
-				Namespace: "default",
-			}
-			duration := "100s"
-			schedule := &v1alpha1.Schedule{
-				Name:      "foo1",
-				Namespace: "default",
-				Spec: v1alpha1.ScheduleSpec{
-					Schedule: "@every 1s",
-					ScheduleItem: v1alpha1.ScheduleItem{
-						EmbedChaos: v1alpha1.EmbedChaos{TimeChaos: &v1alpha1.TimeChaosSpec{
-							TimeOffset: "100ms",
-							ClockIds:   []string{"CLOCK_REALTIME"},
-							Duration:   &duration,
-							Mode:       v1alpha1.OneMode,
-						}},
-					},
-					ConcurrencyPolicy: v1alpha1.ForbidConcurrent,
-					HistoryLimit:      2,
-					Type:              v1alpha1.ScheduleTypeTimeChaos,
-				},
-				Status: v1alpha1.ScheduleStatus{
-					LastScheduleTime: metav1.NewTime(time.Now()),
-				},
-			}
-
-			By("creating a schedule obj")
-			{
-				Expect(k8sClient.Create(context.TODO(), schedule)).To(Succeed())
-			}
-
-			By("Reconciling the created schedule obj")
-			{
-				err := wait.PollUntilContextTimeout(context.TODO(), time.Second, time.Minute, true,
-					func(ctx context.Context) (ok bool, err error) {
-						err = k8sClient.Get(ctx, key, schedule)
-						if err != nil {
-							return false, err
-						}
-						return len(schedule.Status.Active) > 0, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("Disallow concurrency")
-			{
-				time.Sleep(5 * time.Second)
-				err := k8sClient.Get(context.TODO(), key, schedule)
-				Expect(err).ToNot(HaveOccurred())
-				Expect(len(schedule.Status.Active)).To(Equal(1))
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), schedule)).To(Succeed())
-				Expect(k8sClient.Get(context.TODO(), key, schedule)).ToNot(Succeed())
-			}
-		})
-		It("should create concurrent chaos", func() {
-			key := types.NamespacedName{
-				Name:      "foo2",
-				Namespace: "default",
-			}
-			duration := "100s"
-			schedule := &v1alpha1.Schedule{
-				Name:      "foo2",
-				Namespace: "default",
-				Spec: v1alpha1.ScheduleSpec{
-					Schedule: "@every 2s",
-					ScheduleItem: v1alpha1.ScheduleItem{
-						EmbedChaos: v1alpha1.EmbedChaos{TimeChaos: &v1alpha1.TimeChaosSpec{
-							TimeOffset: "100ms",
-							ClockIds:   []string{"CLOCK_REALTIME"},
-							Duration:   &duration,
-							Mode:       v1alpha1.OneMode,
-						}},
-					},
-					ConcurrencyPolicy: v1alpha1.AllowConcurrent,
-					HistoryLimit:      2,
-					Type:              v1alpha1.ScheduleTypeTimeChaos,
-				},
-				Status: v1alpha1.ScheduleStatus{
-					LastScheduleTime: metav1.NewTime(time.Now()),
-				},
-			}
-
-			By("creating a schedule obj")
-			{
-				Expect(k8sClient.Create(context.TODO(), schedule)).To(Succeed())
-			}
-
-			By("Allowing concurrency and skip deleting running chaos")
-			{
-				err := wait.PollUntilContextTimeout(context.TODO(), 5*time.Second, 1*time.Minute, true,
-					func(ctx context.Context) (done bool, err error) {
-						err = k8sClient.Get(ctx, key, schedule)
-						if err != nil {
-							return false, err
-						}
-						ctrl.Log.Info("active chaos", "size", len(schedule.Status.Active))
-						return len(schedule.Status.Active) >= 4, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), schedule)).To(Succeed())
-				Expect(k8sClient.Get(context.TODO(), key, schedule)).ToNot(Succeed())
-			}
-		})
-		It("should collect garbage", func() {
-			key := types.NamespacedName{
-				Name:      "foo3",
-				Namespace: "default",
-			}
-			duration := "1s"
-			schedule := &v1alpha1.Schedule{
-				Name:      "foo3",
-				Namespace: "default",
-				Spec: v1alpha1.ScheduleSpec{
-					Schedule: "@every 3s",
-					ScheduleItem: v1alpha1.ScheduleItem{
-						EmbedChaos: v1alpha1.EmbedChaos{TimeChaos: &v1alpha1.TimeChaosSpec{
-							TimeOffset: "100ms",
-							ClockIds:   []string{"CLOCK_REALTIME"},
-							Duration:   &duration,
-							Mode:       v1alpha1.OneMode,
-						}},
-					},
-					ConcurrencyPolicy: v1alpha1.AllowConcurrent,
-					HistoryLimit:      2,
-					Type:              v1alpha1.ScheduleTypeTimeChaos,
-				},
-				Status: v1alpha1.ScheduleStatus{
-					LastScheduleTime: metav1.NewTime(time.Now()),
-				},
-			}
-
-			By("creating a schedule obj")
-			{
-				Expect(k8sClient.Create(context.TODO(), schedule)).To(Succeed())
-			}
-
-			By("deleting outdated chaos")
-			{
-				time.Sleep(time.Second * 10)
-				err := wait.PollUntilContextTimeout(context.TODO(), 5*time.Second, 1*time.Minute, true,
-					func(ctx context.Context) (done bool, err error) {
-						err = k8sClient.Get(ctx, key, schedule)
-						if err != nil {
-							return false, err
-						}
-						ctrl.Log.Info("active chaos", "size", len(schedule.Status.Active))
-						return len(schedule.Status.Active) == 2, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), schedule)).To(Succeed())
-				Expect(k8sClient.Get(context.TODO(), key, schedule)).ToNot(Succeed())
-			}
-		})
-	})
-
-	Context(("Schedule workflow"), func() {
-		It(("Should forbid concurrent"), func() {
-			key := types.NamespacedName{
-				Name:      "foo10",
-				Namespace: "default",
-			}
-			duration := "10000s"
-			schedule := &v1alpha1.Schedule{
-				Name:      "foo10",
-				Namespace: "default",
-				Spec: v1alpha1.ScheduleSpec{
-					Schedule: "@every 3s",
-					ScheduleItem: v1alpha1.ScheduleItem{
-						Workflow: &v1alpha1.WorkflowSpec{
-							Entry: "the-entry",
-							Templates: []v1alpha1.Template{
-								{
-									Name:     "the-entry",
-									Type:     v1alpha1.TypeSerial,
-									Deadline: &duration,
-									Children: []string{"hardwork"},
-								},
-								{
-									Name:     "hardwork",
-									Type:     v1alpha1.TypeSuspend,
-									Deadline: &duration,
-									Children: nil,
-								},
-							},
-						},
-					},
-					ConcurrencyPolicy: v1alpha1.ForbidConcurrent,
-					HistoryLimit:      2,
-					Type:              v1alpha1.ScheduleTypeWorkflow,
-				},
-				Status: v1alpha1.ScheduleStatus{
-					LastScheduleTime: metav1.NewTime(time.Time{}),
-				},
-			}
-
-			By("creating a schedule obj")
-			{
-				Expect(k8sClient.Create(context.TODO(), schedule)).To(Succeed())
-			}
-
-			By("disallowing concurrent")
-			{
-				time.Sleep(time.Second * 10)
-				err := wait.PollUntilContextTimeout(context.TODO(), 5*time.Second, 1*time.Minute, true,
-					func(ctx context.Context) (done bool, err error) {
-						err = k8sClient.Get(ctx, key, schedule)
-						if err != nil {
-							return false, err
-						}
-						ctrl.Log.Info("active chaos", "size", len(schedule.Status.Active))
-						return len(schedule.Status.Active) == 1, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), schedule)).To(Succeed())
-				Expect(k8sClient.Get(context.TODO(), key, schedule)).ToNot(Succeed())
-			}
+	Context("Workflow", func() {
+		It("forbids concurrent workflows", func() {
+			schedule := createWorkflowSchedule("foo10", v1alpha1.ForbidConcurrent,
+				v1alpha1.Template{Name: "the-entry", Type: v1alpha1.TypeSerial, Deadline: new("10000s"), Children: []string{"hardwork"}},
+				v1alpha1.Template{Name: "hardwork", Type: v1alpha1.TypeSuspend, Deadline: new("10000s")},
+			)
+			expectNoOverlap(schedule, 10*time.Second)
 		})
 
-		It(("Should be garbage collected successfully"), func() {
-			key := types.NamespacedName{
-				Name:      "foo11",
-				Namespace: "default",
-			}
-			duration := "1s"
-			schedule := &v1alpha1.Schedule{
-				Name:      "foo11",
-				Namespace: "default",
-				Spec: v1alpha1.ScheduleSpec{
-					Schedule: "@every 3s",
-					ScheduleItem: v1alpha1.ScheduleItem{
-						Workflow: &v1alpha1.WorkflowSpec{
-							Entry: "the-entry",
-							Templates: []v1alpha1.Template{
-								{
-									Name:     "the-entry",
-									Type:     v1alpha1.TypeSerial,
-									Deadline: &duration,
-									Children: nil,
-								},
-							},
-						},
-					},
-					ConcurrencyPolicy: v1alpha1.AllowConcurrent,
-					HistoryLimit:      2,
-					Type:              v1alpha1.ScheduleTypeWorkflow,
-				},
-				Status: v1alpha1.ScheduleStatus{
-					LastScheduleTime: metav1.NewTime(time.Time{}),
-				},
-			}
-
-			By("creating a schedule obj")
-			{
-				Expect(k8sClient.Create(context.TODO(), schedule)).To(Succeed())
-			}
-
-			By("deleting outdated workflow")
-			{
-				time.Sleep(time.Second * 10)
-				err := wait.PollUntilContextTimeout(context.TODO(), 5*time.Second, 1*time.Minute, true,
-					func(ctx context.Context) (done bool, err error) {
-						err = k8sClient.Get(ctx, key, schedule)
-						if err != nil {
-							return false, err
-						}
-						ctrl.Log.Info("active chaos", "size", len(schedule.Status.Active))
-						return len(schedule.Status.Active) == 2, nil
-					})
-				Expect(err).ToNot(HaveOccurred())
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), schedule)).To(Succeed())
-				Expect(k8sClient.Get(context.TODO(), key, schedule)).ToNot(Succeed())
-			}
+		It("collects finished workflows beyond the history limit", func() {
+			schedule := createWorkflowSchedule("foo11", v1alpha1.AllowConcurrent,
+				v1alpha1.Template{Name: "the-entry", Type: v1alpha1.TypeSerial, Deadline: new("1s")},
+			)
+			expectGarbageCollection(schedule)
 		})
 	})
 })

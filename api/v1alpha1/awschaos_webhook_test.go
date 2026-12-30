@@ -16,107 +16,16 @@
 package v1alpha1
 
 import (
-	"context"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-var _ = Describe("awschaos_webhook", func() {
-	Context("webhook.Validator of awschaos", func() {
-		It("Validate", func() {
-
-			type TestCase struct {
-				name    string
-				chaos   AWSChaos
-				execute func(chaos *AWSChaos) error
-				expect  string
-			}
-			testDeviceName := "testDeviceName"
-			testEbsVolume := "testEbsVolume"
-			tcs := []TestCase{
-				{
-					name: "simple ValidateCreate for DetachVolume",
-					chaos: AWSChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo1",
-						},
-						Spec: AWSChaosSpec{
-							Action: DetachVolume,
-						},
-					},
-					execute: func(chaos *AWSChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "unknow action",
-					chaos: AWSChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo6",
-						},
-					},
-					execute: func(chaos *AWSChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the DetachVolume without EbsVolume",
-					chaos: AWSChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo7",
-						},
-						Spec: AWSChaosSpec{
-							Action: DetachVolume,
-							AWSSelector: AWSSelector{
-								DeviceName: &testDeviceName,
-							},
-						},
-					},
-					execute: func(chaos *AWSChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the DetachVolume without DeviceName",
-					chaos: AWSChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo7",
-						},
-						Spec: AWSChaosSpec{
-							Action: DetachVolume,
-							AWSSelector: AWSSelector{
-								EbsVolume: &testEbsVolume,
-							},
-						},
-					},
-					execute: func(chaos *AWSChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-			}
-
-			for _, tc := range tcs {
-				err := tc.execute(&tc.chaos)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
-	})
-})
+var _ = DescribeTable("AWSChaos rejects invalid specifications",
+	func(ctx SpecContext, spec AWSChaosSpec, wantErr string) {
+		chaos := &AWSChaos{Spec: spec}
+		Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring(wantErr)))
+	},
+	Entry("unknown action", AWSChaosSpec{Action: "unknown"}, "unknown action"),
+	Entry("missing volume", AWSChaosSpec{Action: DetachVolume, DeviceName: new("/dev/sdf")}, "ID of EBS volume is required"),
+	Entry("missing device", AWSChaosSpec{Action: DetachVolume, EbsVolume: new("vol-1")}, "name of device is required"),
+)

@@ -61,17 +61,22 @@ var _ = Describe("docker client", func() {
 		Expect(c.GetSandboxID(context.Background(), "pod")).To(Equal("sandbox"))
 	})
 
+	It("inspects, lists and kills a container", func(ctx SpecContext) {
+		const id = "valid-container-id"
+		const containerID = dockerProtocolPrefix + id
+		labels := map[string]string{"app": "busybox"}
+		DeferCleanup(mock.With("pid", 9527))
+		DeferCleanup(mock.With("labels", labels))
+		DeferCleanup(mock.With("containerID", id))
+
+		c := Client{client: &test.MockClient{}}
+		Expect(c.GetPidFromContainerID(ctx, containerID)).To(Equal(uint32(9527)))
+		Expect(c.GetLabelsFromContainerID(ctx, containerID)).To(Equal(labels))
+		Expect(c.ListContainerIDs(ctx)).To(Equal([]string{containerID}))
+		Expect(c.ContainerKillByContainerID(ctx, containerID)).To(Succeed())
+	})
+
 	Context("DockerClient GetPidFromContainerID", func() {
-		It("should return the magic number 9527", func() {
-			defer mock.With("pid", int(9527))()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			pid, err := c.GetPidFromContainerID(context.TODO(), "docker://valid-container-id")
-			Expect(err).To(BeNil())
-			Expect(pid).To(Equal(uint32(9527)))
-		})
-
 		It("should error with wrong protocol", func() {
 			m := &test.MockClient{}
 			c := Client{client: m}
@@ -92,13 +97,6 @@ var _ = Describe("docker client", func() {
 	})
 
 	Context("DockerClient ContainerKillByContainerID", func() {
-		It("should work", func() {
-			m := &test.MockClient{}
-			c := Client{client: m}
-			err := c.ContainerKillByContainerID(context.TODO(), "docker://valid-container-id")
-			Expect(err).To(BeNil())
-		})
-
 		It("should error on ContainerKill", func() {
 			errorStr := "this is a mocked error on ContainerKill"
 			m := &test.MockClient{}
@@ -126,46 +124,8 @@ var _ = Describe("docker client", func() {
 		})
 	})
 
-	Context("DockerClient ListContainerIDs", func() {
-		It("should work", func() {
-			containerID := "valid-container-id"
-			containerIDWithPrefix := fmt.Sprintf("%s%s", dockerProtocolPrefix, containerID)
-			defer mock.With("containerID", containerID)()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			containerIDs, err := c.ListContainerIDs(context.Background())
-
-			Expect(err).To(BeNil())
-			Expect(containerIDs).To(Equal([]string{containerIDWithPrefix}))
-		})
-	})
-
 	Context("DockerClient GetLabelsFromContainerID", func() {
-		It("should work", func() {
-			sampleLabels := map[string]string{
-				"io.kubernetes.pod.namespace":  "default",
-				"io.kubernetes.pod.name":       "busybox-5f8dd756dd-6rjzw",
-				"io.kubernetes.container.name": "busybox",
-			}
-			defer mock.With("labels", sampleLabels)()
-
-			m := &test.MockClient{}
-			c := Client{client: m}
-			labels, err := c.GetLabelsFromContainerID(context.Background(), "docker://valid-container-id")
-
-			Expect(err).To(BeNil())
-			Expect(labels).To(Equal(sampleLabels))
-		})
-
 		It("should error on wrong protocol", func() {
-			sampleLabels := map[string]string{
-				"io.kubernetes.pod.namespace":  "default",
-				"io.kubernetes.pod.name":       "busybox-5f8dd756dd-6rjzw",
-				"io.kubernetes.container.name": "busybox",
-			}
-			defer mock.With("labels", sampleLabels)()
-
 			m := &test.MockClient{}
 			c := Client{client: m}
 			_, err := c.GetLabelsFromContainerID(context.Background(), "containerd://this-is-a-wrong-protocol")

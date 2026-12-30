@@ -16,65 +16,15 @@
 package v1alpha1
 
 import (
-	"context"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-var _ = Describe("gcpchaos_webhook", func() {
-	Context("ChaosValidator of gcpchaos", func() {
-		It("Validate", func() {
-
-			type TestCase struct {
-				name    string
-				chaos   GCPChaos
-				execute func(chaos *GCPChaos) error
-				expect  string
-			}
-			tcs := []TestCase{
-				{
-					name: "simple ValidateCreate for DiskLoss",
-					chaos: GCPChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo1",
-						},
-						Spec: GCPChaosSpec{
-							Action: DiskLoss,
-						},
-					},
-					execute: func(chaos *GCPChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "unknow action",
-					chaos: GCPChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo6",
-						},
-					},
-					execute: func(chaos *GCPChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-			}
-
-			for _, tc := range tcs {
-				err := tc.execute(&tc.chaos)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
-	})
-})
+var _ = DescribeTable("GCPChaos rejects invalid specifications",
+	func(ctx SpecContext, spec GCPChaosSpec, wantErr string) {
+		chaos := &GCPChaos{Spec: spec}
+		Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring(wantErr)))
+	},
+	Entry("missing device names", GCPChaosSpec{Action: DiskLoss}, "at least one device name is required"),
+	Entry("unknown action", GCPChaosSpec{Action: "unknown"}, "unknown action"),
+)

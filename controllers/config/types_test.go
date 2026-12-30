@@ -31,34 +31,11 @@ func TestValidations(t *testing.T) {
 }
 
 var _ = Describe("Namespace-scoped Chaos", func() {
-	Context("Namespace-scoped Chaos Configuration Validation", func() {
-		It("Validation", func() {
-			type TestCase struct {
-				name        string
-				config      config.ChaosControllerConfig
-				expectValid bool
-			}
-
-			testCases := []TestCase{
-				{
-					name: "target namespace should not be empty with namespaced scope",
-					config: config.ChaosControllerConfig{
-						ClusterScoped:   false,
-						TargetNamespace: "",
-					},
-					expectValid: false,
-				},
-			}
-
-			for _, testCase := range testCases {
-				By(testCase.name)
-				err := validate(&testCase.config)
-				if testCase.expectValid {
-					Expect(err).NotTo(HaveOccurred())
-				} else {
-					Expect(err).To(HaveOccurred())
-				}
-			}
-		})
+	It("rejects an empty target namespace in namespace-scoped mode", func() {
+		cfg := config.ChaosControllerConfig{
+			ClusterScoped:   false,
+			TargetNamespace: "",
+		}
+		Expect(validate(&cfg)).To(HaveOccurred())
 	})
 })

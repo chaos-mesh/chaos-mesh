@@ -17,7 +17,6 @@ package controllers
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,32 +32,67 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
+func newWorkflowNamespace() string {
+	GinkgoHelper()
+	ctx := context.Background()
+	ns := &corev1.Namespace{GenerateName: "chaos-mesh-"}
+	Expect(kubeClient.Create(ctx, ns)).To(Succeed())
+	DeferCleanup(func() error { return kubeClient.Delete(ctx, ns) })
+	return ns.Name
+}
+
+func chaosTemplates(ns string) (network, pod, stress v1alpha1.Template) {
+	selector := v1alpha1.PodSelectorSpec{
+		GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
+			Namespaces:     []string{ns},
+			LabelSelectors: map[string]string{"app": "not-exist"},
+		},
+	}
+	network = v1alpha1.Template{
+		Name: "network-chaos",
+		Type: v1alpha1.TypeNetworkChaos,
+		EmbedChaos: &v1alpha1.EmbedChaos{
+			NetworkChaos: &v1alpha1.NetworkChaosSpec{
+				Selector: selector,
+				Mode:     v1alpha1.AllMode,
+				Action:   v1alpha1.PartitionAction,
+			},
+		},
+	}
+	pod = v1alpha1.Template{
+		Name: "pod-chaos",
+		Type: v1alpha1.TypePodChaos,
+		EmbedChaos: &v1alpha1.EmbedChaos{
+			PodChaos: &v1alpha1.PodChaosSpec{
+				Selector: selector,
+				Mode:     v1alpha1.AllMode,
+				Action:   v1alpha1.PodKillAction,
+			},
+		},
+	}
+	stress = v1alpha1.Template{
+		Name: "stress-chaos",
+		Type: v1alpha1.TypeStressChaos,
+		EmbedChaos: &v1alpha1.EmbedChaos{
+			StressChaos: &v1alpha1.StressChaosSpec{
+				Selector: selector,
+				Mode:     v1alpha1.AllMode,
+				Stressors: &v1alpha1.Stressors{
+					CPUStressor: &v1alpha1.CPUStressor{Workers: 2},
+				},
+			},
+		},
+	}
+	return network, pod, stress
+}
+
 // integration tests
 var _ = Describe("Workflow", func() {
-	var ns string
-	BeforeEach(func() {
-		ctx := context.TODO()
-		newNs := corev1.Namespace{
-			GenerateName: "chaos-mesh-",
-			Spec:         corev1.NamespaceSpec{},
-		}
-		Expect(kubeClient.Create(ctx, &newNs)).To(Succeed())
-		ns = newNs.Name
-		By(fmt.Sprintf("create new namespace %s", ns))
-	})
-
-	AfterEach(func() {
-		ctx := context.TODO()
-		nsToDelete := corev1.Namespace{}
-		Expect(kubeClient.Get(ctx, types.NamespacedName{Name: ns}, &nsToDelete)).To(Succeed())
-		Expect(kubeClient.Delete(ctx, &nsToDelete)).To(Succeed())
-		By(fmt.Sprintf("cleanup namespace %s", ns))
-	})
-
 	Context("with one serial node", func() {
 		Context("with one simple serial node", func() {
 
 			It("should spawn all the children one by one", func() {
+				ns := newWorkflowNamespace()
 				By("create simple workflow")
 				ctx := context.TODO()
 
@@ -71,81 +105,23 @@ var _ = Describe("Workflow", func() {
 
 				toleratedJitter := 10 * time.Second
 
+				network, pod, stress := chaosTemplates(ns)
+				network.Deadline = &networkChaosDurationString
+				pod.Deadline = &podChaosDurationString
+				stress.Deadline = &stressChaosDurationString
+				entry := v1alpha1.Template{
+					Name:     "serial",
+					Type:     v1alpha1.TypeSerial,
+					Children: []string{network.Name, pod.Name, stress.Name},
+				}
 				simpleSerialWorkflow := v1alpha1.Workflow{
 					Name:      "simple-serial",
 					Namespace: ns,
 					Spec: v1alpha1.WorkflowSpec{
-						Entry: "serial",
-						Templates: []v1alpha1.Template{
-							{
-								Name: "serial",
-								Type: v1alpha1.TypeSerial,
-								Children: []string{
-									"network-chaos",
-									"pod-chaos",
-									"stress-chaos",
-								},
-							}, {
-								Name:     "network-chaos",
-								Type:     v1alpha1.TypeNetworkChaos,
-								Deadline: &networkChaosDurationString,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									NetworkChaos: &v1alpha1.NetworkChaosSpec{
-										Selector: v1alpha1.PodSelectorSpec{
-											GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-												Namespaces: []string{ns},
-												LabelSelectors: map[string]string{
-													"app": "not-exist",
-												},
-											},
-										},
-										Mode:   v1alpha1.AllMode,
-										Action: v1alpha1.PartitionAction,
-									},
-								},
-							}, {
-								Name:     "pod-chaos",
-								Type:     v1alpha1.TypePodChaos,
-								Deadline: &podChaosDurationString,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									PodChaos: &v1alpha1.PodChaosSpec{
-										Selector: v1alpha1.PodSelectorSpec{
-											GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-												Namespaces: []string{ns},
-												LabelSelectors: map[string]string{
-													"app": "not-exist",
-												},
-											},
-										},
-										Mode:   v1alpha1.AllMode,
-										Action: v1alpha1.PodKillAction,
-									},
-								},
-							},
-							{
-								Name:     "stress-chaos",
-								Type:     v1alpha1.TypeStressChaos,
-								Deadline: &stressChaosDurationString,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									StressChaos: &v1alpha1.StressChaosSpec{
-										Selector: v1alpha1.PodSelectorSpec{
-											GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-												Namespaces: []string{ns},
-												LabelSelectors: map[string]string{
-													"app": "not-exist",
-												},
-											},
-										},
-										Mode: v1alpha1.AllMode,
-										Stressors: &v1alpha1.Stressors{
-											CPUStressor: &v1alpha1.CPUStressor{
-												Workers: 2,
-											}},
-									},
-								},
-							},
-						},
-					}}
+						Entry:     entry.Name,
+						Templates: []v1alpha1.Template{entry, network, pod, stress},
+					},
+				}
 				Expect(kubeClient.Create(ctx, &simpleSerialWorkflow)).To(Succeed())
 
 				By("assert that all resource has been created")
@@ -234,6 +210,7 @@ var _ = Describe("Workflow", func() {
 		Context("with statuscheck node", func() {
 			Context("statuscheck aborted, AbortWithStatusCheck=true", func() {
 				It("aborts workflow without spawning subsequent nodes", func() {
+					ns := newWorkflowNamespace()
 					By("start failing HTTP server for status check")
 					failingServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 						w.WriteHeader(http.StatusInternalServerError)

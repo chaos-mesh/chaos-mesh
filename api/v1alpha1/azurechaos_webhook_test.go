@@ -16,107 +16,16 @@
 package v1alpha1
 
 import (
-	"context"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-var _ = Describe("azurechaos_webhook", func() {
-	Context("webhook.Validator of azurechaos", func() {
-		It("Validate", func() {
-
-			type TestCase struct {
-				name    string
-				chaos   AzureChaos
-				execute func(chaos *AzureChaos) error
-				expect  string
-			}
-			testDiskName := "testDiskName"
-			testLUN := 0
-			tcs := []TestCase{
-				{
-					name: "simple ValidateCreate for disk-detach",
-					chaos: AzureChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo1",
-						},
-						Spec: AzureChaosSpec{
-							Action: AzureDiskDetach,
-						},
-					},
-					execute: func(chaos *AzureChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "unknow action",
-					chaos: AzureChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo6",
-						},
-					},
-					execute: func(chaos *AzureChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the disk-detach without LUN",
-					chaos: AzureChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo7",
-						},
-						Spec: AzureChaosSpec{
-							Action: AzureDiskDetach,
-							AzureSelector: AzureSelector{
-								DiskName: &testDiskName,
-							},
-						},
-					},
-					execute: func(chaos *AzureChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-				{
-					name: "validate the DetachVolume without DiskName",
-					chaos: AzureChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo7",
-						},
-						Spec: AzureChaosSpec{
-							Action: AzureDiskDetach,
-							AzureSelector: AzureSelector{
-								LUN: &testLUN,
-							},
-						},
-					},
-					execute: func(chaos *AzureChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-			}
-
-			for _, tc := range tcs {
-				err := tc.execute(&tc.chaos)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
-	})
-})
+var _ = DescribeTable("AzureChaos rejects invalid specifications",
+	func(ctx SpecContext, spec AzureChaosSpec, wantErr string) {
+		chaos := &AzureChaos{Spec: spec}
+		Expect(chaos.ValidateCreate(ctx, chaos)).Error().To(MatchError(ContainSubstring(wantErr)))
+	},
+	Entry("unknown action", AzureChaosSpec{Action: "unknown"}, "unknown action"),
+	Entry("missing LUN", AzureChaosSpec{Action: AzureDiskDetach, DiskName: new("disk")}, "LUN of data disk"),
+	Entry("missing disk name", AzureChaosSpec{Action: AzureDiskDetach, LUN: new(0)}, "name of data disk"),
+)

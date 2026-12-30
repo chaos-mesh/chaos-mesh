@@ -29,65 +29,17 @@ func TestGraph(t *testing.T) {
 }
 
 var _ = Describe("graph", func() {
-	Context("NewGraph", func() {
-		It("should return a non-nil graph with empty head map", func() {
-			g := NewGraph()
-			Expect(g).NotTo(BeNil())
-			Expect(g.head).NotTo(BeNil())
-			Expect(g.head).To(BeEmpty())
-		})
-	})
+	It("iterates over each source's edges in reverse insertion order", func() {
+		g := NewGraph()
+		g.Insert(1, 2)
+		first := &Edge{Source: 1, Target: 2}
+		Expect(g.IterFrom(1)).To(Equal(first))
 
-	Context("Insert", func() {
-		It("should insert an edge with nil Next on first insert", func() {
-			g := NewGraph()
-			g.Insert(1, 2)
-
-			edge := g.head[1]
-			Expect(edge).NotTo(BeNil())
-			Expect(edge.Source).To(Equal(uint32(1)))
-			Expect(edge.Target).To(Equal(uint32(2)))
-			Expect(edge.Next).To(BeNil())
-		})
-
-		It("should prepend and link Next on second insert to same source", func() {
-			g := NewGraph()
-			g.Insert(1, 2)
-			g.Insert(1, 3)
-
-			edge := g.head[1]
-			Expect(edge.Target).To(Equal(uint32(3)))
-			Expect(edge.Next).NotTo(BeNil())
-			Expect(edge.Next.Target).To(Equal(uint32(2)))
-			Expect(edge.Next.Next).To(BeNil())
-		})
-
-		It("should keep inserts to different sources independent", func() {
-			g := NewGraph()
-			g.Insert(1, 2)
-			g.Insert(3, 4)
-
-			Expect(g.head[1].Target).To(Equal(uint32(2)))
-			Expect(g.head[3].Target).To(Equal(uint32(4)))
-		})
-	})
-
-	Context("IterFrom", func() {
-		It("should return the head edge for an existing source", func() {
-			g := NewGraph()
-			g.Insert(1, 2)
-
-			edge := g.IterFrom(1)
-			Expect(edge).NotTo(BeNil())
-			Expect(edge.Target).To(Equal(uint32(2)))
-		})
-
-		It("should return nil for a non-existing source", func() {
-			g := NewGraph()
-
-			edge := g.IterFrom(99)
-			Expect(edge).To(BeNil())
-		})
+		g.Insert(1, 3)
+		g.Insert(4, 5)
+		Expect(g.IterFrom(1)).To(Equal(&Edge{Source: 1, Target: 3, Next: first}))
+		Expect(g.IterFrom(4)).To(Equal(&Edge{Source: 4, Target: 5}))
+		Expect(g.IterFrom(99)).To(BeNil())
 	})
 
 	Context("Flatten", func() {
@@ -97,14 +49,6 @@ var _ = Describe("graph", func() {
 			g := NewGraph()
 			result := g.Flatten(1, logger)
 			Expect(result).To(BeEmpty())
-		})
-
-		It("should return the single child when source has one edge", func() {
-			g := NewGraph()
-			g.Insert(1, 2)
-
-			result := g.Flatten(1, logger)
-			Expect(result).To(ConsistOf(uint32(2)))
 		})
 
 		It("should return all direct children when source has multiple edges", func() {

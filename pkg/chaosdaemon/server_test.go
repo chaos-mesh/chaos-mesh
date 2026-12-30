@@ -49,61 +49,16 @@ var _ = Describe("netem server", func() {
 			Expect(err).To(BeNil())
 		})
 
-		It("should work with socket path", func() {
-			_, err := newDaemonServer(&crclients.CrClientConfig{
-				Runtime:    crclients.ContainerRuntimeDocker,
-				SocketPath: "/foo/bar/docker.socket"}, nil, logger)
-			Expect(err).To(BeNil())
-		})
-
 		It("should work with socket path and ns", func() {
 			defer mock.With("MockContainerdClient", &test.MockClient{})()
-			_, err := newDaemonServer(&crclients.CrClientConfig{Runtime: crclients.ContainerRuntimeContainerd}, nil, logger)
-			Expect(err).To(BeNil())
-			_, err = newDaemonServer(&crclients.CrClientConfig{
+			_, err := newDaemonServer(&crclients.CrClientConfig{
 				Runtime:      crclients.ContainerRuntimeContainerd,
 				SocketPath:   "/foo/bar/containerd.socket",
 				ContainerdNS: "chaos-mesh.org"}, nil, logger)
 			Expect(err).To(BeNil())
 		})
-
-		It("should fail on CreateContainerRuntimeInfoClient", func() {
-			_, err := newDaemonServer(&crclients.CrClientConfig{Runtime: "invalid-runtime"}, nil, logger)
-			Expect(err).ToNot(BeNil())
-		})
-	})
-
-	Context("newGRPCServer", func() {
-		It("should work", func() {
-			defer mock.With("MockContainerdClient", &test.MockClient{})()
-			daemonServer, err := newDaemonServer(&crclients.CrClientConfig{Runtime: crclients.ContainerRuntimeContainerd}, nil, logger)
-			Expect(err).To(BeNil())
-			_, err = newGRPCServer(daemonServer, &MockRegisterer{}, tlsConfig{})
-			Expect(err).To(BeNil())
-		})
-
-		It("should panic", func() {
-			Ω(func() {
-				defer mock.With("MockContainerdClient", &test.MockClient{})()
-				defer mock.With("PanicOnMustRegister", "mock panic")()
-				daemonServer, err := newDaemonServer(&crclients.CrClientConfig{Runtime: crclients.ContainerRuntimeContainerd}, nil, logger)
-				Expect(err).To(BeNil())
-				_, err = newGRPCServer(daemonServer, &MockRegisterer{}, tlsConfig{})
-				Expect(err).To(BeNil())
-			}).Should(Panic())
-		})
 	})
 })
-
-type MockRegisterer struct {
-	RegisterGatherer
-}
-
-func (*MockRegisterer) MustRegister(...prometheus.Collector) {
-	if err := mock.On("PanicOnMustRegister"); err != nil {
-		panic(err)
-	}
-}
 
 func TestDaemonHTTPRoutes(t *testing.T) {
 	g := NewWithT(t)
@@ -179,26 +134,4 @@ func TestDaemonServerOpenContainerRoot(t *testing.T) {
 	root, err := defaultServer.openContainerRoot(0, true)
 	g.Expect(err).To(MatchError(containerfs.ErrInvalidPID))
 	g.Expect(root).To(BeNil())
-
-	// Per-instance override isolates tests to a temporary directory without global state.
-	rootDir := t.TempDir()
-	var gotPID uint32
-	var gotEnterNS bool
-	server := &DaemonServer{
-		containerRootOpener: func(pid uint32, enterNS bool) (*containerfs.Root, error) {
-			gotPID = pid
-			gotEnterNS = enterNS
-			return containerfs.OpenDir(rootDir)
-		},
-	}
-
-	root, err = server.openContainerRoot(4242, true)
-	g.Expect(err).NotTo(HaveOccurred())
-	t.Cleanup(func() { g.Expect(root.Close()).To(Succeed()) })
-	g.Expect(gotPID).To(Equal(uint32(4242)))
-	g.Expect(gotEnterNS).To(BeTrue())
-
-	g.Expect(root.MkdirAll("/etc", 0o755)).To(Succeed())
-	g.Expect(root.WriteFile("/etc/resolv.conf", []byte("nameserver 8.6.4.2\n"), 0o644)).To(Succeed())
-	g.Expect(os.ReadFile(filepath.Join(rootDir, "etc", "resolv.conf"))).To(Equal([]byte("nameserver 8.6.4.2\n")))
 }

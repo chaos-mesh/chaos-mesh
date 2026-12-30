@@ -18,77 +18,22 @@ package expr
 import "testing"
 
 func TestEvalBool(t *testing.T) {
-	type args struct {
+	tests := []struct {
 		expression string
 		env        map[string]any
-	}
-	tests := []struct {
-		name    string
-		args    args
-		want    bool
-		wantErr bool
+		want       bool
+		wantErr    bool
 	}{
-		{
-			name: "expect true",
-			args: args{
-				expression: "0 == 0",
-				env:        nil,
-			},
-			want:    true,
-			wantErr: false,
-		}, {
-			name: "expect false",
-			args: args{
-				expression: "0 != 0",
-				env:        nil,
-			},
-			want:    false,
-			wantErr: false,
-		}, {
-			name: "exitCode is 0",
-			args: args{
-				expression: "exitCode == 0",
-				env: map[string]any{
-					"exitCode": 0,
-				},
-			},
-			want:    true,
-			wantErr: false,
-		}, {
-			name: "stdout is empty",
-			args: args{
-				expression: "len(stdout) == 0 && stdout == \"\"",
-				env: map[string]any{
-					"stdout": "",
-				},
-			},
-			want:    true,
-			wantErr: false,
-		}, {
-			name: "embedded value assertion",
-			args: args{
-				expression: "obj.name == \"foo\"",
-				env: map[string]any{
-					"obj": map[string]any{
-						"name": "foo",
-					},
-				},
-			},
-			want:    true,
-			wantErr: false,
-		}, {
-			name: "not a bool expression",
-			args: args{
-				expression: "0",
-				env:        nil,
-			},
-			want:    false,
-			wantErr: true,
-		},
+		{expression: "0 == 0", want: true},
+		{expression: "0 != 0"},
+		{expression: "exitCode == 0", env: map[string]any{"exitCode": 0}, want: true},
+		{expression: `len(stdout) == 0 && stdout == ""`, env: map[string]any{"stdout": ""}, want: true},
+		{expression: `obj.name == "foo"`, env: map[string]any{"obj": map[string]any{"name": "foo"}}, want: true},
+		{expression: "0", wantErr: true},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := EvalBool(tt.args.expression, tt.args.env)
+		t.Run(tt.expression, func(t *testing.T) {
+			got, err := EvalBool(tt.expression, tt.env)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("EvalBool() error = %v, wantErr %v", err, tt.wantErr)
 				return

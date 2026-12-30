@@ -34,7 +34,6 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
-	"github.com/chaos-mesh/chaos-mesh/controllers/schedule/utils"
 	"github.com/chaos-mesh/chaos-mesh/controllers/types"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/test"
@@ -47,7 +46,6 @@ import (
 
 var app *fx.App
 var k8sClient client.Client
-var lister *utils.ActiveLister
 var config *rest.Config
 var testEnv *envtest.Environment
 var setupLog = ctrl.Log.WithName("setup")
@@ -129,10 +127,5 @@ type RunParams struct {
 }
 
 func Run(params RunParams) error {
-	lister = utils.NewActiveLister(k8sClient, params.Logger)
-	err := controllers.BootstrapWorkflowControllers(params.Mgr, params.Logger, params.RecorderBuilder)
-	if err != nil {
-		return err
-	}
-	return nil
+	return controllers.BootstrapWorkflowControllers(params.Mgr, params.Logger, params.RecorderBuilder)
 }

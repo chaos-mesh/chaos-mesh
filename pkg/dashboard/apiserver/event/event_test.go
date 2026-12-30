@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -43,32 +44,18 @@ import (
 
 // MockEventService is a mock of core.EventStore
 type MockEventService struct {
+	core.EventStore
 	mock.Mock
 }
 
 type MockWorkflowStore struct {
+	core.WorkflowStore
 	mock.Mock
 }
 
 func (m *MockEventService) Query(ctx context.Context, query core.EventQuery) (core.EventResult, error) {
 	args := m.Called(ctx, query)
 	return args.Get(0).(core.EventResult), args.Error(1)
-}
-
-func (m *MockEventService) List(context.Context) ([]*core.Event, error) {
-	panic("implement me")
-}
-
-func (m *MockEventService) ListByExperiment(context.Context, string, string, string) ([]*core.Event, error) {
-	panic("implement me")
-}
-
-func (m *MockEventService) ListByUID(context.Context, string) ([]*core.Event, error) {
-	panic("implement me")
-}
-
-func (m *MockEventService) ListByUIDList(context.Context, []string) ([]*core.Event, error) {
-	panic("implement me")
 }
 
 func (m *MockEventService) ListByUIDListWithFilter(ctx context.Context, uids []string, filter core.Filter) ([]*core.Event, error) {
@@ -99,56 +86,10 @@ func (m *MockEventService) ListByFilter(_ context.Context, filter core.Filter) (
 }
 
 func (m *MockEventService) Find(_ context.Context, id uint) (*core.Event, error) {
-	var res *core.Event
-	var err error
-	if id == 0 {
-		res = &core.Event{
-			ID:        0,
-			CreatedAt: time.Time{},
-			Kind:      "testKind",
-			Type:      "testType",
-			Reason:    "testReason",
-			Message:   "testMessage",
-			Name:      "testName",
-			Namespace: "testNamespace",
-			ObjectID:  "testUID",
-		}
-	} else {
-		if id == 1 {
-			err = gorm.ErrRecordNotFound
-		} else {
-			err = errors.New("test err")
-		}
+	if id == 1 {
+		return nil, gorm.ErrRecordNotFound
 	}
-	return res, err
-}
-
-func (m *MockEventService) Create(context.Context, *core.Event) error {
-	panic("implement me")
-}
-
-func (m *MockEventService) DeleteByUIDList(context.Context, []string) error {
-	panic("implement me")
-}
-
-func (m *MockEventService) DeleteByUID(context.Context, string) error {
-	panic("implement me")
-}
-
-func (m *MockEventService) DeleteByDuration(context.Context, time.Duration) error {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) List(context.Context, string, string, bool) ([]*core.WorkflowEntity, error) {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) ListMeta(context.Context, string, string, bool) ([]*core.WorkflowMeta, error) {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) FindByID(context.Context, uint) (*core.WorkflowEntity, error) {
-	panic("implement me")
+	return nil, errors.Errorf("unexpected event ID %d", id)
 }
 
 func (m *MockWorkflowStore) FindByUID(_ context.Context, uid string) (*core.WorkflowEntity, error) {
@@ -157,34 +98,6 @@ func (m *MockWorkflowStore) FindByUID(_ context.Context, uid string) (*core.Work
 		return entity.(*core.WorkflowEntity), args.Error(1)
 	}
 	return nil, args.Error(1)
-}
-
-func (m *MockWorkflowStore) FindMetaByUID(context.Context, string) (*core.WorkflowMeta, error) {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) Save(context.Context, *core.WorkflowEntity) error {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) DeleteByUID(context.Context, string) error {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) DeleteByUIDs(context.Context, []string) error {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) DeleteByFinishTime(context.Context, time.Duration) error {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) MarkAsArchived(context.Context, string, string) error {
-	panic("implement me")
-}
-
-func (m *MockWorkflowStore) MarkAsArchivedWithUID(context.Context, string) error {
-	panic("implement me")
 }
 
 func TestEvent(t *testing.T) {
@@ -330,12 +243,16 @@ var _ = Describe("event", func() {
 			eventStore.On("ListByUIDListWithFilter", mock.Anything, mock.MatchedBy(func(uids []string) bool {
 				matched, err := ConsistOf("workflow-uid", "node-uid-1", "node-uid-2").Match(uids)
 				return err == nil && matched
-			}), core.Filter{
-				Scopes:    []core.EventScope{{Namespace: "default", Kinds: []string{"Workflow"}, Name: "demo-workflow"}, {Namespace: "default", Kinds: []string{"WorkflowNode"}}},
-				Namespace: "default",
-				Start:     "0001-01-01 00:00:00",
-				End:       "0001-01-01 00:00:00",
-			}).Return([]*core.Event{oldest, middle, newest}, nil)
+			}), mock.MatchedBy(func(filter core.Filter) bool {
+				filter.Start, filter.End = "", ""
+				return reflect.DeepEqual(filter, core.Filter{
+					Scopes: []core.EventScope{
+						{Namespace: "default", Kinds: []string{"Workflow"}, Name: "demo-workflow"},
+						{Namespace: "default", Kinds: []string{"WorkflowNode"}},
+					},
+					Namespace: "default",
+				})
+			})).Return([]*core.Event{oldest, middle, newest}, nil)
 
 			service := Service{
 				conf: &config.ChaosDashboardConfig{

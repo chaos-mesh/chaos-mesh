@@ -34,7 +34,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:         v1alpha1.JVMExceptionAction,
 				Name:           "test",
-				Pid:            1234,
 				Class:          "testClass",
 				Method:         "testMethod",
 				ThrowException: "java.io.IOException(\"BOOM\")",
@@ -45,7 +44,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:      v1alpha1.JVMReturnAction,
 				Name:        "test",
-				Pid:         1234,
 				Class:       "testClass",
 				Method:      "testMethod",
 				ReturnValue: "\"test\"",
@@ -56,7 +54,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:          v1alpha1.JVMLatencyAction,
 				Name:            "test",
-				Pid:             1234,
 				Class:           "testClass",
 				Method:          "testMethod",
 				LatencyDuration: 5000,
@@ -67,7 +64,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:   v1alpha1.JVMStressAction,
 				Name:     "test",
-				Pid:      1234,
 				CPUCount: 1,
 			},
 			"\nRULE test\nCLASS org.chaos_mesh.chaos_agent.TriggerThread\nMETHOD triggerFunc\nHELPER org.chaos_mesh.byteman.helper.StressHelper\nAT ENTRY\nBIND flag:boolean=true;\nIF true\nDO\n\tinjectCPUStress(\"test\", 1);\nENDRULE\n",
@@ -76,7 +72,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:     v1alpha1.JVMStressAction,
 				Name:       "test",
-				Pid:        1234,
 				MemoryType: "heap",
 			},
 			"\nRULE test\nCLASS org.chaos_mesh.chaos_agent.TriggerThread\nMETHOD triggerFunc\nHELPER org.chaos_mesh.byteman.helper.StressHelper\nAT ENTRY\nBIND flag:boolean=true;\nIF true\nDO\n\tinjectMemStress(\"test\", \"heap\");\nENDRULE\n",
@@ -85,7 +80,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action: v1alpha1.JVMGCAction,
 				Name:   "test",
-				Pid:    1234,
 			},
 			"\nRULE test\nCLASS org.chaos_mesh.chaos_agent.TriggerThread\nMETHOD triggerFunc\nHELPER org.chaos_mesh.byteman.helper.GCHelper\nAT ENTRY\nBIND flag:boolean=true;\nIF true\nDO\n\tgc();\nENDRULE\n",
 		},
@@ -93,7 +87,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:                v1alpha1.JVMMySQLAction,
 				Name:                  "test",
-				Pid:                   1234,
 				MySQLConnectorVersion: "8",
 				Database:              "test",
 				Table:                 "t1",
@@ -106,7 +99,6 @@ func TestGenerateRuleData(t *testing.T) {
 			&v1alpha1.JVMChaosSpec{
 				Action:                v1alpha1.JVMMySQLAction,
 				Name:                  "test",
-				Pid:                   1234,
 				MySQLConnectorVersion: "8",
 				Database:              "test",
 				Table:                 "t1",

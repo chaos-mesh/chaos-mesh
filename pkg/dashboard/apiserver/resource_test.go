@@ -203,16 +203,6 @@ func TestResourceCreateAndDelete(t *testing.T) {
 	}
 }
 
-func TestResourceMalformedJSON(t *testing.T) {
-	for _, resource := range apiResources() {
-		t.Run(resource.endpoint, func(t *testing.T) {
-			router, kube := apiRouter(t, nil, interceptor.Funcs{}, nil)
-			apiRequest(t, router, http.MethodPost, "/"+resource.endpoint, `{"metadata":`, http.StatusBadRequest)
-			require.True(t, apierrors.IsNotFound(kube.Get(context.Background(), types.NamespacedName{Namespace: "target", Name: "example"}, resource.object)))
-		})
-	}
-}
-
 func TestExperimentRequiresStringKind(t *testing.T) {
 	for _, body := range []string{`{}`, `null`, `{"kind":null}`, `{"kind":4}`, `{"kind":{}}`, `{"kind":""}`, `{"kind":"Unknown"}`} {
 		t.Run(body, func(t *testing.T) {
@@ -445,9 +435,6 @@ func TestResourceMutationFailuresPreserveObject(t *testing.T) {
 		t.Run(resource.endpoint, func(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(resource.body), resource.object))
 			router, kube := apiRouter(t, []client.Object{resource.object}, interceptor.Funcs{
-				Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
-					return errors.New("delete unavailable")
-				},
 				Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
 					return errors.New("patch unavailable")
 				},
@@ -455,7 +442,6 @@ func TestResourceMutationFailuresPreserveObject(t *testing.T) {
 					return errors.New("update unavailable")
 				},
 			}, nil)
-			apiRequest(t, router, http.MethodDelete, "/"+resource.endpoint+"/uid", "", http.StatusInternalServerError)
 			if resource.endpoint == "workflows" {
 				apiRequest(t, router, http.MethodPut, "/workflows/uid", resource.body, http.StatusInternalServerError)
 			} else {

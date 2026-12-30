@@ -16,20 +16,10 @@
 package remotechaosmonitor
 
 import (
-	"net/http"
 	"testing"
 
-	"github.com/go-logr/logr"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"k8s.io/apimachinery/pkg/api/meta"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/rest"
-	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	controllerconfig "sigs.k8s.io/controller-runtime/pkg/config"
-	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/config"
@@ -41,16 +31,6 @@ func TestBootstrapPartialAllowlist(t *testing.T) {
 		{Name: "podchaos", Object: &v1alpha1.PodChaos{}},
 		{Name: "networkchaos", Object: &v1alpha1.NetworkChaos{}},
 		{Name: "stresschaos", Object: &v1alpha1.StressChaos{}},
-	}
-	scheme := runtime.NewScheme()
-	require.NoError(t, v1alpha1.AddToScheme(scheme))
-	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{v1alpha1.SchemeGroupVersion})
-	for _, obj := range objects {
-		gvks, _, err := scheme.ObjectKinds(obj.Object)
-		require.NoError(t, err)
-		for _, gvk := range gvks {
-			mapper.Add(gvk, meta.RESTScopeNamespace)
-		}
 	}
 
 	enabledControllers := config.ControllerCfg.EnabledControllers
@@ -67,32 +47,8 @@ func TestBootstrapPartialAllowlist(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config.ControllerCfg.EnabledControllers = tc.enabled
-			localClient := fake.NewClientBuilder().WithScheme(scheme).Build()
-			skipNameValidation := true
-			mgr, err := ctrl.NewManager(&rest.Config{Host: "https://localhost"}, ctrl.Options{
-				Scheme: scheme,
-				MapperProvider: func(*rest.Config, *http.Client) (meta.RESTMapper, error) {
-					return mapper, nil
-				},
-				NewClient: func(*rest.Config, client.Options) (client.Client, error) {
-					return localClient, nil
-				},
-				Controller:             controllerconfig.Controller{SkipNameValidation: &skipNameValidation},
-				Logger:                 logr.Discard(),
-				Metrics:                metricsserver.Options{BindAddress: "0"},
-				HealthProbeBindAddress: "0",
-			})
-			require.NoError(t, err)
-			observedManager := &registrationManager{Manager: mgr}
-			require.NoError(t, Bootstrap(Params{
-				Mgr:          observedManager,
-				ManageClient: localClient,
-				LocalClient:  localClient,
-				ClusterName:  "allowlist-test",
-				Logger:       logr.Discard(),
-				Objs:         objects,
-			}))
-			require.Equal(t, len(tc.enabled), observedManager.registrations,
+			registrations := bootstrapRegistrations(t, objects, "allowlist-test-"+uuid.NewString())
+			require.Equal(t, len(tc.enabled), registrations,
 				"all enabled kinds must register even after a disabled kind")
 		})
 	}

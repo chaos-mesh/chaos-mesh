@@ -16,13 +16,11 @@
 package controller
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
 	. "github.com/onsi/gomega"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/pointer"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
@@ -46,6 +44,7 @@ func makeTestPodKill(creationTime time.Time, duration *string, desiredPhase v1al
 		},
 	}
 }
+
 func makeTestNetworkChaos(creationTime time.Time, duration *string, desiredPhase v1alpha1.DesiredPhase, records []*v1alpha1.Record) v1alpha1.InnerObject {
 	return &v1alpha1.NetworkChaos{
 		CreationTimestamp: v1.Time{
@@ -66,145 +65,30 @@ func makeTestNetworkChaos(creationTime time.Time, duration *string, desiredPhase
 }
 
 func TestIsChaosFinished(t *testing.T) {
-	g := NewGomegaWithT(t)
+	start := time.Now()
+	duration := new("20s")
+	before := start.Add(10 * time.Second)
+	after := start.Add(30 * time.Second)
+	injected := []*v1alpha1.Record{{Phase: v1alpha1.Injected}}
+	notInjected := []*v1alpha1.Record{{Phase: v1alpha1.NotInjected}}
 
-	type testCase struct {
-		chaos v1alpha1.InnerObject
-		now   time.Time
-
+	cases := []struct {
+		name     string
+		chaos    v1alpha1.InnerObject
+		now      time.Time
 		expected bool
+	}{
+		{"running", makeTestNetworkChaos(start, duration, v1alpha1.RunningPhase, injected), before, false},
+		{"expired but running", makeTestNetworkChaos(start, duration, v1alpha1.RunningPhase, notInjected), after, false},
+		{"expired and recovered", makeTestNetworkChaos(start, duration, v1alpha1.StoppedPhase, notInjected), after, true},
+		{"running without duration", makeTestNetworkChaos(start, nil, v1alpha1.RunningPhase, injected), after, false},
+		{"stopped but not recovered", makeTestNetworkChaos(start, nil, v1alpha1.StoppedPhase, injected), after, false},
+		{"pod kill pending", makeTestPodKill(start, duration, v1alpha1.StoppedPhase, notInjected), after, false},
+		{"pod kill injected", makeTestPodKill(start, duration, v1alpha1.StoppedPhase, injected), after, true},
 	}
-
-	beginTime := time.Now()
-	cases := []testCase{
-		{
-			chaos: makeTestNetworkChaos(beginTime, pointer.String("20s"), v1alpha1.RunningPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.Injected,
-				},
-			}),
-			now: beginTime.Add(10 * time.Second),
-
-			expected: false,
-		},
-		{
-			chaos: makeTestNetworkChaos(beginTime, pointer.String("20s"), v1alpha1.RunningPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.NotInjected,
-				},
-			}),
-			now: beginTime.Add(10 * time.Second),
-
-			expected: false,
-		},
-		{
-			chaos: makeTestNetworkChaos(beginTime, pointer.String("20s"), v1alpha1.RunningPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.NotInjected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: false,
-		},
-		{
-			chaos: makeTestNetworkChaos(beginTime, pointer.String("20s"), v1alpha1.StoppedPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.NotInjected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: true,
-		},
-		{
-			chaos: makeTestNetworkChaos(beginTime, nil, v1alpha1.RunningPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.NotInjected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: false,
-		},
-		{
-			chaos: makeTestNetworkChaos(beginTime, nil, v1alpha1.RunningPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.Injected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: false,
-		},
-		// The chaos is paused, but not recovered yet
-		{
-			chaos: makeTestNetworkChaos(beginTime, nil, v1alpha1.StoppedPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.Injected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: false,
-		},
-		{
-			chaos: makeTestPodKill(beginTime, pointer.String("20s"), v1alpha1.StoppedPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.NotInjected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: false,
-		},
-		{
-			chaos: makeTestPodKill(beginTime, pointer.String("20s"), v1alpha1.StoppedPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.Injected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: true,
-		},
-		{
-			chaos: makeTestPodKill(beginTime, nil, v1alpha1.StoppedPhase, []*v1alpha1.Record{
-				{
-					Id:          "some",
-					SelectorKey: "some",
-					Phase:       v1alpha1.Injected,
-				},
-			}),
-			now: beginTime.Add(30 * time.Second),
-
-			expected: true,
-		},
-	}
-
-	for index, c := range cases {
-		if index == 5 {
-			fmt.Println("some")
-		}
-		fmt.Println(index)
-		g.Expect(IsChaosFinished(c.chaos, c.now)).To(Equal(c.expected))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			NewWithT(t).Expect(IsChaosFinished(tc.chaos, tc.now)).To(Equal(tc.expected))
+		})
 	}
 }
