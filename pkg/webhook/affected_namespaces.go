@@ -60,6 +60,13 @@ func authorizationScopeFor(obj any) authorizationScope {
 				scope.requireClusterPrivileges = true
 			}
 		}
+
+		if target, ok := obj.(*v1alpha1.EnvoyGatewayTarget); ok {
+			if target != nil && target.Namespace != "" {
+				scope.namespaces[target.Namespace] = struct{}{}
+			}
+			return false
+		}
 		return true
 	})
 	walker.Walk()

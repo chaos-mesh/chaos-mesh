@@ -184,7 +184,7 @@ func convertInnerObjectToExperiment(obj v1alpha1.InnerObject) (*core.Experiment,
 		experiment.Action = string(chaos.Spec.Action)
 	case *v1alpha1.IOChaos:
 		experiment.Action = string(chaos.Spec.Action)
-	case *v1alpha1.TimeChaos, *v1alpha1.KernelChaos, *v1alpha1.StressChaos, *v1alpha1.HTTPChaos:
+	case *v1alpha1.TimeChaos, *v1alpha1.KernelChaos, *v1alpha1.StressChaos, *v1alpha1.HTTPChaos, *v1alpha1.EnvoyGatewayChaos:
 		experiment.Action = ""
 	case *v1alpha1.DNSChaos:
 		experiment.Action = string(chaos.Spec.Action)

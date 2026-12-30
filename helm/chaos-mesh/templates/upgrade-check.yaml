@@ -115,7 +115,7 @@ limitations under the License.
   {{- end -}}
 
   {{- /* Standalone StatusChecks resume after controller restart. Their parent workflows are checked separately. */ -}}
-  {{- $kinds := list "AWSChaos" "AzureChaos" "BlockChaos" "DNSChaos" "GCPChaos" "HTTPChaos" "IOChaos"
+  {{- $kinds := list "AWSChaos" "AzureChaos" "BlockChaos" "DNSChaos" "EnvoyGatewayChaos" "GCPChaos" "HTTPChaos" "IOChaos"
       "JVMChaos" "KernelChaos" "NetworkChaos" "PhysicalMachineChaos" "PodChaos" "StressChaos" "TimeChaos"
       "Schedule" "Workflow" "WorkflowNode" "PodIOChaos" "PodHttpChaos" "PodNetworkChaos" -}}
   {{- $blockers := dict -}}

@@ -40,6 +40,7 @@ var collectorKinds = []struct{ kind, field, action, spec string }{
 	{"AzureChaos", "azureChaos", "vm-stop", `{"action":"vm-stop"}`},
 	{"BlockChaos", "blockChaos", "delay", `{"action":"delay"}`},
 	{"DNSChaos", "dnsChaos", "error", `{"action":"error"}`},
+	{"EnvoyGatewayChaos", "envoygatewayChaos", "", `{"target":{"namespace":"default","kind":"HTTPRoute","route":"test-route"}}`},
 	{"GCPChaos", "gcpChaos", "node-stop", `{"action":"node-stop"}`},
 	{"HTTPChaos", "httpChaos", "", `{"port":8080,"target":"Request"}`},
 	{"IOChaos", "ioChaos", "latency", `{"action":"latency","delay":"1s"}`},
