@@ -44,18 +44,13 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 	log := s.getLoggerFromContext(ctx)
 	log.Info("Set iptables chains", "request", req)
 
-	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
+	netNSPath, err := s.resolveNetworkNS(ctx, log, req.ContainerId, req.PodUid)
 	if err != nil {
-		log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
-
-		pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, req.PodUid)
-		if err != nil {
-			log.Error(err, "error while getting PID")
-			return nil, err
-		}
+		log.Error(err, "error resolving network namespace")
+		return nil, err
 	}
 
-	iptables := s.buildIptablesClient(ctx, req.EnterNS, pid)
+	iptables := s.buildIptablesClient(ctx, req.EnterNS, netNSPath)
 	if err := iptables.reconcileChains(log, req.Chains); err != nil {
 		log.Error(err, "error while reconciling iptables chains")
 		return nil, err
@@ -65,10 +60,10 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 }
 
 type iptablesClient struct {
-	ctx     context.Context
-	enterNS bool
-	pid     uint32
-	mode    IPTablesMode
+	ctx       context.Context
+	enterNS   bool
+	netNSPath string
+	mode      IPTablesMode
 }
 
 type iptablesChain struct {
@@ -76,8 +71,8 @@ type iptablesChain struct {
 	Rules []string
 }
 
-func (s *DaemonServer) buildIptablesClient(ctx context.Context, enterNS bool, pid uint32) iptablesClient {
-	return iptablesClient{ctx: ctx, enterNS: enterNS, pid: pid, mode: s.iptablesMode}
+func (s *DaemonServer) buildIptablesClient(ctx context.Context, enterNS bool, netNSPath string) iptablesClient {
+	return iptablesClient{ctx: ctx, enterNS: enterNS, netNSPath: netNSPath, mode: s.iptablesMode}
 }
 
 func isFirewallFamilyUnavailable(out []byte, err error) bool {
@@ -383,7 +378,7 @@ func chaosChainName(ipv6 bool, direction string) string {
 func (iptables *iptablesClient) command(name string, args ...string) *bpm.ManagedCommand {
 	processBuilder := bpm.DefaultProcessBuilder(name, args...).SetContext(iptables.ctx)
 	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(iptables.netNSPath, bpm.NetNS)
 	}
 	return processBuilder.Build(iptables.ctx)
 }

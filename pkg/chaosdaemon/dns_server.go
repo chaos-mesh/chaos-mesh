@@ -42,6 +42,10 @@ func (s *DaemonServer) SetDNSServer(ctx context.Context,
 	log.Info("SetDNSServer", "request", req)
 	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
 	if err != nil {
+		if !req.Enable && isContainerGone(err) {
+			log.Info("skipping DNS recovery for stopped or missing container", "containerID", req.ContainerId)
+			return &empty.Empty{}, nil
+		}
 		log.Error(err, "GetPidFromContainerID")
 		return nil, err
 	}

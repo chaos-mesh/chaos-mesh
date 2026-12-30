@@ -29,6 +29,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
@@ -133,6 +134,15 @@ var _ = Describe("JVM rule lifecycle", func() {
 		Entry("normal uninstall", "", false),
 		Entry("already removed", "No rule scripts to remove", false),
 		Entry("connection failure", "agent connection failed", true),
+	)
+
+	DescribeTable("skips uninstall when the target container is gone", func(ctx SpecContext, err error) {
+		runtimeClient.containerErr = err
+		Expect(server.UninstallJVMRules(ctx, &pb.UninstallJVMRulesRequest{ContainerId: "runtime-id"})).NotTo(BeNil())
+		Expect(commands).To(BeEmpty())
+	},
+		Entry("stopped", crerrors.ErrContainerNotRunning),
+		Entry("missing", crerrors.ErrContainerNotFound),
 	)
 
 	It("returns a runtime lookup failure before executing any command", func(ctx SpecContext) {

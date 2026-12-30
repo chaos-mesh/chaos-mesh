@@ -68,6 +68,16 @@ var _ = Describe("Task manager lifecycle", func() {
 		Expect(manager.GetTaskWithPID(otherPID)).To(BeIdenticalTo(other))
 	})
 
+	It("drops only the matching task and forgets the target after the last task", func() {
+		Expect(manager.Apply(extraTask, targetPID, &FakeConfig{i: 3})).To(Succeed())
+		manager.DropTask(baseTask, otherPID)
+		manager.DropTask(extraTask, targetPID)
+		Expect(manager.GetUIDsWithPID(targetPID)).To(ConsistOf(baseTask))
+		Expect(manager.GetTaskWithPID(targetPID)).To(BeIdenticalTo(task))
+		manager.DropTask(baseTask, targetPID)
+		Expect(manager.GetTaskWithPID(targetPID)).Error().To(HaveOccurred())
+	})
+
 	It("retains the committed config after a failed update and accepts a retry", func() {
 		task.ErrWhenInject = true
 		Expect(manager.Update(baseTask, targetPID, &FakeConfig{i: 7})).NotTo(Succeed())

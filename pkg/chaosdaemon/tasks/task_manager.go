@@ -191,6 +191,17 @@ func (cm TaskManager) Update(uid TaskID, pid IsID, config TaskExecutor) error {
 	return nil
 }
 
+// DropTask forgets a task without touching a process that no longer exists.
+func (cm TaskManager) DropTask(uid TaskID, pid IsID) {
+	if cm.CheckTasks(uid, pid) != nil {
+		return
+	}
+	_ = cm.taskConfigManager.DeleteTaskConfig(uid)
+	if len(cm.GetUIDsWithPID(pid)) == 0 {
+		delete(cm.taskMap, pid)
+	}
+}
+
 // Recover the task when there is no task config on IsID or
 // recovering the task with last task config on IsID.
 // Recover in Recoverable will be used here,

@@ -400,9 +400,14 @@ func (b *CommandBuilder) SetEnv(key, value string) *CommandBuilder {
 
 // SetNS sets the namespace of the process
 func (b *CommandBuilder) SetNS(pid uint32, typ NsType) *CommandBuilder {
+	return b.SetNSPath(GetNsPath(pid, typ), typ)
+}
+
+// SetNSPath sets the namespace using its filesystem path.
+func (b *CommandBuilder) SetNSPath(path string, typ NsType) *CommandBuilder {
 	return b.SetNSOpt([]nsOption{{
 		Typ:  typ,
-		Path: GetNsPath(pid, typ),
+		Path: path,
 	}})
 }
 

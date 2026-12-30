@@ -23,14 +23,24 @@ import (
 	"strings"
 
 	"github.com/go-logr/logr"
+	"github.com/moby/locker"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
+
+type pinnedNetNSClient struct {
+	*httpChaosRuntimeClientStub
+}
+
+func (c pinnedNetNSClient) GetSandboxNetNSFromPodUID(_ context.Context, podUID string) (string, error) {
+	return "/proc/1/root/run/netns/" + podUID, nil
+}
 
 var _ = Describe("Traffic control reconciliation", func() {
 	const interfaces = `[{"ifname":"eth0"},{"ifname":"eth1"}]`
@@ -38,6 +48,7 @@ var _ = Describe("Traffic control reconciliation", func() {
 		server        *DaemonServer
 		runtimeClient *httpChaosRuntimeClientStub
 		request       *pb.TcsRequest
+		netNSPath     string
 		commands      []string
 		replies       map[string]string
 		failures      map[string]string
@@ -47,12 +58,13 @@ var _ = Describe("Traffic control reconciliation", func() {
 		runtimeClient = &httpChaosRuntimeClientStub{containerPID: 42}
 		server = &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
 		request = &pb.TcsRequest{ContainerId: "runtime-id", PodUid: "workload-uid", EnterNS: true}
+		netNSPath = "/proc/42/ns/net"
 		commands = nil
 		replies = map[string]string{"ip -j addr show": interfaces}
 		failures = map[string]string{}
 		DeferCleanup(mock.With("MockProcessBuild", func(ctx context.Context, cmd string, args ...string) *exec.Cmd {
 			Expect(cmd).To(Equal("/usr/local/bin/nsexec"))
-			Expect(args[:3]).To(Equal([]string{"-n", "/proc/42/ns/net", "--"}))
+			Expect(args[:3]).To(Equal([]string{"-n", netNSPath, "--"}))
 			command := strings.Join(args[3:], " ")
 			commands = append(commands, command)
 			if message, failed := failures[command]; failed {
@@ -189,6 +201,31 @@ var _ = Describe("Traffic control reconciliation", func() {
 		_, err := server.SetTcs(ctx, request)
 		Expect(err).To(MatchError(ContainSubstring("qdisc unavailable")))
 		Expect(commands).To(Equal([]string{"ip -j addr show", "tc qdisc del dev eth0 root", "tc qdisc del dev eth1 root", firstRule}))
+	})
+
+	It("uses the pinned sandbox namespace for ipsets, iptables and tc without an infra PID", func(ctx SpecContext) {
+		runtimeClient.containerErr = crerrors.ErrContainerNotRunning
+		runtimeClient.sandboxErr = crerrors.ErrNotSupported
+		server.crClient = pinnedNetNSClient{runtimeClient}
+		server.IPSetLocker = locker.New()
+		netNSPath = "/proc/1/root/run/netns/" + request.PodUid
+
+		Expect(server.FlushIPSets(ctx, &pb.IPSetsRequest{
+			PodUid: request.PodUid, EnterNS: true, Ipsets: []*pb.IPSet{{Name: "peers", Type: "hash:net", Cidrs: []string{"192.0.2.1/32"}}},
+		})).NotTo(BeNil())
+		Expect(server.SetIptablesChains(ctx, &pb.IptablesChainsRequest{PodUid: request.PodUid, EnterNS: true})).NotTo(BeNil())
+		Expect(server.SetTcs(ctx, request)).NotTo(BeNil())
+		Expect(commands).To(ContainElements(HavePrefix("ipset "), HavePrefix("iptables "), HavePrefix("ip "), HavePrefix("tc ")))
+	})
+
+	It("does not fall back to sandbox lookup without a Pod UID", func(ctx SpecContext) {
+		runtimeClient.containerErr = crerrors.ErrContainerNotRunning
+		runtimeClient.sandboxPID = 42
+		request.PodUid = ""
+
+		_, err := server.SetTcs(ctx, request)
+		Expect(err).To(MatchError(ContainSubstring(crerrors.ErrContainerNotRunning.Error())))
+		Expect(runtimeClient.sandboxCalls).To(BeZero())
 	})
 
 	It("uses the sandbox PID when the application container is unavailable", func(ctx SpecContext) {

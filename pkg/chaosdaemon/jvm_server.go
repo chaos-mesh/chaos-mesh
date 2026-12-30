@@ -150,9 +150,13 @@ func (s *DaemonServer) InstallJVMRules(ctx context.Context,
 func (s *DaemonServer) UninstallJVMRules(ctx context.Context,
 	req *pb.UninstallJVMRulesRequest) (*empty.Empty, error) {
 	log := s.getLoggerFromContext(ctx)
-	log.Info("InstallJVMRules", "request", req)
+	log.Info("UninstallJVMRules", "request", req)
 	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
 	if err != nil {
+		if isContainerGone(err) {
+			log.Info("skipping JVM rule removal for stopped or missing container", "containerID", req.ContainerId)
+			return &empty.Empty{}, nil
+		}
 		log.Error(err, "GetPidFromContainerID")
 		return nil, err
 	}
