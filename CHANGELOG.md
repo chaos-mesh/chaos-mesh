@@ -31,6 +31,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
+- Upgrade to [chaos-tproxy v0.7.0](https://github.com/chaos-mesh/chaos-tproxy/releases/tag/v0.7.0) for native nftables HTTP interception, recovery fixes and improved HTTP handling. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394), [#5242](https://github.com/chaos-mesh/chaos-mesh/pull/5242), [#5170](https://github.com/chaos-mesh/chaos-mesh/pull/5170), [#5113](https://github.com/chaos-mesh/chaos-mesh/pull/5113)
 - Group [examples](https://github.com/chaos-mesh/chaos-mesh/tree/master/examples) by resource kind. Update scripts that use the old paths. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
@@ -45,7 +46,6 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Upgrade to [Toda v0.5.1](https://github.com/chaos-mesh/toda/releases/tag/v0.5.1) for ARM64 IOChaos, ioctl support and fixes for file operations, symlinks and cleanup. [#5328](https://github.com/chaos-mesh/chaos-mesh/pull/5328), [#5311](https://github.com/chaos-mesh/chaos-mesh/pull/5311), [#5304](https://github.com/chaos-mesh/chaos-mesh/pull/5304), [#5138](https://github.com/chaos-mesh/chaos-mesh/pull/5138), [#5128](https://github.com/chaos-mesh/chaos-mesh/pull/5128)
 - Expand CRD validation for experiment parameters, including those in Schedules and Workflows. [#5268](https://github.com/chaos-mesh/chaos-mesh/pull/5268), [#5267](https://github.com/chaos-mesh/chaos-mesh/pull/5267), [#5245](https://github.com/chaos-mesh/chaos-mesh/pull/5245)
 - Avoid unnecessary Pod restarts when cert-manager manages certificates. [#5246](https://github.com/chaos-mesh/chaos-mesh/pull/5246)
-- Upgrade to [chaos-tproxy v0.6.0](https://github.com/chaos-mesh/chaos-tproxy/releases/tag/v0.6.0) to fix HTTPChaos recovery, invalid CA handling and repeated HTTP values. [#5242](https://github.com/chaos-mesh/chaos-mesh/pull/5242), [#5170](https://github.com/chaos-mesh/chaos-mesh/pull/5170), [#5113](https://github.com/chaos-mesh/chaos-mesh/pull/5113)
 - Support multi-value filters and time sorting for Dashboard events. Use `GET /events/page` for pagination. [#5229](https://github.com/chaos-mesh/chaos-mesh/pull/5229), [#5222](https://github.com/chaos-mesh/chaos-mesh/pull/5222)
 - Helm now pulls from `cr.chaos-mesh.dev` by default. Set `images.registry=ghcr.io` to keep using GHCR. [#5226](https://github.com/chaos-mesh/chaos-mesh/pull/5226)
 - Drop the redundant `SYS_PTRACE` capability from privileged daemon Helm manifests. [#5215](https://github.com/chaos-mesh/chaos-mesh/pull/5215)
@@ -85,6 +85,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Allow HTTPChaos experiments to be paused or deleted when injection fails or stalls. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Keep HTTPChaos active across container restarts, and handle deleted or replaced Pods without leaking proxies or getting stuck. [#5392](https://github.com/chaos-mesh/chaos-mesh/pull/5392)
 - Record the real error instead of a literal string in the finalizer update failure event. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Preserve explicit zero and false values in Dashboard experiments, schedules and workflows. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)

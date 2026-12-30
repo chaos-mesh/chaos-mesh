@@ -163,6 +163,8 @@ var _ = Describe("HTTP chaos synchronization", func() {
 		child.Status = v1alpha1.PodHttpChaosStatus{ObservedGeneration: applied}
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
 
 		record.Phase = v1alpha1.Injected
 		updateFailure = errors.New("unable to update")
@@ -185,6 +187,47 @@ var _ = Describe("HTTP chaos synchronization", func() {
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 	})
+
+	DescribeTable("withdraws an unconfirmed rule on stop", func(failedMessage string) {
+		otherRule := v1alpha1.PodHttpChaosRule{Source: "test/other", Port: 9090}
+		child := &v1alpha1.PodHttpChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name, Generation: 1},
+			Spec:       v1alpha1.PodHttpChaosSpec{Rules: []v1alpha1.PodHttpChaosRule{otherRule}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		record.Phase = waitForApplySync
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		if failedMessage != "" {
+			child.Status = v1alpha1.PodHttpChaosStatus{ObservedGeneration: child.Generation, FailedMessage: failedMessage}
+			Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		}
+
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		updateFailure = errors.New("cannot withdraw rule")
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateFailure))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateFailure = nil
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		record.Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Rules).To(Equal([]v1alpha1.PodHttpChaosRule{otherRule}))
+		Expect(chaos.Status.Instances[targetID]).To(Equal(child.Generation))
+
+		child.Status = v1alpha1.PodHttpChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "recovery failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError("recovery failed"))
+		Expect(phase).To(Equal(waitForRecoverSync))
+		child.Status.FailedMessage = ""
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	},
+		Entry("after injection failed", "injection failed"),
+		Entry("while injection is pending", ""),
+	)
 
 	It("creates a child owned by the target pod and accepts disappearance during recovery", func() {
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
@@ -243,6 +286,9 @@ var _ = Describe("HTTP chaos synchronization", func() {
 
 		record.Phase = waitForApplySync
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(apierrors.IsNotFound(kube.Get(ctx, key, child))).To(BeTrue())
 	})
 
 	It("finishes recovery when the target has stopped and there is no child configuration", func() {
