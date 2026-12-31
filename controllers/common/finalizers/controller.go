@@ -137,7 +137,7 @@ func updateFinalizer(r ReconcilerMeta, obj v1alpha1.InnerObject, req ctrl.Reques
 		r.Log.Error(updateError, "fail to update")
 		r.Recorder.Event(obj, recorder.Failed{
 			Activity: "update finalizer",
-			Err:      "updateError.Error()",
+			Err:      updateError.Error(),
 		})
 		return ctrl.Result{}, nil
 	}

@@ -36,6 +36,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Report the actual error when updating finalizers fails. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Stop StatusCheck workers when the controller manager exits or loses leadership. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
 - Count HTTP StatusCheck response body read failures as failed checks. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
