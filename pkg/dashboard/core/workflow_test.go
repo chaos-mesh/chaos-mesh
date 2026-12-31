@@ -17,8 +17,11 @@ package core
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -475,6 +478,49 @@ func Test_convertWorkflowNode(t *testing.T) {
 	}
 }
 
+var _ = Describe("Workflow topology", func() {
+	// Kubernetes keeps 58 characters before appending the generated suffix.
+	// The remaining hyphen belongs to the template, not the suffix.
+	template := "check-" + strings.Repeat("a", 52)
+	name := template + "bcdfg"
+
+	DescribeTable("matches truncated generated names using the child's template",
+		func(kind v1alpha1.TemplateType) {
+			parent := v1alpha1.WorkflowNode{
+				Name:   "parent",
+				Spec:   v1alpha1.WorkflowNodeSpec{Type: kind},
+				Status: v1alpha1.WorkflowNodeStatus{ActiveChildren: []corev1.LocalObjectReference{{Name: name}}},
+			}
+			if kind == v1alpha1.TypeParallel {
+				parent.Spec.Children = []string{"check", template}
+			} else {
+				parent.Spec.ConditionalBranches = []v1alpha1.ConditionalBranch{
+					{Target: "check", Expression: "exitCode == 0"},
+					{Target: template, Expression: "exitCode != 0"},
+				}
+			}
+			child := v1alpha1.WorkflowNode{
+				Name: name,
+				Spec: v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypeSuspend, TemplateName: template},
+			}
+
+			detail, err := convertWorkflowDetail(v1alpha1.Workflow{}, []v1alpha1.WorkflowNode{parent, child})
+			Expect(err).NotTo(HaveOccurred())
+			node := detail.Topology.Nodes[0]
+			if kind == v1alpha1.TypeParallel {
+				Expect(node.Parallel).To(Equal([]NodeNameWithTemplate{{Template: "check"}, {Template: template, Name: name}}))
+			} else {
+				Expect(node.ConditionalBranches).To(Equal([]ConditionalBranch{
+					{Template: "check", Expression: "exitCode == 0"},
+					{Template: template, Expression: "exitCode != 0", Name: name},
+				}))
+			}
+		},
+		Entry("parallel children", v1alpha1.TypeParallel),
+		Entry("conditional branches", v1alpha1.TypeTask),
+	)
+})
+
 func Test_composeTaskAndNodes(t *testing.T) {
 	children := []string{"node-0", "node-1", "node-0", "node-2", "node-3"}
 	nodes := []string{"node-0-instance", "node-1-instance", "node-0-another_instance"}
@@ -500,7 +546,7 @@ func Test_composeParallelTaskAndNodes(t *testing.T) {
 		{Template: "node-c"},
 		{Name: "node-d-instance", Template: "node-d"},
 	}
-	if got := composeParallelTaskAndNodes(children, nodes); !reflect.DeepEqual(got, want) {
+	if got := composeParallelTaskAndNodes(children, nodes, nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("composeParallelTaskAndNodes() = %v, want %v", got, want)
 	}
 }
@@ -535,7 +581,7 @@ func Test_composeTaskConditionalBranches(t *testing.T) {
 				{Name: tt.wantNames[1], Template: "template-b", Expression: "exitCode == 1"},
 				{Name: tt.wantNames[2], Template: "template-c", Expression: "exitCode == 2"},
 			}
-			if got := composeTaskConditionalBranches(branches, tt.nodes); !reflect.DeepEqual(got, want) {
+			if got := composeTaskConditionalBranches(branches, tt.nodes, nil); !reflect.DeepEqual(got, want) {
 				t.Errorf("composeTaskConditionalBranches() = %v, want %v", got, want)
 			}
 		})

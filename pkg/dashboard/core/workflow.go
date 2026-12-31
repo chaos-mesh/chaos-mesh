@@ -377,7 +377,7 @@ func convertWorkflowNode(kubeWorkflowNode v1alpha1.WorkflowNode, templatesByNode
 		for _, child := range kubeWorkflowNode.Status.ActiveChildren {
 			nodes = append(nodes, child.Name)
 		}
-		result.Parallel = composeParallelTaskAndNodes(kubeWorkflowNode.Spec.Children, nodes)
+		result.Parallel = composeParallelTaskAndNodes(kubeWorkflowNode.Spec.Children, nodes, templatesByNode)
 
 	case v1alpha1.TypeTask:
 		var nodes []string
@@ -387,7 +387,7 @@ func convertWorkflowNode(kubeWorkflowNode v1alpha1.WorkflowNode, templatesByNode
 		for _, child := range kubeWorkflowNode.Status.ActiveChildren {
 			nodes = append(nodes, child.Name)
 		}
-		result.ConditionalBranches = composeTaskConditionalBranches(kubeWorkflowNode.Spec.ConditionalBranches, nodes)
+		result.ConditionalBranches = composeTaskConditionalBranches(kubeWorkflowNode.Spec.ConditionalBranches, nodes, templatesByNode)
 	}
 
 	if wfcontrollers.WorkflowNodeFinished(kubeWorkflowNode.Status) {
@@ -399,6 +399,18 @@ func convertWorkflowNode(kubeWorkflowNode v1alpha1.WorkflowNode, templatesByNode
 	return result, nil
 }
 
+func workflowNodeTemplate(name string, templatesByNode map[string]string) string {
+	// Kubernetes may truncate the generated name before appending its suffix.
+	if template := templatesByNode[name]; template != "" {
+		return template
+	}
+	// Older nodes may only identify their template through the generated name.
+	if separator := strings.LastIndexByte(name, '-'); separator >= 0 {
+		return name[:separator]
+	}
+	return ""
+}
+
 // composeSerialTaskAndNodes need nodes to be ordered with its creation time
 func composeSerialTaskAndNodes(children, nodes []string, templatesByNode map[string]string) []NodeNameWithTemplate {
 	var result []NodeNameWithTemplate
@@ -406,14 +418,7 @@ func composeSerialTaskAndNodes(children, nodes []string, templatesByNode map[str
 		item := NodeNameWithTemplate{Template: template}
 		if i < len(nodes) && (i == 0 || result[i-1].Name != "") {
 			name := nodes[i]
-			nodeTemplate := templatesByNode[name]
-			if nodeTemplate == "" {
-				// Older nodes may only identify their template through the generated name.
-				if separator := strings.LastIndexByte(name, '-'); separator >= 0 {
-					nodeTemplate = name[:separator]
-				}
-			}
-			if nodeTemplate == template {
+			if workflowNodeTemplate(name, templatesByNode) == template {
 				item.Name = name
 			}
 		}
@@ -422,7 +427,7 @@ func composeSerialTaskAndNodes(children, nodes []string, templatesByNode map[str
 	return result
 }
 
-func composeParallelTaskAndNodes(children []string, nodes []string) []NodeNameWithTemplate {
+func composeParallelTaskAndNodes(children, nodes []string, templatesByNode map[string]string) []NodeNameWithTemplate {
 	var result []NodeNameWithTemplate
 	for _, task := range children {
 		result = append(result, NodeNameWithTemplate{
@@ -431,8 +436,9 @@ func composeParallelTaskAndNodes(children []string, nodes []string) []NodeNameWi
 		})
 	}
 	for _, node := range nodes {
+		template := workflowNodeTemplate(node, templatesByNode)
 		for i, item := range result {
-			if len(item.Name) == 0 && strings.LastIndex(node, "-") == len(item.Template) && strings.HasPrefix(node, item.Template+"-") {
+			if len(item.Name) == 0 && template == item.Template {
 				result[i].Name = node
 				break
 			}
@@ -441,12 +447,12 @@ func composeParallelTaskAndNodes(children []string, nodes []string) []NodeNameWi
 	return result
 }
 
-func composeTaskConditionalBranches(conditionalBranches []v1alpha1.ConditionalBranch, nodes []string) []ConditionalBranch {
+func composeTaskConditionalBranches(conditionalBranches []v1alpha1.ConditionalBranch, nodes []string, templatesByNode map[string]string) []ConditionalBranch {
 	var result []ConditionalBranch
 	for _, item := range conditionalBranches {
 		nodeName := ""
 		for _, node := range nodes {
-			if strings.LastIndex(node, "-") == len(item.Target) && strings.HasPrefix(node, item.Target+"-") {
+			if workflowNodeTemplate(node, templatesByNode) == item.Target {
 				nodeName = node
 			}
 		}
