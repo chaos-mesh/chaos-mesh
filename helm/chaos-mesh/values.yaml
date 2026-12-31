@@ -50,7 +50,7 @@ images:
   # cr.chaos-mesh.dev proxies ghcr.io; set it to "ghcr.io" to pull from GitHub Container Registry directly.
   registry: "cr.chaos-mesh.dev"
   # images.tag is the global image tag (for example, semiVer with prefix v, or latest).
-  tag: "latest"
+  tag: "v2.9.0-beta.1"
 
 ## Optional array of imagePullSecrets containing private registry credentials
 ## Ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/

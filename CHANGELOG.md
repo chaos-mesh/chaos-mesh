@@ -10,6 +10,32 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Nothing
+
+### Changed
+
+- Nothing
+
+### Deprecated
+
+- Nothing
+
+### Removed
+
+- Nothing
+
+### Fixed
+
+- Nothing
+
+### Security
+
+- Nothing
+
+## [2.9.0-beta.1]
+
+### Added
+
 - Apply action-specific constraints, presets and multiline inputs to Dashboard workflow forms. [#5388](https://github.com/chaos-mesh/chaos-mesh/pull/5388)
 - Validate generated Workflow experiment fields against Kubernetes constraints in the Dashboard. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
 - Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
@@ -32,6 +58,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 ### Changed
 
 - Upgrade to [chaos-tproxy v0.7.0](https://github.com/chaos-mesh/chaos-tproxy/releases/tag/v0.7.0) for native nftables HTTP interception, recovery fixes and improved HTTP handling. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394), [#5242](https://github.com/chaos-mesh/chaos-mesh/pull/5242), [#5170](https://github.com/chaos-mesh/chaos-mesh/pull/5170), [#5113](https://github.com/chaos-mesh/chaos-mesh/pull/5113)
+- Upgrade the Go toolchain to 1.27.5. [#5375](https://github.com/chaos-mesh/chaos-mesh/pull/5375), [#5145](https://github.com/chaos-mesh/chaos-mesh/pull/5145), [#4867](https://github.com/chaos-mesh/chaos-mesh/pull/4867), [#4802](https://github.com/chaos-mesh/chaos-mesh/pull/4802)
 - Group [examples](https://github.com/chaos-mesh/chaos-mesh/tree/master/examples) by resource kind. Update scripts that use the old paths. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
@@ -53,7 +80,6 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Upgrade the containerd Go client to v2.3.7. [#5167](https://github.com/chaos-mesh/chaos-mesh/pull/5167)
 - Switch to the Moby SDK. Automatic API negotiation requires Docker Engine 19.03 or later. [#5165](https://github.com/chaos-mesh/chaos-mesh/pull/5165)
 - Upgrade Helm tooling and the Go SDK to v4.3.1. [#5156](https://github.com/chaos-mesh/chaos-mesh/pull/5156)
-- Upgrade the Go toolchain to 1.27.3. [#5145](https://github.com/chaos-mesh/chaos-mesh/pull/5145), [#4867](https://github.com/chaos-mesh/chaos-mesh/pull/4867), [#4802](https://github.com/chaos-mesh/chaos-mesh/pull/4802)
 - Upgrade to [chaos-coredns v0.3.0](https://github.com/chaos-mesh/k8s_dns_chaos/releases/tag/v0.3.0) and run `dns_chaos` alongside `kubernetes`. [#5144](https://github.com/chaos-mesh/chaos-mesh/pull/5144), [#4808](https://github.com/chaos-mesh/chaos-mesh/pull/4808)
 - Upgrade byteman-helper to v4.0.27-0.12 for Java 25 support. [#5098](https://github.com/chaos-mesh/chaos-mesh/pull/5098)
 - Switch the `chaos-dashboard` and `chaos-dlv` base images from Debian to Alpine. [#5027](https://github.com/chaos-mesh/chaos-mesh/pull/5027)
@@ -69,7 +95,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Remove CGO dependencies from `chaos-dashboard` and `chaos-daemon-helper`. [#4801](https://github.com/chaos-mesh/chaos-mesh/pull/4801), [#4800](https://github.com/chaos-mesh/chaos-mesh/pull/4800)
 - Add coding agent guides and a Claude Code workflow. [#4797](https://github.com/chaos-mesh/chaos-mesh/pull/4797)
 - Make controller client-go QPS and burst limits configurable. [#4779](https://github.com/chaos-mesh/chaos-mesh/pull/4779)
-- Upgrade GORM to v2. [#4630](https://github.com/chaos-mesh/chaos-mesh/pull/4630)
+- The Dashboard now defaults to `/data/chaos-dashboard.sqlite` with GORM v2. Set `dashboard.env.DATABASE_DATASOURCE=/data/core.sqlite` to reuse the previous database. [#4630](https://github.com/chaos-mesh/chaos-mesh/pull/4630)
 
 ### Deprecated
 
