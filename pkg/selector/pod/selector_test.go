@@ -385,12 +385,13 @@ func TestCheckPodMeetSelector(t *testing.T) {
 		},
 		{
 			name: "meet annotation",
-			pod:  NewPod(PodArg{Name: "t1", Ans: map[string]string{"an": "n1", "an2": "n2"}, Labels: map[string]string{"app": "tidb"}}),
+			pod:  NewPod(PodArg{Name: "t1", Ans: map[string]string{"an": "n1", "an2": "n2", "prometheus.io/path": "/metrics"}, Labels: map[string]string{"app": "tidb"}}),
 			selector: v1alpha1.PodSelectorSpec{
 				GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
 					Namespaces: []string{metav1.NamespaceDefault},
 					AnnotationSelectors: map[string]string{
-						"an": "n1",
+						"an":                 "n1",
+						"prometheus.io/path": "/metrics",
 					},
 				},
 			},

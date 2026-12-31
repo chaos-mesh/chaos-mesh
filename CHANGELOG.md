@@ -39,6 +39,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Allow IOChaos experiments to be paused or deleted after injection fails or stalls. [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396)
 - Report the actual error when updating finalizers fails. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Stop StatusCheck workers when the controller manager exits or loses leadership. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
+- Match annotation selectors without imposing label value restrictions. [#5380](https://github.com/chaos-mesh/chaos-mesh/pull/5380)
 - Count HTTP StatusCheck response body read failures as failed checks. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
