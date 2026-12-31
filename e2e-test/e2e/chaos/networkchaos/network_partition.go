@@ -165,6 +165,30 @@ func TestcaseNetworkPartition(
 	gomega.Expect(len(result[networkConditionBlocked])).To(gomega.BeZero())
 	gomega.Expect(len(result[networkConditionSlow])).To(gomega.BeZero())
 
+	By("partition peer-0 from peer-1 and an external address without isolating peer-1 from that address")
+	mixed := baseNetworkPartition.DeepCopy()
+	mixed.Name = "mixed-targets"
+	mixed.Spec.ExternalTargets = []string{networkPeers[2].Status.PodIP}
+	framework.ExpectNoError(cli.Create(ctx, mixed))
+	framework.ExpectNoError(wait.PollUntilContextTimeout(ctx, time.Second, time.Minute, true, func(ctx context.Context) (bool, error) {
+		if err := cli.Get(ctx, client.ObjectKeyFromObject(mixed), mixed); err != nil {
+			return false, err
+		}
+		if !util.ChaosConditionsTrue(mixed.GetStatus(), v1alpha1.ConditionSelected, v1alpha1.ConditionAllInjected) {
+			return false, nil
+		}
+		result = probeNetworkCondition(c, networkPeers, ports, false)
+		return len(result[networkConditionBlocked]) == 2, nil
+	}))
+	gomega.Expect(result[networkConditionBlocked]).To(gomega.ConsistOf([]int{0, 1}, []int{0, 2}))
+
+	By("recover the mixed partition")
+	framework.ExpectNoError(cli.Delete(ctx, mixed))
+	framework.ExpectNoError(wait.PollUntilContextTimeout(ctx, time.Second, time.Minute, true, func(ctx context.Context) (bool, error) {
+		result = probeNetworkCondition(c, networkPeers, ports, false)
+		return len(result[networkConditionBlocked]) == 0 && len(result[networkConditionSlow]) == 0, nil
+	}))
+
 	By("block both from peer-0 to peer-1 and from peer-1 to peer-0")
 	bothDirectionNetworkPartition := makeNetworkPartitionChaos(
 		ns, "network-chaos-1",

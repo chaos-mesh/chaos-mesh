@@ -106,6 +106,27 @@ var _ = Describe("Partition rules", func() {
 		}
 	})
 
+	DescribeTable("keeps external targets out of the target pod's partition rules",
+		func(direction v1alpha1.Direction) {
+			chaos.Spec.Direction = direction
+			chaos.Spec.ExternalTargets = []string{"192.0.2.12"}
+			Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+			Expect(impl.Apply(ctx, 1, records, chaos)).To(Equal(waitForApplySync))
+
+			source := &v1alpha1.PodNetworkChaos{}
+			Expect(kube.Get(ctx, sourceKey, source)).To(Succeed())
+			Expect(source.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ConsistOf("192.0.2.11/32", "192.0.2.12/32"))))
+
+			target := &v1alpha1.PodNetworkChaos{}
+			Expect(kube.Get(ctx, targetKey, target)).To(Succeed())
+			Expect(target.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ContainElement("192.0.2.10/32"))))
+			Expect(target.Spec.IPSets).NotTo(ContainElement(HaveField("Cidrs", ContainElement("192.0.2.12/32"))))
+		},
+		Entry("to", v1alpha1.To),
+		Entry("from", v1alpha1.From),
+		Entry("both", v1alpha1.Both),
+	)
+
 	It("preserves source rules when a pod matches both selectors", func() {
 		records[1].Id = records[0].Id
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))

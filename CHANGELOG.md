@@ -36,6 +36,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Keep NetworkChaos partitions from blocking traffic between target Pods and external targets. [#5398](https://github.com/chaos-mesh/chaos-mesh/pull/5398)
 - Allow IOChaos experiments to be paused or deleted after injection fails or stalls. [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396)
 - Report the actual error when updating finalizers fails. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Recover HTTPChaos after its TLS Secret is deleted and clear obsolete TLS settings. [#5386](https://github.com/chaos-mesh/chaos-mesh/pull/5386)
