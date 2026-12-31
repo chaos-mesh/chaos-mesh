@@ -37,7 +37,7 @@ helm upgrade --install chaos-mesh ./helm/chaos-mesh \
   --create-namespace
 ```
 
-The source chart defaults to the `latest` Chaos Mesh image tag. Set `images.tag` or the component-specific image tags when you need a reproducible or locally built image:
+This chart defaults to `v2.9.0-beta.1` for Chaos Mesh images. To use a different build, set `images.tag` or the component-specific image tags:
 
 ```bash
 helm upgrade --install chaos-mesh ./helm/chaos-mesh \
@@ -120,7 +120,7 @@ The most important top-level settings are summarized below.
 | Value | Default | Purpose |
 | --- | --- | --- |
 | `images.registry` | `cr.chaos-mesh.dev` | Global registry used unless a component overrides it |
-| `images.tag` | `latest` | Global image tag used unless a component overrides it |
+| `images.tag` | `v2.9.0-beta.1` | Global image tag used unless a component overrides it |
 | `imagePullSecrets` | `[]` | Registry credentials added to component Pods |
 | `clusterScoped` | `true` | Controls cluster-wide versus namespace-scoped reconciliation and RBAC |
 | `rbac.create` | `true` | Creates chart RBAC resources and, subject to component settings, ServiceAccounts |
@@ -172,7 +172,7 @@ Component image settings follow the same pattern:
 ```yaml
 images:
   registry: cr.chaos-mesh.dev
-  tag: latest
+  tag: v2.9.0-beta.1
 
 controllerManager:
   image:
