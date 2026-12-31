@@ -83,19 +83,19 @@ Helm does not upgrade or delete CRDs placed in the chart's `crds/` directory. Se
 
 ### Upgrade safety check
 
-An upgrade can restart the daemon and interrupt injected faults, even when only configuration changes. Before changing CRDs or workloads, run your intended upgrade command with `--dry-run=server`. Keep new experiments and workflows from starting until the rollout finishes. The real upgrade repeats the check, but it cannot lock out new work or protect separately applied CRDs.
+An upgrade can restart the daemon and interrupt injected faults, even when only configuration changes. Before applying CRD updates or upgrading workloads, preview your upgrade command with `--dry-run=server` and avoid starting new experiments or workflows until the rollout finishes.
 
-The target chart checks the live cluster during Helm rendering, including the first upgrade from an older chart and `upgrade --install` on an existing release. A blocked upgrade lists each resource by kind, namespace, name and reason. It leaves the release and experiments unchanged.
+During Helm rendering, the target chart inspects the live cluster (including upgrades from older charts and `upgrade --install` on an existing release). If active work is found, rendering fails with each blocking resource's kind, namespace, name, and reason, leaving the release unchanged:
 
-- Pause enabled schedules, even those with no active runs. For example, run `kubectl annotate schedule inventory -n lab experiment.chaos-mesh.org/pause=true --overwrite`.
-- Let workflows finish or abort them and wait for their children to finish. Pause or finish experiments and verify recovery before retrying. If a pod-level resource still has rules or an error, investigate its source experiment and controller logs. Leave internal resources and finalizers to the controllers.
-- Keep completed runs and successfully recovered experiments. Standalone StatusChecks can resume after a controller restart and do not block upgrades. Samples may be missed during the rollout.
+- Pause enabled schedules, even with no active runs (e.g., `kubectl annotate schedule inventory -n lab experiment.chaos-mesh.org/pause=true --overwrite`).
+- Wait for active workflows (and their children) to finish or abort them. Pause or finish experiments and verify recovery. If a pod-level resource still has rules or errors, check its source experiment and controller logs rather than removing internal resources or finalizers manually.
+- Completed runs, recovered experiments, and standalone `StatusCheck` resources do not block upgrades (though status check samples may be missed during rollout).
 
-The Helm identity needs `list` access to all experiment kinds, Schedules, Workflows, WorkflowNodes, PodIOChaos, PodHttpChaos and PodNetworkChaos in the configured controller scope. A cluster-wide scope includes resources from other installations. If the check cannot read a required resource, verify API availability, CRDs and permissions, then retry.
+The Helm identity needs `list` access to all experiment kinds, `Schedule`, `Workflow`, `WorkflowNode`, `PodIOChaos`, `PodHttpChaos`, and `PodNetworkChaos` in the controller scope (cluster-wide installs inspect all namespaces).
 
-For an emergency upgrade, append `--set skipCheckForRevision=N` to the same command with your normal values. **Running faults may stop.** Use the revision shown in the error or add one to the latest revision in `helm history`, including failed revisions. Helm may retain this value with `--reuse-values`. It only matches that revision, including retries before Helm records it. Keep it out of persistent values files.
+For an emergency bypass, append `--set skipCheckForRevision=N` using the revision shown in the error (or the latest revision in `helm history` plus one). **Running faults may stop.** Because Helm may retain `--set` values under `--reuse-values`, keep this flag out of persistent values files; it applies only to revision `N`.
 
-First installs, `helm rollback` and offline rendering such as `helm template` do not run this check. Client-side upgrade previews cannot read the cluster and fail the check. Use `--dry-run=server` for previews.
+First installs, `helm rollback`, and offline rendering (`helm template`) skip this check. Client-side `--dry-run` cannot read the cluster and fails; use `--dry-run=server`.
 
 ## What the chart installs
 
@@ -142,7 +142,8 @@ Key component settings:
 | `controllerManager.localHelmChart.enabled` | `false` | Mounts a local chart for offline multi-cluster installation |
 | `chaosDaemon.imagePullPolicy` | `IfNotPresent` | Chaos daemon image pull policy |
 | `chaosDaemon.runtime` | `docker` | Container runtime adapter |
-| `chaosDaemon.todaStartupTimeout` | `""` | Maximum wait for toda to apply the initial IOChaos rules and report readiness. Set a positive duration such as `30s` or leave empty for the daemon default of `10s`. |
+| `chaosDaemon.iptablesMode` | `auto` | Host iptables backend (`auto`, `legacy`, or `nft`) |
+| `chaosDaemon.todaStartupTimeout` | `""` | Maximum wait for toda to apply initial IOChaos rules and report readiness (empty uses the `10s` default) |
 | `chaosDaemon.socketPath` | `/var/run/docker.sock` | Host container runtime socket |
 | `chaosDaemon.privileged` | `true` | Runs the daemon as a privileged container |
 | `chaosDaemon.mtls.enabled` | `true` | Enables mTLS between the controller manager and daemon |
@@ -294,15 +295,15 @@ For an OIDC provider that uses a private CA, set `dashboard.oidcSecurityMode.caB
 
 #### Default Helm installs
 
-Helm issues the daemon server and controller client certificates together. The initial self-signed CA also signs the default webhook certificate. You can supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together for the webhook. Subsequent webhook issuance is independent of the daemon pair. The controller and the separate Chaosd client may still change on upgrade.
+Helm issues the daemon server and controller client certificates together, using the same initial self-signed CA for the default webhook certificate (or supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together).
 
-Live Helm upgrades need permission to get both daemon Secrets. Helm reuses the pair when both Secrets exist and contain `ca.crt`, `tls.crt`, and `tls.key`. Missing or incomplete pairs are reissued together under a new CA. Lookup errors fail the upgrade. Helm does not schedule renewals.
+On live upgrades, Helm needs `get` permission on both daemon Secrets. It reuses the pair when both exist and contain `ca.crt`, `tls.crt`, and `tls.key`; missing or incomplete pairs are reissued together under a new CA, and lookup errors fail the upgrade. Helm does not schedule automatic renewals.
 
-**Plan a maintenance window for the first upgrade.** Removing the old random Pod annotation can roll the daemon once. Use a daemon image with certificate reload support before relying on in-place updates. Changing the image, arguments or mounted Secret names still changes the Pod template. Follow the [upgrade safety check](#upgrade-safety-check) even for configuration-only upgrades.
+**Plan a maintenance window for the first upgrade** from an older chart: removing the legacy random Pod annotation can roll the daemon once. Use a daemon image with certificate reload support before relying on in-place updates.
 
 #### External Secrets and offline rendering
 
-`helm template` and Argo CD cannot read live Secrets. Default offline renders still generate new credentials. For stable daemon credentials, use cert-manager or pre-create two Secrets in the release namespace and set both names:
+Because `helm template` and Argo CD cannot read live Secrets, default offline renders generate new credentials each time. For stable daemon credentials, use cert-manager or pre-create two Secrets in the release namespace and set both names:
 
 ```yaml
 chaosDaemon:
@@ -311,13 +312,13 @@ chaosDaemon:
     existingClientSecret: mesh-controller-client
 ```
 
-Each Secret must contain PEM files named `ca.crt`, `tls.crt` (leaf first, then intermediates) and `tls.key`. Use a dedicated shared CA bundle, a server certificate valid for `chaos-daemon.chaos-mesh.org` and a client certificate valid for client authentication. Keep CA private keys outside these Secrets. To migrate, provision the pair under new names before upgrading. Helm can remove old chart-owned Secrets. The chart neither creates nor rotates the external pair. These settings do not stabilize unrelated webhook or Chaosd credentials.
+Each Secret must contain PEM files named `ca.crt`, `tls.crt` (leaf first, then intermediates), and `tls.key` — signed by a shared CA bundle, with a server certificate valid for `chaos-daemon.chaos-mesh.org` and a client certificate valid for client authentication. Keep CA private keys outside these Secrets. To migrate, create the external pair under new names before upgrading; the chart neither creates nor rotates external Secrets.
 
 #### Renewal
 
-Update each Secret in place. Once Kubernetes projects the files, new daemon handshakes load the server key pair and verify its chain and DNS name against the mounted CA bundle. Invalid updates leave the previous configuration active only while its chain remains valid. Startup requires valid files. New controller clients read their mounted files. Existing connections are not renegotiated.
+Update each Secret in place. Once Kubernetes projects the updated files, new daemon handshakes reload the server key pair and verify its chain and DNS name against the mounted CA bundle, while new controller clients read their mounted files. Existing connections are not renegotiated.
 
-With the same CA, renew either leaf first. For a root change, distribute a bundle containing both roots to both sides, wait for projection, replace both leaves, then remove the old root after both sides have switched. A direct CA replacement, including Helm reissuance, can interrupt new connections while the Secrets propagate. The chart does not coordinate root rotation.
+With the same CA, renew either leaf first. For a root rotation, add both roots to the CA bundle on both sides, wait for projection, replace both leaves, and then remove the old root. Replacing the CA directly can briefly interrupt new connections while the Secrets propagate.
 
 #### cert-manager
 
@@ -460,13 +461,13 @@ helm template chaos-mesh helm/chaos-mesh \
   --api-versions cert-manager.io/v1
 ```
 
-After changing `values.yaml`, regenerate and inspect the schema:
+After changing `values.yaml`, regenerate and verify the schema and chart rendering:
 
 ```bash
-make helm-values-schema
+make helm-check
 git diff -- helm/chaos-mesh/values.schema.json
 ```
 
-After changing CRD API definitions, run the relevant generation target. `make generate` includes CRD generation and refreshes `config/crd/bases/`, `helm/chaos-mesh/crds/`, and `manifests/crd.yaml`; inspect those outputs together.
+`make helm-check` runs `make helm-values-schema`, `helm lint`, and `helm template`.
 
-The full `make check` target is the final repository-wide verification. During chart development, prefer the focused Helm commands above plus tests for the code you changed, then run `make check` before submitting the final change when practical.
+After changing CRD API definitions, run `make generate`, which refreshes `config/crd/bases/`, `helm/chaos-mesh/crds/`, and `manifests/crd.yaml`, and inspect those outputs together.

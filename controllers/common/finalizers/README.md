@@ -31,9 +31,7 @@ Forced cleanup bypasses the record-phase guard in `CleanReconciler` and can leav
 
 ## Current finalizer-list behavior
 
-The current cleanup implementation calls `SetFinalizers([]string{})`; it clears the entire finalizer list rather than removing only `chaos-mesh/records`. Do not describe this behavior as preserving unrelated finalizers.
-
-Changing cleanup to preserve third-party finalizers is compatibility-sensitive. Add tests covering multiple finalizers, normal deletion, partial recovery, empty records, and forced cleanup before changing it.
+`CleanReconciler` currently calls `SetFinalizers([]string{})`, clearing the entire finalizer list rather than removing only `chaos-mesh/records`. Changing this to preserve third-party finalizers is compatibility-sensitive and should be accompanied by tests for multiple finalizers, normal deletion, partial recovery, empty records, and forced cleanup.
 
 Both initialization and cleanup re-fetch the latest object inside `retry.RetryOnConflict` before writing finalizers and emit lifecycle events through the shared recorder.
 

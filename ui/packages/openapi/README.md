@@ -50,8 +50,7 @@ pnpm -F @ui/openapi codegen all
 
 This command uses Orval with [`orval.config.ts`](orval.config.ts) to generate TanStack Query v5 hooks, an Axios client, schemas, and request mocks.
 
-We will use the copy of `swagger.yaml` in `pkg/dashboard/swaggerdocs` as input.
-At the end of the generation, this file will be deleted.
+The generator copies `pkg/dashboard/swaggerdocs/swagger.yaml` to a temporary local `./swagger.yaml`, runs Orval, and removes the temporary copy afterward.
 
 The output directory is `ui/app/src/openapi`, including `index.ts`, `index.schemas.ts`, and `index.msw.ts`. Do not edit these generated files directly.
 
