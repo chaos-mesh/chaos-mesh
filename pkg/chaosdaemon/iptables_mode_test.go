@@ -254,7 +254,7 @@ COMMIT
 			}))
 			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
 
-			client := iptablesClient{ctx: ctx, enterNS: true, pid: 42, mode: IPTablesModeNFT}
+			client := iptablesClient{ctx: ctx, enterNS: true, netNSPath: "/proc/42/ns/net", mode: IPTablesModeNFT}
 			Expect(client.reconcileChains(logr.Discard(), nil)).To(Succeed())
 			Expect(changes).To(ConsistOf(want))
 		},
