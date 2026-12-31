@@ -47,6 +47,10 @@ func (s *Clear) Apply(chaos *v1alpha1.PodHttpChaos) error {
 		}
 	}
 	chaos.Spec.Rules = rules
+	// TLS applies to the whole pod, so it is only obsolete once no experiment has a rule left.
+	if len(rules) == 0 {
+		chaos.Spec.TLS = nil
+	}
 	return nil
 }
 
