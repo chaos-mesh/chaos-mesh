@@ -71,6 +71,17 @@ Feature: NetworkChaos Simulation
     When a "NetworkPartition" chaos named "network-chaos-1" from "app=network-peer-4" (mode "one") to "app=network-peer-1" (mode "one") in direction "to" is applied
     Then the network chaos "network-chaos-1" should not inject into "network-peer-4"
 
+  Scenario: NetworkPartition leaves traffic between the target pod and external target intact
+    Given a namespace is prepared
+    And 4 network peers are running
+    When a network partition named "mixed-targets" from "network-peer-0" to "network-peer-1" and external target "network-peer-2" is applied
+    Then HTTP requests from "network-peer-0" to "network-peer-1" should fail
+    And HTTP requests from "network-peer-0" to "network-peer-2" should fail
+    And HTTP requests from "network-peer-1" to "network-peer-2" should succeed
+    And HTTP requests from "network-peer-0" to "network-peer-3" should succeed
+    When the network chaos "mixed-targets" is deleted
+    Then the network condition between peers should eventually recover
+
   Scenario: NetworkPartition basic and direction tests
     Given a namespace is prepared
     And 4 network peers are running
