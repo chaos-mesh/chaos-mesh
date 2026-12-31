@@ -118,13 +118,16 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		})
 	}()
 
-	if (pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed) &&
-		len(obj.Spec.IPSets) == 0 && len(obj.Spec.Iptables) == 0 && len(obj.Spec.TrafficControls) == 0 {
+	emptySpec := len(obj.Spec.IPSets) == 0 && len(obj.Spec.Iptables) == 0 && len(obj.Spec.TrafficControls) == 0
+
+	if (pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed) && emptySpec {
 		return ctrl.Result{}, nil
 	}
 
 	if !r.AllowHostNetworkTesting && pod.Spec.HostNetwork {
-		if len(obj.Spec.IPSets) == 0 && len(obj.Spec.Iptables) == 0 && len(obj.Spec.TrafficControls) == 0 {
+		// Only acknowledge empty recovery without calling the daemon when no prior
+		// generation was applied successfully (unobserved or already failed).
+		if emptySpec && (obj.Status.ObservedGeneration == 0 || obj.Status.FailedMessage != "") {
 			return ctrl.Result{}, nil
 		}
 		err = errors.Errorf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)

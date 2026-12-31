@@ -161,6 +161,19 @@ func TestHostNetworkOption(t *testing.T) {
 			wantMessage: BeEmpty(),
 		},
 		{
+			name:        "disabled with empty rules before first reconcile succeeds without calling daemon",
+			allow:       false,
+			generation:  2,
+			wantMessage: BeEmpty(),
+		},
+		{
+			name:        "disabled with empty rules after prior successful apply retains failure",
+			allow:       false,
+			status:      v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1},
+			generation:  2,
+			wantMessage: ContainSubstring("It's dangerous to inject network chaos on a pod"),
+		},
+		{
 			name:        "enabled with rules",
 			allow:       true,
 			spec:        activeSpec,
