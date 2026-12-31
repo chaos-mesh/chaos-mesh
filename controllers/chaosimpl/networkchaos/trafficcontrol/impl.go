@@ -88,12 +88,18 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			return waitForApplySync, err
 		}
 
-		if podnetworkchaos.Status.FailedMessage != "" {
-			return waitForApplySync, errors.New(podnetworkchaos.Status.FailedMessage)
+		status := podnetworkchaos.Status
+		if status.FailedMessage == "" && status.ObservedGeneration >= networkchaos.Status.Instances[record.Id] {
+			return v1alpha1.Injected, nil
 		}
 
-		if podnetworkchaos.Status.ObservedGeneration >= networkchaos.Status.Instances[record.Id] {
-			return v1alpha1.Injected, nil
+		// Records still calls Apply when stopping an unconfirmed injection.
+		if networkchaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase {
+			return impl.Recover(ctx, index, records, obj)
+		}
+
+		if status.FailedMessage != "" {
+			return waitForApplySync, errors.New(status.FailedMessage)
 		}
 
 		return waitForApplySync, nil
@@ -172,8 +178,6 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
-
 	networkchaos := obj.(*v1alpha1.NetworkChaos)
 	if networkchaos.Status.Instances == nil {
 		networkchaos.Status.Instances = make(map[string]int64)
@@ -223,7 +227,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	namespacedName, err := controller.ParseNamespacedName(record.Id)
 	if err != nil {
 		// This error is not expected to exist
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 	err = impl.Client.Get(ctx, namespacedName, &pod)
 	if err != nil {
@@ -237,7 +241,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := networkchaos.Namespace + "/" + networkchaos.Name
@@ -254,7 +258,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		if k8sError.IsForbidden(err) && strings.Contains(err.Error(), "because it is being terminated") {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	// Other experiments may still have rules, but the Pod's network namespace is gone.
