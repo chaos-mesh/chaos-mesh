@@ -16,14 +16,18 @@
 package statuscheck
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/go-logr/logr"
+	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 )
 
 var (
@@ -247,5 +251,49 @@ func Test_resultCache_delete(t *testing.T) {
 				t.Errorf("object exists after delete it")
 			}
 		})
+	}
+}
+
+type noopExecutor struct{}
+
+func (noopExecutor) Do() (bool, string, error) { return true, "", nil }
+func (noopExecutor) Type() string              { return "noop" }
+
+func TestManagerShutdownOnContextCancel(t *testing.T) {
+	mgr := NewManager(logr.Discard(), recorder.NewDebugRecorder(), func(logr.Logger, v1alpha1.StatusCheck) (Executor, error) {
+		return noopExecutor{}, nil
+	}).(*manager)
+	if !mgr.NeedLeaderElection() {
+		t.Fatalf("expected statuscheck manager to require leader election")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- mgr.Start(ctx) }()
+
+	sc := v1alpha1.StatusCheck{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "check-1"},
+		Spec:       v1alpha1.StatusCheckSpec{IntervalSeconds: 60, FailureThreshold: 1, SuccessThreshold: 1, RecordsHistoryLimit: 1},
+	}
+	if err := mgr.Add(sc); err != nil {
+		t.Fatalf("Add() unexpected error: %v", err)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Start() unexpected error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for statuscheck manager shutdown")
+	}
+
+	sc.Name = "check-2"
+	if err := mgr.Add(sc); !errors.Is(err, errManagerShutDown) {
+		t.Fatalf("Add() after shutdown = %v, want %v", err, errManagerShutDown)
+	}
+	if _, ok := mgr.Get(sc); ok {
+		t.Fatal("expected rejected status check not to be cached after shutdown")
 	}
 }
