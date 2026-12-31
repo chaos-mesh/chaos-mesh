@@ -116,6 +116,12 @@ var _ = Describe("Workflow admission", func() {
 			Name: "experiment", Type: TypePodChaos,
 			EmbedChaos: &EmbedChaos{PodChaos: &PodChaosSpec{Action: ContainerKillAction}},
 		}, "containerNames"),
+		Entry("task without a task spec", Template{
+			Name: "task", Type: TypeTask,
+		}, "spec.templates[0].task: Required value: task is required"),
+		Entry("task without a container", Template{
+			Name: "task", Type: TypeTask, Task: &Task{},
+		}, "spec.templates[0].task.container: Required value: container is required"),
 	)
 
 	It("reports status check errors under the template's statusCheck path", func() {

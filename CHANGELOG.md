@@ -41,6 +41,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Recover HTTPChaos after its TLS Secret is deleted and clear obsolete TLS settings. [#5386](https://github.com/chaos-mesh/chaos-mesh/pull/5386)
 - Stop StatusCheck workers when the controller manager exits or loses leadership. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
 - Match annotation selectors without imposing label value restrictions. [#5380](https://github.com/chaos-mesh/chaos-mesh/pull/5380)
+- Reject Workflow Tasks without a container and prevent controller panics. [#5379](https://github.com/chaos-mesh/chaos-mesh/pull/5379)
 - Count HTTP StatusCheck response body read failures as failed checks. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
 - Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
