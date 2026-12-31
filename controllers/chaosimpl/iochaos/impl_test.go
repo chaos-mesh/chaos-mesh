@@ -180,6 +180,8 @@ var _ = Describe("IO chaos synchronization", func() {
 		child.Status.ObservedGeneration = child.Generation
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
 
 		record.Phase = v1alpha1.Injected
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
@@ -192,6 +194,49 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 	})
+
+	DescribeTable("withdraws an unconfirmed rule on stop", func(failedMessage string, observed bool) {
+		records := []*v1alpha1.Record{record}
+		otherAction := v1alpha1.IOChaosAction{Source: "test/other"}
+		child := &v1alpha1.PodIOChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name, Generation: 1},
+			Spec:       v1alpha1.PodIOChaosSpec{Actions: []v1alpha1.IOChaosAction{otherAction}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		record.Phase = waitForApplySync
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		if observed {
+			child.Status = v1alpha1.PodIOChaosStatus{ObservedGeneration: child.Generation, FailedMessage: failedMessage}
+			Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		}
+
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		updateError = errors.New("cannot withdraw rule")
+		phase, err := impl.Apply(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateError))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateError = nil
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		record.Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{otherAction}))
+		Expect(chaos.Status.Instances[target]).To(Equal(child.Generation))
+
+		child.Status = v1alpha1.PodIOChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "recovery failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError("recovery failed"))
+		Expect(phase).To(Equal(waitForRecoverSync))
+		child.Status.FailedMessage = ""
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	},
+		Entry("after injection failed", "injection failed", true),
+		Entry("while injection is pending", "", false),
+		Entry("while waiting for a process ID", "", true),
+	)
 
 	It("uses 100 percent when percent is omitted", func() {
 		chaos.Spec.Percent = nil
@@ -222,6 +267,9 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 		record.Phase = waitForApplySync
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(apierrors.IsNotFound(kube.Get(ctx, key, child))).To(BeTrue())
 	})
 
 	It("keeps the recorded generation when recovery cannot be persisted", func() {
