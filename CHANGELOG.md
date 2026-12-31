@@ -10,18 +10,44 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Added
 
+- Nothing
+
+### Changed
+
+- Nothing
+
+### Deprecated
+
+- Nothing
+
+### Removed
+
+- Nothing
+
+### Fixed
+
+- Nothing
+
+### Security
+
+- Nothing
+
+## [2.8.11] - 2026-12-31
+
+### Added
+
 - Reuse daemon mTLS Secrets on Helm upgrades, support external Secrets and reload renewed certificates automatically. The first upgrade may restart `chaos-daemon`. [#5336](https://github.com/chaos-mesh/chaos-mesh/pull/5336)
 - Make the IOChaos startup timeout configurable via `chaosDaemon.todaStartupTimeout` and raise its default from 2s to 10s. [#5327](https://github.com/chaos-mesh/chaos-mesh/pull/5327)
 
 ### Changed
 
 - Upgrade chaos-tproxy to v0.7.0 for native nftables interception and recovery fixes. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
-- Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Replace PhysicalMachineChaos `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - PhysicalMachineChaos requires positive `spec.duration` (if set) and `network-down` durations. `network-flood` requires at least 10ms and positive rates. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - PhysicalMachineChaos Redis `cacheSize` accepts positive sizes or `0` to remove the limit. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
-- Omit `uid` from PhysicalMachineChaos Schedule and Workflow templates so each run gets a new UUID. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
+- Reject preset `uid` values in PhysicalMachineChaos Schedule and Workflow templates so each run gets a new UUID. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Validate nested Schedule and Workflow templates on submission. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - The API requires a positive duration for any supplied Workflow template `deadline`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - PhysicalMachineChaos Go clients must use pointers for affected optional fields and `PMJVMCommonSpec` for JVM actions. [#5355](https://github.com/chaos-mesh/chaos-mesh/pull/5355)
@@ -50,7 +76,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Match annotation selectors without imposing label value restrictions. [#5380](https://github.com/chaos-mesh/chaos-mesh/pull/5380)
 - Reject Workflow Tasks without a container and prevent controller panics. [#5379](https://github.com/chaos-mesh/chaos-mesh/pull/5379)
 - Count HTTP StatusCheck response body read failures as failed checks. [#5366](https://github.com/chaos-mesh/chaos-mesh/pull/5366)
-- Restore raw StressChaos arguments with Dashboard support. Check Schedules and Workflows before upgrading because nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
+- Restore raw StressChaos arguments with Dashboard support. Nonblank `stressngStressors` override `stressors`. [#5364](https://github.com/chaos-mesh/chaos-mesh/pull/5364)
 - Allow finalizer removal on immutable experiments that no longer pass creation checks. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360)
 - Trim structured PhysicalMachineChaos inputs and send only the selected action's settings to chaosd. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5359](https://github.com/chaos-mesh/chaos-mesh/pull/5359)
 - Allow empty `jvm-return` values and bidirectional network partitions (`direction: both`) in PhysicalMachineChaos. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
