@@ -18,6 +18,7 @@ package v1alpha1
 import (
 	"context"
 	"fmt"
+	"reflect"
 
 	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -64,7 +65,7 @@ func (in *Schedule) ValidateCreate(_ context.Context, obj runtime.Object) (admis
 }
 
 // ValidateUpdate implements webhook.Validator so a webhook will be registered for the type
-func (in *Schedule) ValidateUpdate(_ context.Context, _, newObj runtime.Object) (admission.Warnings, error) {
+func (in *Schedule) ValidateUpdate(_ context.Context, oldObj, newObj runtime.Object) (admission.Warnings, error) {
 	newSchedule, ok := newObj.(*Schedule)
 	if !ok {
 		return nil, errors.Errorf("expected type *Schedule, got %T", newObj)
@@ -72,6 +73,11 @@ func (in *Schedule) ValidateUpdate(_ context.Context, _, newObj runtime.Object) 
 
 	schedulelog.Info("validate update", "name", newSchedule.Name)
 
+	// Existing schedules must still accept status and metadata updates when
+	// a nested template no longer passes admission.
+	if oldSchedule, ok := oldObj.(*Schedule); ok && reflect.DeepEqual(oldSchedule.Spec, newSchedule.Spec) {
+		return nil, nil
+	}
 	return in.Validate(newSchedule)
 }
 

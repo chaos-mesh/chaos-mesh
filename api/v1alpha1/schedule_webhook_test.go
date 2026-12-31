@@ -25,6 +25,22 @@ import (
 
 var _ = Describe("schedule_webhook", func() {
 	Context("webhook.Validator of schedule", func() {
+		It("allows status updates but checks edits to previously admitted workflows", func() {
+			ctx := context.Background()
+			legacy := &Schedule{Spec: ScheduleSpec{
+				Schedule: "* * * * *", Type: ScheduleTypeWorkflow,
+				ScheduleItem: ScheduleItem{Workflow: &WorkflowSpec{
+					Entry: "check", Templates: []Template{{Name: "check", Type: TypeStatusCheck}},
+				}},
+			}}
+			Expect(legacy.ValidateCreate(ctx, legacy)).Error().To(HaveOccurred())
+			updated := legacy.DeepCopy()
+			updated.Status.LastScheduleTime = metav1.Now()
+			Expect(legacy.ValidateUpdate(ctx, legacy, updated)).Error().NotTo(HaveOccurred())
+			updated.Spec.Schedule = "*/5 * * * *"
+			Expect(legacy.ValidateUpdate(ctx, legacy, updated)).Error().To(MatchError(ContainSubstring("statusCheck")))
+		})
+
 		It("Validate", func() {
 			type TestCase struct {
 				name     string

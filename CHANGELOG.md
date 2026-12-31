@@ -53,6 +53,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Preserve selectors, JVM return values, network source ports and Workflow settings in Dashboard forms. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Require `get` on the owning resource for Dashboard event and archive details. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347)
 - Enforce Dashboard resource and namespace permissions while preserving direct experiment links for `get`-only users. [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345), [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
+- Reject missing or invalid StatusCheck specifications in Workflow templates. [#5342](https://github.com/chaos-mesh/chaos-mesh/pull/5342)
 - Shut down the Controller Manager and Dashboard gracefully on a single termination signal. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
 - Report Dashboard listener failures at startup and record API request durations. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
 - Respect namespace permissions for Dashboard archives. Deleting archives preserves unarchived experiments and their events. [#5338](https://github.com/chaos-mesh/chaos-mesh/pull/5338)
