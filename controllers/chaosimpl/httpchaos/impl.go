@@ -67,6 +67,10 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 		err = impl.Client.Get(ctx, namespacedName, podhttpchaos)
 		if err != nil {
+			// The rule is gone with its PodHttpChaos, so there is nothing left to wait for.
+			if k8sError.IsNotFound(err) {
+				return v1alpha1.NotInjected, nil
+			}
 			return waitForApplySync, err
 		}
 

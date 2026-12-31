@@ -48,6 +48,37 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tproxyconfig"
 )
 
+func TestHTTPChaosSkipsReplacedPod(t *testing.T) {
+	f := newHTTPChaosFixture(t, nil)
+	ctx := context.Background()
+	obj := &v1alpha1.PodHttpChaos{}
+	require.NoError(t, f.client.Get(ctx, f.key, obj))
+	obj.OwnerReferences = []metav1.OwnerReference{{Kind: "Pod", Name: f.key.Name, UID: "old-uid"}}
+	require.NoError(t, f.client.Update(ctx, obj))
+	_, err := f.reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: f.key})
+	require.NoError(t, err)
+	require.Empty(t, f.daemon.requests)
+}
+
+func TestHTTPChaosRecoveryBetweenContainerRestarts(t *testing.T) {
+	f := newHTTPChaosFixture(t, nil)
+	ctx := context.Background()
+	pod := &v1.Pod{}
+	require.NoError(t, f.client.Get(ctx, f.key, pod))
+	pod.Status.ContainerStatuses = nil
+	require.NoError(t, f.client.Status().Update(ctx, pod))
+	obj := &v1alpha1.PodHttpChaos{}
+	require.NoError(t, f.client.Get(ctx, f.key, obj))
+	obj.Spec.Rules = nil
+	require.NoError(t, f.client.Update(ctx, obj))
+	f.reconcile(t, false)
+	require.Len(t, f.daemon.requests, 1)
+	req := <-f.daemon.requests
+	require.Empty(t, req.ContainerId)
+	require.Equal(t, string(pod.UID), req.PodUid)
+	require.Empty(t, req.ProxyPorts)
+}
+
 func TestHTTPChaosTLSConfiguration(t *testing.T) {
 	for _, mode := range []string{"with CA", "without CA", "without TLS"} {
 		t.Run(mode, func(t *testing.T) {
@@ -321,7 +352,7 @@ func newHTTPChaosFixture(t *testing.T, tlsConfig *v1alpha1.PodHttpChaosTLS) *htt
 	key := types.NamespacedName{Namespace: "application", Name: "target-pod"}
 	nodeName := "test-node"
 	abort := true
-	pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}, Spec: v1.PodSpec{NodeName: nodeName}, Status: v1.PodStatus{
+	pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace, UID: "pod-uid"}, Spec: v1.PodSpec{NodeName: nodeName}, Status: v1.PodStatus{
 		ContainerStatuses: []v1.ContainerStatus{{Name: "app", ContainerID: "containerd://target"}},
 	}}
 	chaos := &v1alpha1.PodHttpChaos{

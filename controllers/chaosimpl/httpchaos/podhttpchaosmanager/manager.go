@@ -38,6 +38,10 @@ var (
 	// ErrPodNotRunning means operate pod may be not working
 	// and it's non-sense to make changes on it.
 	ErrPodNotRunning = errors.New("pod not running")
+
+	// ErrPodReplaced means the podhttpchaos belongs to a deleted pod with the same name.
+	// It can be retried once the podhttpchaos is garbage collected.
+	ErrPodReplaced = errors.New("podhttpchaos belongs to a replaced pod")
 )
 
 // PodHttpManager will save all the related podhttpchaos
@@ -81,6 +85,10 @@ func (m *PodHttpManager) Commit(ctx context.Context) (int64, error) {
 			return nil
 		}
 
+		if err := m.checkOwner(ctx, chaos); err != nil {
+			return err
+		}
+
 		err = m.T.Apply(chaos)
 		if err != nil {
 			m.Log.Error(err, "error while applying transactions", "transaction", m.T)
@@ -101,6 +109,28 @@ func (m *PodHttpManager) Commit(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return chaos.GetGeneration(), nil
+}
+
+// checkOwner rejects a podhttpchaos left by a replaced pod. The podhttpchaos
+// controller ignores it, so rules written to it would be lost with it.
+func (m *PodHttpManager) checkOwner(ctx context.Context, chaos *v1alpha1.PodHttpChaos) error {
+	for _, owner := range chaos.OwnerReferences {
+		if owner.Kind != "Pod" {
+			continue
+		}
+
+		pod := v1.Pod{}
+		if err := m.Client.Get(ctx, m.Key, &pod); err != nil {
+			if k8sError.IsNotFound(err) {
+				return ErrPodNotFound
+			}
+			return err
+		}
+		if owner.UID != pod.UID {
+			return ErrPodReplaced
+		}
+	}
+	return nil
 }
 
 func (m *PodHttpManager) CreateNewPodHttpChaos(ctx context.Context) error {

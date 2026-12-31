@@ -129,6 +129,25 @@ func (c CrioClient) GetLabelsFromContainerID(ctx context.Context, containerID st
 	return container.Status.Labels, nil
 }
 
+// GetSandboxID uses CRI metadata because CRI-O may omit the infra process.
+func (c CrioClient) GetSandboxID(ctx context.Context, podUID string) (string, error) {
+	result, err := c.runtimeClient.ListPodSandbox(ctx, &v1.ListPodSandboxRequest{
+		Filter: &v1.PodSandboxFilter{
+			State:         &v1.PodSandboxStateValue{State: v1.PodSandboxState_SANDBOX_READY},
+			LabelSelector: map[string]string{"io.kubernetes.pod.uid": podUID},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	for _, item := range result.Items {
+		if item.GetMetadata().GetUid() == podUID && item.State == v1.PodSandboxState_SANDBOX_READY {
+			return item.Id, nil
+		}
+	}
+	return "", crerrors.ErrSandboxNotFound
+}
+
 // GetSandboxPidFromPodUID is not supported for CRI-O runtime.
 func (c CrioClient) GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error) {
 	return 0, crerrors.ErrNotSupported

@@ -20,6 +20,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/containerd/containerd"
+	"github.com/containerd/containerd/cio"
+	"github.com/containerd/containerd/errdefs"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
@@ -33,6 +36,19 @@ func TestContainerdClient(t *testing.T) {
 	RegisterFailHandler(Fail)
 
 	RunSpecs(t, "Containerd Container Client Test Suit")
+}
+
+type stoppedSandbox struct{ test.MockContainer }
+
+func (*stoppedSandbox) Task(context.Context, cio.Attach) (containerd.Task, error) {
+	return nil, errdefs.ErrNotFound
+}
+
+type sandboxList struct{ test.MockClient }
+
+func (*sandboxList) Containers(_ context.Context, filters ...string) ([]containerd.Container, error) {
+	Expect(filters).To(ConsistOf(`labels."io.cri-containerd.kind"=="sandbox",labels."io.kubernetes.pod.uid"=="pod"`))
+	return []containerd.Container{&stoppedSandbox{}, &test.MockContainer{}}, nil
 }
 
 var _ = Describe("containerd client", func() {
@@ -165,6 +181,13 @@ var _ = Describe("containerd client", func() {
 	})
 
 	Context("ContainerdClient GetSandboxPidFromPodUID", func() {
+		It("skips a stopped sandbox for the same pod", func() {
+			defer mock.With("labels", map[string]string{podUIDLabel: "pod"})()
+			defer mock.With("pid", 9527)()
+			c := ContainerdClient{client: &sandboxList{}}
+			Expect(c.GetSandboxPidFromPodUID(context.Background(), "pod")).To(Equal(uint32(9527)))
+		})
+
 		It("should return ErrSandboxNotFound when no sandbox exists", func() {
 			defer mock.With("emptyContainers", true)()
 
