@@ -211,12 +211,36 @@ var _ = Describe("Partition rules", func() {
 
 	It("keeps an invalid target ID in its recovery phase", func() {
 		records[0].Id = "invalid"
-		for _, expected := range []v1alpha1.Phase{v1alpha1.Injected, waitForRecoverSync} {
+		for _, expected := range []v1alpha1.Phase{waitForApplySync, v1alpha1.Injected, waitForRecoverSync} {
 			records[0].Phase = expected
 			phase, err := impl.Recover(ctx, 0, records, chaos)
 			Expect(err).To(HaveOccurred())
 			Expect(phase).To(Equal(expected))
 		}
+	})
+
+	It("withdraws an unconfirmed partition rule directly via Recover", func() {
+		other := v1alpha1.RawIptables{RawRuleSource: v1alpha1.RawRuleSource{Source: "test/other"}, Device: "eth0"}
+		child := &v1alpha1.PodNetworkChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: sourceKey.Namespace, Name: sourceKey.Name, Generation: 1},
+			Spec:       v1alpha1.PodNetworkChaosSpec{Iptables: []v1alpha1.RawIptables{other}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		records[0].Phase = waitForApplySync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "injection failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		records[0].Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.Iptables).To(Equal([]v1alpha1.RawIptables{other}))
+		Expect(child.Spec.IPSets).To(BeEmpty())
+
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 	})
 
 	DescribeTable("clears only this experiment without waiting for a terminal Pod", func(phase corev1.PodPhase, shared bool) {

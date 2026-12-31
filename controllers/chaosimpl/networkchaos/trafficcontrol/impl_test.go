@@ -149,6 +149,35 @@ var _ = Describe("Traffic control rules", func() {
 		Expect(child.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ContainElement("2001:db8::11/128"))))
 	})
 
+	It("withdraws an unconfirmed traffic control rule directly via Recover", func() {
+		other := v1alpha1.RawTrafficControl{Source: "test/other", Device: "eth0"}
+		child := &v1alpha1.PodNetworkChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: sourceKey.Namespace, Name: sourceKey.Name, Generation: 1},
+			Spec:       v1alpha1.PodNetworkChaosSpec{TrafficControls: []v1alpha1.RawTrafficControl{other}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		records[0].Phase = waitForApplySync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "injection failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+
+		invalid := []*v1alpha1.Record{{Id: "invalid", Phase: waitForApplySync}}
+		phase, err := impl.Recover(ctx, 0, invalid, chaos)
+		Expect(err).To(HaveOccurred())
+		Expect(phase).To(Equal(waitForApplySync))
+
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		records[0].Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.TrafficControls).To(Equal([]v1alpha1.RawTrafficControl{other}))
+		Expect(child.Spec.IPSets).To(BeEmpty())
+
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	})
+
 	It("rejects unsupported actions before creating a child", func() {
 		chaos.Spec.Action = v1alpha1.PartitionAction
 		phase, err := impl.Apply(ctx, 0, records, chaos)
