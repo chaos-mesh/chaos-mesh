@@ -18,6 +18,7 @@ package steps
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -61,6 +62,8 @@ func (tc *TestContext) RegisterNetworkChaosSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a network peer deployment named "([^"]*)" using hostNetwork is running$`, tc.prepareHostNetworkPeer)
 	ctx.Step(`^a "(NetworkPartition|NetworkDelay)" chaos named "([^"]*)" from "([^"]*)" \(mode "([^"]*)"\) to "([^"]*)" \(mode "([^"]*)"\) in direction "([^"]*)" is applied$`, tc.applyNetworkChaosWithModes)
 	ctx.Step(`^a "NetworkPartition" chaos named "([^"]*)" on "([^"]*)" \(mode "([^"]*)"\) in direction "([^"]*)" is applied$`, tc.applyNetworkPartitionNoTarget)
+	ctx.Step(`^a network partition named "([^"]*)" from "([^"]*)" to "([^"]*)" and external target "([^"]*)" is applied$`, tc.applyNetworkPartitionWithExternalTarget)
+	ctx.Step(`^HTTP requests from "([^"]*)" to "([^"]*)" should (succeed|fail)$`, tc.verifyPeerHTTP)
 	ctx.Step(`^the network chaos "([^"]*)" should not inject into "([^"]*)"$`, tc.verifyNetworkChaosNotInjected)
 	ctx.Step(`^the network condition from "([^"]*)" to "([^"]*)" should eventually be blocked$`, tc.verifyConnectionFromPeerToPeerBlocked)
 	ctx.Step(`^the network condition in both directions between "([^"]*)" and "([^"]*)" should eventually be blocked$`, tc.verifyConnectionBothDirectionsBetweenPeersBlocked)
@@ -313,6 +316,8 @@ func (tc *TestContext) makeNetworkDelaySpec(
 	}
 }
 
+var errPeerRequestFailed = errors.New("peer HTTP request failed")
+
 func (tc *TestContext) testNetworkDelayProbe(fromPort uint16, targetIP string) (int64, error) {
 	body := []byte(fmt.Sprintf("{\"targetIP\":\"%s\"}", targetIP))
 	resp, err := tc.HTTPClient.Post(fmt.Sprintf("http://localhost:%d/network/ping", fromPort), "application/json", bytes.NewReader(body))
@@ -324,6 +329,9 @@ func (tc *TestContext) testNetworkDelayProbe(fromPort uint16, targetIP string) (
 	out, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return 0, err
+	}
+	if resp.StatusCode == http.StatusBadRequest {
+		return 0, fmt.Errorf("%w: %s", errPeerRequestFailed, out)
 	}
 	parts := strings.Split(string(out), " ")
 	if len(parts) != 2 || parts[0] != "OK" {
@@ -544,6 +552,53 @@ func (tc *TestContext) applyNetworkChaosWithModes(
 		chaos = tc.makeNetworkPartitionSpec(name, fromMap, toMap, fromMode, toMode, dir)
 	}
 	return tc.Client.Create(ctx, chaos)
+}
+
+func (tc *TestContext) applyNetworkPartitionWithExternalTarget(ctx context.Context, name, source, target, external string) error {
+	peer, err := tc.findPeerByName(external)
+	if err != nil {
+		return err
+	}
+	chaos := tc.makeNetworkPartitionSpec(name, map[string]string{"app": source}, map[string]string{"app": target},
+		v1alpha1.OneMode, v1alpha1.OneMode, v1alpha1.To)
+	chaos.Spec.ExternalTargets = []string{peer.Status.PodIP}
+	if err := tc.Client.Create(ctx, chaos); err != nil {
+		return err
+	}
+
+	// Wait for both pods before checking that the target can still receive replies.
+	key := client.ObjectKeyFromObject(chaos)
+	return wait.PollUntilContextTimeout(ctx, time.Second, time.Minute, true, func(ctx context.Context) (bool, error) {
+		if err := tc.Client.Get(ctx, key, chaos); err != nil {
+			return false, err
+		}
+		return util.ChaosConditionsTrue(chaos.GetStatus(), v1alpha1.ConditionSelected, v1alpha1.ConditionAllInjected), nil
+	})
+}
+
+func (tc *TestContext) verifyPeerHTTP(ctx context.Context, source, target, outcome string) error {
+	index, err := parsePeerIndex(source)
+	if err != nil {
+		return err
+	}
+	if index < 0 || index >= len(tc.Ports) {
+		return fmt.Errorf("unknown source peer %q", source)
+	}
+	peer, err := tc.findPeerByName(target)
+	if err != nil {
+		return err
+	}
+	return wait.PollUntilContextTimeout(ctx, time.Second, 30*time.Second, true, func(context.Context) (bool, error) {
+		_, err := tc.testNetworkDelayProbe(tc.Ports[index], peer.Status.PodIP)
+		// Only a failure reported by the helper counts as blocked traffic.
+		if err != nil && !errors.Is(err, errPeerRequestFailed) {
+			return false, err
+		}
+		if outcome == "fail" {
+			return err != nil, nil
+		}
+		return err == nil, nil
+	})
 }
 
 func (tc *TestContext) applyNetworkPartitionNoTarget(
