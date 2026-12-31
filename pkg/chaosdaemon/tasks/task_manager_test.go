@@ -46,6 +46,16 @@ var _ = Describe("Task manager lifecycle", func() {
 		Expect(manager.Create(baseTask, targetPID, &FakeConfig{i: 2}, task)).To(Succeed())
 	})
 
+	It("drops only the matching task and forgets the target after the last task", func() {
+		Expect(manager.Apply(extraTask, targetPID, &FakeConfig{i: 3})).To(Succeed())
+		manager.DropTask(baseTask, otherPID)
+		manager.DropTask(extraTask, targetPID)
+		Expect(manager.GetUIDsWithPID(targetPID)).To(ConsistOf(baseTask))
+		Expect(manager.GetTaskWithPID(targetPID)).To(BeIdenticalTo(task))
+		manager.DropTask(baseTask, targetPID)
+		Expect(manager.GetTaskWithPID(targetPID)).Error().To(HaveOccurred())
+	})
+
 	It("retains both task IDs if reapplying the remaining offset fails during recovery", func() {
 		Expect(manager.Apply(extraTask, targetPID, &FakeConfig{i: 3})).To(Succeed())
 		task.ErrWhenInject = true

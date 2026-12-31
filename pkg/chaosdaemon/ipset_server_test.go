@@ -33,6 +33,7 @@ import (
 )
 
 var _ = Describe("ipset server", func() {
+	const netNSPath = "/proc/1/ns/net"
 	defer mock.With("MockContainerdClient", &test.MockClient{})()
 	logger, err := log.NewDefaultZapLogger()
 	Expect(err).To(BeNil())
@@ -52,7 +53,7 @@ var _ = Describe("ipset server", func() {
 				Expect(args[6]).To(Equal("hash:net"))
 				return exec.Command("echo", "mock command")
 			})()
-			err := createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
 			Expect(err).To(BeNil())
 		})
 
@@ -71,7 +72,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(ctx context.Context, cmd string, args ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
 			})()
-			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
+			err = createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
 			Expect(err).To(BeNil())
 		})
 
@@ -86,7 +87,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", "fail msg")
 			})()
-			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
+			err = createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
 			Expect(err).ToNot(BeNil())
 		})
 
@@ -101,7 +102,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
 			})()
-			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
+			err = createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
 			Expect(err).ToNot(BeNil())
 		})
 	})
@@ -111,7 +112,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("echo", "mock command")
 			})()
-			err := addToIPSet(context.TODO(), logger, true, 1, "name", "1.1.1.1")
+			err := addToIPSet(context.TODO(), logger, true, netNSPath, "name", "1.1.1.1")
 			Expect(err).To(BeNil())
 		})
 
@@ -126,7 +127,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", ipExistErr)
 			})()
-			err = addToIPSet(context.TODO(), logger, true, 1, "name", "1.1.1.1")
+			err = addToIPSet(context.TODO(), logger, true, netNSPath, "name", "1.1.1.1")
 			Expect(err).To(BeNil())
 		})
 
@@ -141,7 +142,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", "fail msg")
 			})()
-			err = addToIPSet(context.TODO(), logger, true, 1, "name", "1.1.1.1")
+			err = addToIPSet(context.TODO(), logger, true, netNSPath, "name", "1.1.1.1")
 			Expect(err).ToNot(BeNil())
 		})
 	})
@@ -151,7 +152,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("echo", "mock command")
 			})()
-			err := renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
+			err := renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
 			Expect(err).To(BeNil())
 		})
 
@@ -170,7 +171,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", ipsetNewNameExistErr)
 			})()
-			err = renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
+			err = renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
 			Expect(err).To(BeNil())
 		})
 
@@ -185,7 +186,7 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", "fail msg")
 			})()
-			err = renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
+			err = renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
 			Expect(err).ToNot(BeNil())
 		})
 
@@ -200,13 +201,14 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
 			})()
-			err = renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
+			err = renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
 			Expect(err).ToNot(BeNil())
 		})
 	})
 
 	Context("FlushIPSets", func() {
 		It("should work", func() {
+			defer mock.With("pid", 9527)()
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("echo", "mock command")
 			})()
@@ -279,6 +281,7 @@ exit 1
 		})
 
 		It("should fail on unknown type", func() {
+			defer mock.With("pid", 9527)()
 			_, err := s.FlushIPSets(context.TODO(), &pb.IPSetsRequest{
 				Ipsets: []*pb.IPSet{{
 					Name: "ipset-name",

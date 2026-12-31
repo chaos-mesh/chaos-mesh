@@ -39,6 +39,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 - Keep NetworkChaos partitions from blocking traffic between target Pods and external targets. [#5398](https://github.com/chaos-mesh/chaos-mesh/pull/5398)
 - Allow IOChaos experiments to be paused or deleted after injection fails or stalls. [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396)
+- Prevent stopped or missing containers from blocking experiment recovery. [#5395](https://github.com/chaos-mesh/chaos-mesh/pull/5395)
 - Allow paused or deleted HTTPChaos experiments to withdraw pending rules after injection failures. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Keep HTTPChaos active across container restarts and release proxies when Pods disappear. [#5392](https://github.com/chaos-mesh/chaos-mesh/pull/5392)
 - Report the actual error when updating finalizers fails. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)

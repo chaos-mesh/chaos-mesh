@@ -118,6 +118,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		})
 	}()
 
+	if (pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed) &&
+		len(obj.Spec.IPSets) == 0 && len(obj.Spec.Iptables) == 0 && len(obj.Spec.TrafficControls) == 0 {
+		return ctrl.Result{}, nil
+	}
+
 	if !r.AllowHostNetworkTesting {
 		if pod.Spec.HostNetwork {
 			err = errors.Errorf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)

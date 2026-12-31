@@ -52,6 +52,24 @@ func (*sandboxList) Containers(_ context.Context, filters ...string) ([]containe
 }
 
 var _ = Describe("containerd client", func() {
+	DescribeTable("classifies missing containers and tasks", func(ctx SpecContext, point string, want error) {
+		DeferCleanup(mock.With(point, errdefs.ErrNotFound))
+		c := ContainerdClient{client: &test.MockClient{}}
+		pid, err := c.GetPidFromContainerID(ctx, "containerd://target")
+		Expect(pid).To(BeZero())
+		Expect(errors.Is(err, want)).To(BeTrue())
+		Expect(errdefs.IsNotFound(err)).To(BeTrue())
+	},
+		Entry("missing container", "LoadContainerError", crerrors.ErrContainerNotFound),
+		Entry("missing task", "TaskError", crerrors.ErrContainerNotRunning),
+	)
+
+	It("rejects a task with PID zero", func(ctx SpecContext) {
+		DeferCleanup(mock.With("pid", 0))
+		c := ContainerdClient{client: &test.MockClient{}}
+		Expect(c.GetPidFromContainerID(ctx, "containerd://target")).Error().To(MatchError(crerrors.ErrContainerNotRunning))
+	})
+
 	Context("ContainerdClient GetPidFromContainerID", func() {
 		It("should return the magic number 9527", func() {
 			defer mock.With("pid", int(9527))()

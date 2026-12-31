@@ -38,18 +38,13 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 	log := s.getLoggerFromContext(ctx)
 	log.Info("Set iptables chains", "request", req)
 
-	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
+	netNSPath, err := s.resolveNetworkNS(ctx, log, req.ContainerId, req.PodUid)
 	if err != nil {
-		log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
-
-		pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, req.PodUid)
-		if err != nil {
-			log.Error(err, "error while getting PID")
-			return nil, err
-		}
+		log.Error(err, "error resolving network namespace")
+		return nil, err
 	}
 
-	iptables := buildIptablesClient(ctx, req.EnterNS, pid)
+	iptables := buildIptablesClient(ctx, req.EnterNS, netNSPath)
 	err = iptables.initializeEnv()
 	if err != nil {
 		log.Error(err, "error while initializing iptables")
@@ -66,9 +61,9 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 }
 
 type iptablesClient struct {
-	ctx     context.Context
-	enterNS bool
-	pid     uint32
+	ctx       context.Context
+	enterNS   bool
+	netNSPath string
 }
 
 type iptablesChain struct {
@@ -76,11 +71,11 @@ type iptablesChain struct {
 	Rules []string
 }
 
-func buildIptablesClient(ctx context.Context, enterNS bool, pid uint32) iptablesClient {
+func buildIptablesClient(ctx context.Context, enterNS bool, netNSPath string) iptablesClient {
 	return iptablesClient{
 		ctx,
 		enterNS,
-		pid,
+		netNSPath,
 	}
 }
 
@@ -194,7 +189,7 @@ func (iptables *iptablesClient) initializeEnv() error {
 func (iptables *iptablesClient) createNewChain(chain *iptablesChain) error {
 	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd, "-w", "-N", chain.Name).SetContext(iptables.ctx)
 	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(iptables.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(iptables.ctx)
 	out, err := cmd.CombinedOutput()
@@ -231,7 +226,7 @@ func (iptables *iptablesClient) deleteAndWriteRules(chain *iptablesChain) error 
 func (iptables *iptablesClient) ensureRule(chain *iptablesChain, rule string) error {
 	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd, "-w", "-S", chain.Name).SetContext(iptables.ctx)
 	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(iptables.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(iptables.ctx)
 	out, err := cmd.CombinedOutput()
@@ -247,7 +242,7 @@ func (iptables *iptablesClient) ensureRule(chain *iptablesChain, rule string) er
 	// TODO: lock on every container but not on chaos-daemon's `/run/xtables.lock`
 	processBuilder = bpm.DefaultProcessBuilder(iptablesCmd, strings.Split("-w "+rule, " ")...).SetContext(iptables.ctx)
 	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(iptables.netNSPath, bpm.NetNS)
 	}
 	cmd = processBuilder.Build(iptables.ctx)
 	out, err = cmd.CombinedOutput()
@@ -261,7 +256,7 @@ func (iptables *iptablesClient) ensureRule(chain *iptablesChain, rule string) er
 func (iptables *iptablesClient) flushIptablesChain(chain *iptablesChain) error {
 	processBuilder := bpm.DefaultProcessBuilder(iptablesCmd, "-w", "-F", chain.Name).SetContext(iptables.ctx)
 	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(iptables.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(iptables.ctx)
 	out, err := cmd.CombinedOutput()
