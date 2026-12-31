@@ -16,6 +16,7 @@ package partition
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -27,6 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/networkchaos/podnetworkchaosmanager"
@@ -43,10 +45,11 @@ var _ = Describe("Partition rules", func() {
 	sourceKey := client.ObjectKey{Namespace: namespace, Name: "source"}
 	targetKey := client.ObjectKey{Namespace: namespace, Name: "target"}
 	var (
-		kube    client.Client
-		impl    *Impl
-		chaos   *v1alpha1.NetworkChaos
-		records []*v1alpha1.Record
+		kube          client.Client
+		impl          *Impl
+		chaos         *v1alpha1.NetworkChaos
+		records       []*v1alpha1.Record
+		updateFailure error
 	)
 
 	workingPod := func(key client.ObjectKey, ip string) *corev1.Pod {
@@ -57,12 +60,21 @@ var _ = Describe("Partition rules", func() {
 	}
 
 	BeforeEach(func() {
+		updateFailure = nil
 		scheme := runtime.NewScheme()
 		Expect(corev1.AddToScheme(scheme)).To(Succeed())
 		Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
 		kube = fake.NewClientBuilder().WithScheme(scheme).
 			WithObjects(workingPod(sourceKey, "192.0.2.10"), workingPod(targetKey, "192.0.2.11")).
-			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).Build()
+			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).
+			WithInterceptorFuncs(interceptor.Funcs{
+				Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+					if updateFailure != nil {
+						return updateFailure
+					}
+					return c.Update(ctx, obj, opts...)
+				},
+			}).Build()
 		log := logr.Discard()
 		builder := podnetworkchaosmanager.NewBuilder(podnetworkchaosmanager.Params{
 			Logger: log, Client: kube, Reader: kube, Scheme: scheme,
@@ -232,6 +244,12 @@ var _ = Describe("Partition rules", func() {
 		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "injection failed"}
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 
+		updateFailure = errors.New("cannot withdraw rule")
+		phase, err := impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateFailure))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateFailure = nil
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
 		records[0].Phase = waitForRecoverSync
 		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())

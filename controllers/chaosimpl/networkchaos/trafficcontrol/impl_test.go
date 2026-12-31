@@ -16,6 +16,7 @@ package trafficcontrol
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -27,6 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/networkchaos/podnetworkchaosmanager"
@@ -44,13 +46,15 @@ var _ = Describe("Traffic control rules", func() {
 	sourceKey := client.ObjectKey{Namespace: namespace, Name: "source"}
 	targetKey := client.ObjectKey{Namespace: namespace, Name: "target"}
 	var (
-		kube    client.Client
-		impl    *Impl
-		chaos   *v1alpha1.NetworkChaos
-		records []*v1alpha1.Record
+		kube          client.Client
+		impl          *Impl
+		chaos         *v1alpha1.NetworkChaos
+		records       []*v1alpha1.Record
+		updateFailure error
 	)
 
 	BeforeEach(func() {
+		updateFailure = nil
 		scheme := runtime.NewScheme()
 		Expect(corev1.AddToScheme(scheme)).To(Succeed())
 		Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
@@ -59,7 +63,15 @@ var _ = Describe("Traffic control rules", func() {
 		target := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: targetKey.Name},
 			Status: corev1.PodStatus{Phase: corev1.PodRunning, PodIP: "192.0.2.11"}}
 		kube = fake.NewClientBuilder().WithScheme(scheme).WithObjects(source, target).
-			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).Build()
+			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).
+			WithInterceptorFuncs(interceptor.Funcs{
+				Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+					if updateFailure != nil {
+						return updateFailure
+					}
+					return c.Update(ctx, obj, opts...)
+				},
+			}).Build()
 		log := logr.Discard()
 		builder := podnetworkchaosmanager.NewBuilder(podnetworkchaosmanager.Params{
 			Logger: log, Client: kube, Reader: kube, Scheme: scheme,
@@ -167,6 +179,12 @@ var _ = Describe("Traffic control rules", func() {
 		Expect(err).To(HaveOccurred())
 		Expect(phase).To(Equal(waitForApplySync))
 
+		updateFailure = errors.New("cannot withdraw rule")
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateFailure))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateFailure = nil
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
 		records[0].Phase = waitForRecoverSync
 		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())

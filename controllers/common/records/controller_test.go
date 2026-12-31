@@ -17,6 +17,7 @@ package records
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -73,7 +74,7 @@ func TestReconcilePassesContext(t *testing.T) {
 		{Recover, v1alpha1.StoppedPhase, "Not Injected/Wait"},
 		{Recover, v1alpha1.StoppedPhase, v1alpha1.Injected},
 	} {
-		t.Run(string(tc.operation), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/%s/%s", tc.desired, tc.phase, tc.operation), func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			if err := v1alpha1.AddToScheme(scheme); err != nil {
 				t.Fatal(err)

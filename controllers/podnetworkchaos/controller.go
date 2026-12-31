@@ -123,16 +123,17 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, nil
 	}
 
-	if !r.AllowHostNetworkTesting {
-		if pod.Spec.HostNetwork {
-			err = errors.Errorf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)
-			r.Log.Error(err, "fail to inject network chaos")
-			r.Recorder.Event(obj, recorder.Failed{
-				Activity: "inject network chaos",
-				Err:      err.Error(),
-			})
+	if !r.AllowHostNetworkTesting && pod.Spec.HostNetwork {
+		if len(obj.Spec.IPSets) == 0 && len(obj.Spec.Iptables) == 0 && len(obj.Spec.TrafficControls) == 0 {
 			return ctrl.Result{}, nil
 		}
+		err = errors.Errorf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)
+		r.Log.Error(err, "fail to inject network chaos")
+		r.Recorder.Event(obj, recorder.Failed{
+			Activity: "inject network chaos",
+			Err:      err.Error(),
+		})
+		return ctrl.Result{}, nil
 	}
 
 	pbClient, err := r.ChaosDaemonClientBuilder.Build(ctx, pod, &types.NamespacedName{
