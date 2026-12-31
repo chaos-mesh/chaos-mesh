@@ -79,6 +79,42 @@ var _ = Describe("Traffic control rules", func() {
 		}
 	})
 
+	DescribeTable("withdraws an unconfirmed rule on stop", func(failedMessage string) {
+		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+		for _, index := range []int{0} {
+			Expect(impl.Apply(ctx, index, records, chaos)).To(Equal(waitForApplySync))
+			record := records[index]
+			record.Phase = waitForApplySync
+			key := []client.ObjectKey{sourceKey, targetKey}[index]
+			child := &v1alpha1.PodNetworkChaos{}
+			Expect(kube.Get(ctx, key, child)).To(Succeed())
+			Expect(child.Spec.TrafficControls).NotTo(BeEmpty())
+			otherRule := child.Spec.TrafficControls[0]
+			otherRule.Source = "test/other"
+			child.Spec.TrafficControls = append(child.Spec.TrafficControls, otherRule)
+			child.Generation = 1
+			Expect(kube.Update(ctx, child)).To(Succeed())
+			child.Status.FailedMessage = failedMessage
+			Expect(kube.Status().Update(ctx, child)).To(Succeed())
+			chaos.Status.Instances[record.Id] = child.Generation
+
+			Expect(impl.Apply(ctx, index, records, chaos)).To(Equal(waitForRecoverSync))
+			record.Phase = waitForRecoverSync
+			Expect(kube.Get(ctx, key, child)).To(Succeed())
+			Expect(child.Spec.TrafficControls).To(ConsistOf(otherRule))
+
+			child.Status.FailedMessage = ""
+			Expect(kube.Status().Update(ctx, child)).To(Succeed())
+			Expect(impl.Recover(ctx, index, records, chaos)).To(Equal(waitForRecoverSync))
+			child.Status.ObservedGeneration = child.Generation
+			Expect(kube.Status().Update(ctx, child)).To(Succeed())
+			Expect(impl.Recover(ctx, index, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		}
+	},
+		Entry("after injection failed", "daemon rejected network rule"),
+		Entry("while injection is pending", ""),
+	)
+
 	It("uses the source device and its peer filter for outbound changes", func() {
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
 		Expect(impl.Apply(ctx, 1, records, chaos)).To(Equal(v1alpha1.Injected))
