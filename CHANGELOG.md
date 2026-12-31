@@ -15,6 +15,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
+- Upgrade chaos-tproxy to v0.7.0 for native nftables interception and recovery fixes. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Default Schedule concurrency to `Forbid` and require positive `startingDeadlineSeconds` when specified. [#5360](https://github.com/chaos-mesh/chaos-mesh/pull/5360), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Replace PhysicalMachineChaos `stress-mem.options` with a fixed total `size` and optional `workers` and `time`. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
@@ -38,6 +39,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 - Keep NetworkChaos partitions from blocking traffic between target Pods and external targets. [#5398](https://github.com/chaos-mesh/chaos-mesh/pull/5398)
 - Allow IOChaos experiments to be paused or deleted after injection fails or stalls. [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396)
+- Allow paused or deleted HTTPChaos experiments to withdraw pending rules after injection failures. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Keep HTTPChaos active across container restarts and release proxies when Pods disappear. [#5392](https://github.com/chaos-mesh/chaos-mesh/pull/5392)
 - Report the actual error when updating finalizers fails. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Preserve explicit zero and false values in Dashboard experiments, schedules and workflows. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)

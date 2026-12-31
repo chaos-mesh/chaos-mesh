@@ -74,14 +74,20 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 			return waitForApplySync, err
 		}
 
-		if podhttpchaos.Status.FailedMessage != "" {
-			return waitForApplySync, errors.New(podhttpchaos.Status.FailedMessage)
-		}
-
-		if podhttpchaos.Status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
+		status := podhttpchaos.Status
+		if status.FailedMessage == "" && status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
 			return v1alpha1.Injected, nil
 		}
 
+		// Records still calls Apply for a pending injection on stop. Withdraw the
+		// rule and wait for recovery instead of requiring injection to succeed.
+		if httpchaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase {
+			return impl.Recover(ctx, index, records, obj)
+		}
+
+		if status.FailedMessage != "" {
+			return waitForApplySync, errors.New(status.FailedMessage)
+		}
 		return waitForApplySync, nil
 	}
 
@@ -133,8 +139,6 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
-
 	httpchaos := obj.(*v1alpha1.HTTPChaos)
 	if httpchaos.Status.Instances == nil {
 		httpchaos.Status.Instances = make(map[string]int64)
@@ -178,7 +182,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 
 	podId, err := controller.ParseNamespacedName(records[index].Id)
 	if err != nil {
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 	var pod v1.Pod
 	err = impl.Client.Get(ctx, podId, &pod)
@@ -187,7 +191,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		if k8sError.IsNotFound(err) {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := httpchaos.Namespace + "/" + httpchaos.Name
@@ -207,7 +211,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	// Now modify the custom status and phase
