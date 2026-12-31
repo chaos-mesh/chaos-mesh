@@ -8,14 +8,14 @@ export const actions = [],
     {
       field: 'select',
       label: 'abort',
-      value: false,
+      value: '',
       items: [true, false],
       helperText: 'Optional. Abort is a rule to abort a http session.',
     },
     {
       field: 'number',
       label: 'code',
-      value: 0,
+      value: '',
       helperText: 'Optional. Code is a rule to select target by http status code in response.',
     },
     {
@@ -79,7 +79,7 @@ export const actions = [],
     {
       field: 'number',
       label: 'port',
-      value: 0,
+      value: '',
       helperText: 'Port represents the target port to be proxy of.',
     },
     {
@@ -101,7 +101,7 @@ export const actions = [],
         {
           field: 'number',
           label: 'code',
-          value: 0,
+          value: '',
           helperText: 'Optional. Code is a rule to replace http status code in response.',
         },
         {

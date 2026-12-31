@@ -12,26 +12,26 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
         {
           field: 'number',
           label: 'buffer',
-          value: 0,
+          value: '',
           helperText: 'Buffer is the maximum amount of bytes that tokens can be available for instantaneously.',
         },
         {
           field: 'number',
           label: 'limit',
-          value: 0,
+          value: '',
           helperText: 'Limit is the number of bytes that can be queued waiting for tokens to become available.',
         },
         {
           field: 'number',
           label: 'minburst',
-          value: 0,
+          value: '',
           helperText:
             'Optional. Minburst specifies the size of the peakrate bucket. For perfect accuracy, should be set to the MTU of the interface.  If a peakrate is needed, but some burstiness is acceptable, this size can be raised. A 3000 byte minburst allows around 3mbit/s of peakrate, given 1000 byte packets.',
         },
         {
           field: 'number',
           label: 'peakrate',
-          value: 0,
+          value: '',
           helperText:
             'Optional. Peakrate is the maximum depletion rate of the bucket. The peakrate does not need to be set, it is only necessary if perfect millisecond timescale shaping is required.',
         },
@@ -99,7 +99,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
             {
               field: 'number',
               label: 'gap',
-              value: 0,
+              value: '',
               helperText: '',
             },
             {

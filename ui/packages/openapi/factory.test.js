@@ -14,8 +14,6 @@
  * limitations under the License.
  *
  */
-import ts from 'typescript'
-
 import { typeTextToFieldType, typeTextToInitialValue } from './factory.js'
 
 describe('openapi => factory', () => {
@@ -38,8 +36,8 @@ describe('openapi => factory', () => {
     expect(typeTextToInitialValue('string[][]').properties.length).toBe(0)
     expect(typeTextToInitialValue('{ [key: string]: string }').properties.length).toBe(0)
     expect(typeTextToInitialValue('{ [key: string]: string[] }').properties.length).toBe(0)
-    expect(typeTextToInitialValue('number').text).toBe('0')
-    expect(typeTextToInitialValue('boolean').kind).toBe(ts.SyntaxKind.FalseKeyword)
+    expect(typeTextToInitialValue('number').text).toBe('')
+    expect(typeTextToInitialValue('boolean').text).toBe('')
     expect(() => typeTextToInitialValue('other')).toThrowError()
   })
 })

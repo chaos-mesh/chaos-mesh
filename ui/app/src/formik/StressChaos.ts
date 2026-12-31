@@ -36,7 +36,7 @@ export const actions = [],
             {
               field: 'number',
               label: 'load',
-              value: 0,
+              value: '',
               helperText:
                 'Optional. Load specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.',
             },
@@ -49,7 +49,7 @@ export const actions = [],
             {
               field: 'number',
               label: 'workers',
-              value: 0,
+              value: '',
               helperText:
                 'Workers specifies N workers to apply the stressor. Maximum 8192 workers can run by stress-ng',
             },
@@ -62,7 +62,7 @@ export const actions = [],
             {
               field: 'number',
               label: 'oomScoreAdj',
-              value: 0,
+              value: '',
               helperText:
                 'Optional. OOMScoreAdj adjusts how likely the Linux out-of-memory (OOM) killer is to select the memStress process. Higher values make memStress more likely to be killed, and lower values make it less likely. The default value of 0 uses the inherited adjustment. See https://docs.kernel.org/filesystems/proc.html#proc-pid-oom-adj-proc-pid-oom-score-adj-adjust-the-oom-killer-score for details.',
             },
@@ -83,7 +83,7 @@ export const actions = [],
             {
               field: 'number',
               label: 'workers',
-              value: 0,
+              value: '',
               helperText:
                 'Workers specifies N workers to apply the stressor. Maximum 8192 workers can run by stress-ng',
             },

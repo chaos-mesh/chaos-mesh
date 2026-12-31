@@ -109,9 +109,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
         if (d.field === 'ref') {
           acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
         } else {
-          const unset =
-            kind === 'PhysicalMachineChaos' && ((d.field === 'number' && !d.value) || d.label === 'flushConfig')
-          acc[formFieldName(kind, d.label)] = unset ? '' : d.value
+          acc[formFieldName(kind, d.label)] = d.value
         }
 
         return acc
@@ -168,7 +166,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   ): any[] => {
     const { values, errors, touched, setFieldValue } = props
 
-    return form.map(({ field, label, value, items, helperText, children, multiple }) => {
+    return form.map(({ field, label, items, helperText, children, multiple }) => {
       let _label = formFieldName(kind, label)
       const error = getIn(errors, _label)
       const touch = getIn(touched, _label)
@@ -211,12 +209,12 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               key={_label}
               name={_label}
               label={label}
-              {...(defaultSave ? { value: getIn(values, _label) ?? '' } : { defaultValue: value })}
-              displayEmpty={defaultSave}
+              value={getIn(values, _label) ?? ''}
+              displayEmpty
               helperText={errorAndTouch ? error : helperText}
               error={errorAndTouch}
             >
-              {defaultSave && <MenuItem value="">Default (true)</MenuItem>}
+              <MenuItem value="">{defaultSave ? 'Default (true)' : 'Unset'}</MenuItem>
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
                   {option.toString()}

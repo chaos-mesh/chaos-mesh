@@ -54,16 +54,15 @@ export function typeTextToFieldType(type) {
  * Convert typescript internal type to form field's intial value.
  *
  * @param {string} type
- * @return {ts.StringLiteral|ts.ArrayLiteralExpression|ts.ObjectLiteralExpression|ts.NumericLiteral|null}
+ * @return {ts.StringLiteral|ts.ArrayLiteralExpression|ts.ObjectLiteralExpression}
  */
 export function typeTextToInitialValue(type) {
   switch (type) {
     case 'string':
-      return factory.createStringLiteral('')
     case 'number':
-      return factory.createNumericLiteral(0)
     case 'boolean':
-      return factory.createFalse()
+      // A blank control is unset. Zero and false are explicit user input.
+      return factory.createStringLiteral('')
     case 'string[]':
     case 'number[]':
       return factory.createArrayLiteralExpression()
