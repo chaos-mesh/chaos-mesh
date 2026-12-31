@@ -197,4 +197,50 @@ var _ = Describe("Partition rules", func() {
 			Expect(phase).To(Equal(expected))
 		}
 	})
+
+	DescribeTable("clears only this experiment without waiting for a terminal Pod", func(phase corev1.PodPhase, shared bool) {
+		child := &v1alpha1.PodNetworkChaos{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: sourceKey.Name}}
+		if shared {
+			child.Spec.Iptables = []v1alpha1.RawIptables{{RawRuleSource: v1alpha1.RawRuleSource{Source: "test/other"}}}
+		}
+		remaining := child.Spec.Iptables
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		pod := &corev1.Pod{}
+		Expect(kube.Get(ctx, sourceKey, pod)).To(Succeed())
+		pod.Status.Phase = phase
+		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
+
+		records[0].Phase = v1alpha1.Injected
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.IPSets).To(BeEmpty())
+		Expect(child.Spec.Iptables).To(ConsistOf(remaining))
+	},
+		Entry("succeeded", corev1.PodSucceeded, false),
+		Entry("failed", corev1.PodFailed, false),
+		Entry("succeeded with shared rules", corev1.PodSucceeded, true),
+		Entry("failed with shared rules", corev1.PodFailed, true),
+	)
+
+	DescribeTable("ignores stale daemon failures after the Pod exits", func(phase corev1.PodPhase) {
+		child := &v1alpha1.PodNetworkChaos{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: sourceKey.Name}}
+		child.Status.FailedMessage = "container is not running"
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		records[0].Phase = waitForRecoverSync
+		got, err := impl.Recover(ctx, 0, records, chaos)
+		Expect(got).To(Equal(waitForRecoverSync))
+		Expect(err).To(MatchError(child.Status.FailedMessage))
+
+		pod := &corev1.Pod{}
+		Expect(kube.Get(ctx, sourceKey, pod)).To(Succeed())
+		pod.Status.Phase = phase
+		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(kube.Delete(ctx, pod)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	},
+		Entry("succeeded", corev1.PodSucceeded),
+		Entry("failed", corev1.PodFailed),
+	)
 })

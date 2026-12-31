@@ -17,6 +17,8 @@ package chaosdaemon
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,6 +28,7 @@ import (
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	pb "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 )
 
@@ -63,6 +66,19 @@ func setupTestResolvConf(t *testing.T, content string) (rootDir, resolvPath, bac
 	backupPath = resolvPath + ".chaos.bak"
 	g.Expect(os.WriteFile(resolvPath, []byte(content), 0o644)).To(Succeed())
 	return rootDir, resolvPath, backupPath
+}
+
+func TestSetDNSServerContainerLookup(t *testing.T) {
+	g := NewWithT(t)
+	runtime := &httpChaosRuntimeClientStub{}
+	server := &DaemonServer{crClient: runtime, rootLogger: logr.Discard()}
+	for _, cause := range []error{crerrors.ErrContainerNotFound, crerrors.ErrContainerNotRunning} {
+		runtime.containerErr = fmt.Errorf("inspect: %w", cause)
+		g.Expect(server.SetDNSServer(t.Context(), &pb.SetDNSServerRequest{})).NotTo(BeNil())
+		g.Expect(server.SetDNSServer(t.Context(), &pb.SetDNSServerRequest{Enable: true})).Error().To(MatchError(cause))
+	}
+	runtime.containerErr = errors.New("runtime unavailable")
+	g.Expect(server.SetDNSServer(t.Context(), &pb.SetDNSServerRequest{})).Error().To(MatchError(runtime.containerErr))
 }
 
 func Test_SetDNSServer_Enable(t *testing.T) {

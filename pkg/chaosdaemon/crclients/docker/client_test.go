@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	dockerclient "github.com/moby/moby/client"
 	. "github.com/onsi/ginkgo/v2"
@@ -49,6 +50,19 @@ func (s *sandboxClient) ContainerList(_ context.Context, opts dockerclient.Conta
 	return dockerclient.ContainerListResult{Items: s.items}, nil
 }
 
+func (s *sandboxClient) ContainerInspect(_ context.Context, id string, _ dockerclient.ContainerInspectOptions) (dockerclient.ContainerInspectResult, error) {
+	switch id {
+	case "gone":
+		return dockerclient.ContainerInspectResult{}, errdefs.ErrNotFound
+	case "stopped":
+		return dockerclient.ContainerInspectResult{Container: container.InspectResponse{State: &container.State{}}}, nil
+	case "running":
+		return dockerclient.ContainerInspectResult{Container: container.InspectResponse{State: &container.State{Pid: 42}}}, nil
+	default:
+		return dockerclient.ContainerInspectResult{}, errors.New("inspection failed")
+	}
+}
+
 var _ = Describe("docker client", func() {
 	It("finds only the running sandbox of the requested Pod", func() {
 		m := &sandboxClient{items: []container.Summary{
@@ -57,8 +71,26 @@ var _ = Describe("docker client", func() {
 		}}
 		c := Client{client: m}
 		Expect(c.GetSandboxID(context.Background(), "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
-		m.items = append(m.items, container.Summary{ID: "sandbox", Labels: map[string]string{containerKindLabel: "podsandbox", "io.kubernetes.pod.uid": "pod"}})
-		Expect(c.GetSandboxID(context.Background(), "pod")).To(Equal("sandbox"))
+		Expect(c.GetSandboxPidFromPodUID(context.Background(), "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
+
+		labels := map[string]string{containerKindLabel: "podsandbox", "io.kubernetes.pod.uid": "pod"}
+		for _, id := range []string{"gone", "stopped", "running"} {
+			m.items = append(m.items, container.Summary{ID: id, Labels: labels})
+		}
+		Expect(c.GetSandboxID(context.Background(), "pod")).To(Equal("gone"))
+		Expect(c.GetSandboxPidFromPodUID(context.Background(), "pod")).To(Equal(uint32(42)))
+	})
+
+	It("propagates sandbox inspection failures", func(ctx SpecContext) {
+		c := Client{client: &sandboxClient{items: []container.Summary{
+			{ID: "inaccessible", Labels: map[string]string{containerKindLabel: "podsandbox", podUIDLabel: "pod"}},
+		}}}
+		Expect(c.GetSandboxPidFromPodUID(ctx, "pod")).Error().To(MatchError("inspection failed"))
+	})
+
+	It("treats a missing container state as stopped", func(ctx SpecContext) {
+		c := Client{client: &test.MockClient{}}
+		Expect(c.GetPidFromContainerID(ctx, "docker://target")).Error().To(MatchError(crerrors.ErrContainerNotRunning))
 	})
 
 	It("inspects, lists and kills a container", func(ctx SpecContext) {

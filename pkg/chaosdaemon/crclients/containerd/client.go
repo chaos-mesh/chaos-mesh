@@ -75,14 +75,24 @@ func (c Client) GetPidFromContainerID(ctx context.Context, containerID string) (
 		return 0, err
 	}
 	container, err := c.client.LoadContainer(ctx, id)
+	if errdefs.IsNotFound(err) {
+		return 0, fmt.Errorf("%w: %w", crerrors.ErrContainerNotFound, err)
+	}
 	if err != nil {
 		return 0, err
 	}
 	task, err := container.Task(ctx, nil)
+	if errdefs.IsNotFound(err) {
+		return 0, fmt.Errorf("%w: %w", crerrors.ErrContainerNotRunning, err)
+	}
 	if err != nil {
 		return 0, err
 	}
-	return task.Pid(), nil
+	pid := task.Pid()
+	if pid == 0 {
+		return 0, crerrors.ErrContainerNotRunning
+	}
+	return pid, nil
 }
 
 // ContainerKillByContainerID kills container according to container id

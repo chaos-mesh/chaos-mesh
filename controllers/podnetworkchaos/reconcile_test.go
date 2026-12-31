@@ -161,3 +161,39 @@ func TestPodNetworkReconcileRetriesAndClearsFailure(t *testing.T) {
 	g.Expect(daemon.calls).To(BeEmpty())
 	g.Expect(updates).To(Equal(5))
 }
+
+func TestPodNetworkReconcileTerminalPod(t *testing.T) {
+	for _, phase := range []corev1.PodPhase{corev1.PodSucceeded, corev1.PodFailed} {
+		t.Run(string(phase), func(t *testing.T) {
+			g := NewWithT(t)
+			scheme := runtime.NewScheme()
+			g.Expect(corev1.AddToScheme(scheme)).To(Succeed())
+			g.Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
+			meta := metav1.ObjectMeta{Namespace: "fixtures", Name: "target"}
+			pod := &corev1.Pod{ObjectMeta: meta, Status: corev1.PodStatus{
+				Phase: phase, ContainerStatuses: []corev1.ContainerStatus{{ContainerID: "containerd://target"}},
+			}}
+			chaos := &v1alpha1.PodNetworkChaos{ObjectMeta: meta}
+			chaos.Generation = 2
+			chaos.Status.FailedMessage = "container is not running"
+			kube := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(chaos).WithObjects(chaos, pod).Build()
+			daemon := &recordingNetworkClient{}
+			cleanup := mock.With("MockChaosDaemonClient", daemon)
+			t.Cleanup(func() { g.Expect(cleanup()).To(Succeed()) })
+			r := &Reconciler{Client: kube, Recorder: recorder.NewDebugRecorder(), Log: logr.Discard(), ChaosDaemonClientBuilder: &chaosdaemon.ClientBuilder{Reader: kube}}
+			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(chaos)}
+			ctx := t.Context()
+			g.Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{}))
+			g.Expect(daemon.calls).To(BeEmpty())
+			g.Expect(kube.Get(ctx, req.NamespacedName, chaos)).To(Succeed())
+			g.Expect(chaos.Status.ObservedGeneration).To(Equal(chaos.Generation))
+			g.Expect(chaos.Status.FailedMessage).To(BeEmpty())
+
+			chaos.Generation++
+			chaos.Spec.IPSets = []v1alpha1.RawIPSet{{Name: "other", IPSetType: v1alpha1.NetIPSet}}
+			g.Expect(kube.Update(ctx, chaos)).To(Succeed())
+			g.Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{}))
+			g.Expect(daemon.calls).To(Equal([]string{"ipsets", "iptables", "tc"}))
+		})
+	}
+}

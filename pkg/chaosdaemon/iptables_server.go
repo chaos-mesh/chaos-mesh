@@ -44,18 +44,13 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 	log := s.getLoggerFromContext(ctx)
 	log.Info("Set iptables chains", "request", req)
 
-	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
+	netNSPath, err := s.resolveNetworkNS(ctx, log, req.ContainerId, req.PodUid)
 	if err != nil {
-		log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
-
-		pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, req.PodUid)
-		if err != nil {
-			log.Error(err, "error while getting PID")
-			return nil, err
-		}
+		log.Error(err, "error resolving network namespace")
+		return nil, err
 	}
 
-	iptables := s.buildIptablesClient(ctx, req.EnterNS, pid)
+	iptables := s.buildIptablesClient(ctx, req.EnterNS, netNSPath)
 	if err := iptables.reconcileChains(log, req.Chains); err != nil {
 		log.Error(err, "error while reconciling iptables chains")
 		return nil, err
@@ -65,10 +60,10 @@ func (s *DaemonServer) SetIptablesChains(ctx context.Context, req *pb.IptablesCh
 }
 
 type iptablesClient struct {
-	ctx     context.Context
-	enterNS bool
-	pid     uint32
-	mode    IPTablesMode
+	ctx       context.Context
+	enterNS   bool
+	netNSPath string
+	mode      IPTablesMode
 }
 
 type iptablesChain struct {
@@ -76,8 +71,8 @@ type iptablesChain struct {
 	Rules []string
 }
 
-func (s *DaemonServer) buildIptablesClient(ctx context.Context, enterNS bool, pid uint32) iptablesClient {
-	return iptablesClient{ctx: ctx, enterNS: enterNS, pid: pid, mode: s.iptablesMode}
+func (s *DaemonServer) buildIptablesClient(ctx context.Context, enterNS bool, netNSPath string) iptablesClient {
+	return iptablesClient{ctx: ctx, enterNS: enterNS, netNSPath: netNSPath, mode: s.iptablesMode}
 }
 
 func isFirewallFamilyUnavailable(out []byte, err error) bool {
@@ -93,23 +88,22 @@ func isFirewallFamilyUnavailable(out []byte, err error) bool {
 	return false
 }
 
-// probeFamily checks whether the filter table for version is usable.
-// It returns (unavailErr, nil) when the kernel/binary does not support that family,
-// and (nil, fatalErr) for unexpected probe errors such as permission failures.
-func (iptables *iptablesClient) probeFamily(version pb.IpVersion) (unavailErr error, fatalErr error) {
+// probeFamily returns the current filter rules or distinguishes an unavailable
+// family from an unexpected error such as a permission failure.
+func (iptables *iptablesClient) probeFamily(version pb.IpVersion) (rules []byte, unavailErr, fatalErr error) {
 	if version != pb.IpVersion_IPv4 && version != pb.IpVersion_IPv6 {
-		return nil, errors.Errorf("unknown ip version %d", version)
+		return nil, nil, errors.Errorf("unknown ip version %d", version)
 	}
 	ipv6 := version == pb.IpVersion_IPv6
 	out, err := iptables.run(ipv6, "-t", "filter", "-S")
 	if err == nil {
-		return nil, nil
+		return out, nil, nil
 	}
 	wrapped := util.EncodeOutputToError(out, err)
 	if !isFirewallFamilyUnavailable(out, err) {
-		return nil, wrapped
+		return nil, nil, wrapped
 	}
-	return wrapped, nil
+	return nil, wrapped, nil
 }
 
 func (iptables *iptablesClient) reconcileChains(log logr.Logger, chains []*pb.Chain) error {
@@ -120,15 +114,17 @@ func (iptables *iptablesClient) reconcileChains(log logr.Logger, chains []*pb.Ch
 	}
 
 	versions := []pb.IpVersion{pb.IpVersion_IPv4, pb.IpVersion_IPv6}
+	rules := make(map[pb.IpVersion][]byte)
 	unavailable := make(map[pb.IpVersion]error)
 	for _, version := range versions {
-		unavailErr, fatalErr := iptables.probeFamily(version)
+		out, unavailErr, fatalErr := iptables.probeFamily(version)
 		if fatalErr != nil {
 			return fatalErr
 		}
 		if unavailErr != nil {
 			unavailable[version] = unavailErr
 		}
+		rules[version] = out
 	}
 
 	for _, chain := range chains {
@@ -145,7 +141,7 @@ func (iptables *iptablesClient) reconcileChains(log logr.Logger, chains []*pb.Ch
 		ipv6 := version == pb.IpVersion_IPv6
 		iptables.removeChaosChainsFromBackend(log, ipv6, iptables.mode.other())
 		if unavailable[version] == nil {
-			if err := iptables.initializeEnv(ipv6); err != nil {
+			if err := iptables.initializeEnv(ipv6, rules[version]); err != nil {
 				return err
 			}
 		}
@@ -273,7 +269,7 @@ func (iptables *iptablesClient) setIptablesChain(chain *pb.Chain) error {
 	}
 
 	ipv6 := chain.IpVersion == pb.IpVersion_IPv6
-	if err := iptables.createNewChain(ipv6, &iptablesChain{
+	if err := iptables.replaceChain(ipv6, &iptablesChain{
 		Name:  chain.Name,
 		Rules: rules,
 	}); err != nil {
@@ -358,14 +354,54 @@ func buildIptablesRules(chain *pb.Chain) ([]string, error) {
 	return rules, nil
 }
 
-func (iptables *iptablesClient) initializeEnv(ipv6 bool) error {
-	for _, direction := range []string{"INPUT", "OUTPUT"} {
-		chainName := chaosChainName(ipv6, direction)
-		if err := iptables.createNewChain(ipv6, &iptablesChain{Name: chainName}); err != nil {
-			return err
+// Inspect only exact chain names and unconditional jumps in iptables -S output.
+func inspectRootChain(rules []byte, direction, name string) (exists, hasRules, linked bool) {
+	declaration := []byte("-N " + name)
+	prefix := []byte("-A " + name + " ")
+	jump := []byte("-A " + direction + " -j " + name)
+	for raw := range bytes.Lines(rules) {
+		line := bytes.TrimSpace(raw)
+		switch {
+		case bytes.Equal(line, declaration):
+			exists = true
+		case bytes.HasPrefix(line, prefix):
+			hasRules = true
+		case bytes.Equal(line, jump):
+			linked = true
 		}
-		if err := iptables.ensureRule(ipv6, &iptablesChain{Name: direction}, "-A "+direction+" -j "+chainName); err != nil {
-			return err
+	}
+	return
+}
+
+// Reuse this reconciliation's filter listing. Even with no partition rules,
+// filtered traffic control needs the OUTPUT chain and its jump.
+func (iptables *iptablesClient) initializeEnv(ipv6 bool, rules []byte) error {
+	for _, direction := range []string{"INPUT", "OUTPUT"} {
+		name := chaosChainName(ipv6, direction)
+		exists, hasRules, linked := inspectRootChain(rules, direction, name)
+		if !exists {
+			created, err := iptables.createChain(ipv6, name)
+			if err != nil {
+				return err
+			}
+			if !created {
+				// Another writer created the chain after the probe.
+				rules, err = iptables.run(ipv6, "-t", "filter", "-S")
+				if err != nil {
+					return util.EncodeOutputToError(rules, err)
+				}
+				_, hasRules, linked = inspectRootChain(rules, direction, name)
+			}
+		}
+		if hasRules {
+			if err := iptables.flushIptablesChain(ipv6, name); err != nil {
+				return err
+			}
+		}
+		if !linked {
+			if out, err := iptables.run(ipv6, "-A", direction, "-j", name); err != nil {
+				return util.EncodeOutputToError(out, err)
+			}
 		}
 	}
 	return nil
@@ -383,33 +419,37 @@ func chaosChainName(ipv6 bool, direction string) string {
 func (iptables *iptablesClient) command(name string, args ...string) *bpm.ManagedCommand {
 	processBuilder := bpm.DefaultProcessBuilder(name, args...).SetContext(iptables.ctx)
 	if iptables.enterNS {
-		processBuilder = processBuilder.SetNS(iptables.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(iptables.netNSPath, bpm.NetNS)
 	}
 	return processBuilder.Build(iptables.ctx)
 }
 
 func (iptables *iptablesClient) run(ipv6 bool, args ...string) ([]byte, error) {
-	return iptables.command(iptables.mode.iptablesBinary(ipv6), append([]string{"-w"}, args...)...).CombinedOutput()
-}
-
-// createNewChain will cover existing chain
-func (iptables *iptablesClient) createNewChain(ipv6 bool, chain *iptablesChain) error {
-	out, err := iptables.run(ipv6, "-N", chain.Name)
-
-	if (err == nil && len(out) == 0) ||
-		(err != nil && strings.Contains(string(out), iptablesChainAlreadyExistErr)) {
-		return iptables.deleteAndWriteRules(ipv6, chain)
+	// Keep warnings from the other backend out of successful rule listings.
+	out, err := iptables.command(iptables.mode.iptablesBinary(ipv6), append([]string{"-w"}, args...)...).Output()
+	if exit, ok := err.(*exec.ExitError); ok {
+		out = append(out, exit.Stderr...)
 	}
-
-	return util.EncodeOutputToError(out, err)
+	return out, err
 }
 
-// deleteAndWriteRules will remove all existing function in the chain
-// and replace with the new settings
-func (iptables *iptablesClient) deleteAndWriteRules(ipv6 bool, chain *iptablesChain) error {
+// createChain reports whether this call created the chain.
+func (iptables *iptablesClient) createChain(ipv6 bool, name string) (bool, error) {
+	out, err := iptables.run(ipv6, "-N", name)
+	if err == nil {
+		return true, nil
+	}
+	if strings.Contains(string(out), iptablesChainAlreadyExistErr) {
+		return false, nil
+	}
+	return false, util.EncodeOutputToError(out, err)
+}
 
-	// This chain should already exist
-	if err := iptables.flushIptablesChain(ipv6, chain); err != nil {
+func (iptables *iptablesClient) replaceChain(ipv6 bool, chain *iptablesChain) error {
+	if _, err := iptables.createChain(ipv6, chain.Name); err != nil {
+		return err
+	}
+	if err := iptables.flushIptablesChain(ipv6, chain.Name); err != nil {
 		return err
 	}
 
@@ -442,8 +482,8 @@ func (iptables *iptablesClient) ensureRule(ipv6 bool, chain *iptablesChain, rule
 	return nil
 }
 
-func (iptables *iptablesClient) flushIptablesChain(ipv6 bool, chain *iptablesChain) error {
-	out, err := iptables.run(ipv6, "-F", chain.Name)
+func (iptables *iptablesClient) flushIptablesChain(ipv6 bool, name string) error {
+	out, err := iptables.run(ipv6, "-F", name)
 	if err != nil {
 		return util.EncodeOutputToError(out, err)
 	}

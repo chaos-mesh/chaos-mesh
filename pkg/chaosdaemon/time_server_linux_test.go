@@ -27,6 +27,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tasks"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
@@ -124,6 +125,44 @@ func TestTimeOffsetOverlappingExperiments(t *testing.T) {
 	g.Expect(image.recovered).To(HaveLen(4))
 	g.Expect(image.recovered[2:]).To(Equal(image.attached[:2]))
 	g.Expect(server.timeChaosServer.manager.GetUIDsWithPID(id)).To(BeEmpty())
+}
+
+func TestRecoverTimeOffsetAfterContainerExit(t *testing.T) {
+	g := NewWithT(t)
+	ctx := t.Context()
+	runtime := &httpChaosRuntimeClientStub{containerPID: 5000000}
+	server := NewDaemonServerWithCRClient(runtime, nil, logr.Discard())
+	t.Cleanup(func() { server.backgroundProcessManager.Shutdown(context.Background()) })
+	image := &timeImageFixture{}
+	cleanup := mock.With("MockTimeSkewProcessImage", image)
+	t.Cleanup(func() { g.Expect(cleanup()).To(Succeed()) })
+
+	target := tasks.PodContainerName("ns/pod/app")
+	req := &pb.TimeRequest{ContainerId: "containerd://fixture", PodContainerName: string(target), Sec: 1, Uid: "first"}
+	g.Expect(server.SetTimeOffset(ctx, req)).NotTo(BeNil())
+	req.Uid = "second"
+	g.Expect(server.SetTimeOffset(ctx, req)).NotTo(BeNil())
+	image.attached = nil
+	ts := &server.timeChaosServer
+
+	runtime.containerErr = crerrors.ErrContainerNotRunning
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	g.Expect(server.RecoverTimeOffset(canceled, req)).Error().To(MatchError(context.Canceled))
+	g.Expect(ts.manager.GetUIDsWithPID(target)).To(HaveLen(2))
+	g.Expect(server.RecoverTimeOffset(ctx, req)).NotTo(BeNil())
+	g.Expect(ts.manager.GetUIDsWithPID(target)).To(ConsistOf(timeOffsetTaskID("first", target)))
+	g.Expect(ts.podContainerNameProcessMap.Read(target)).To(Equal(tasks.SysPID(runtime.containerPID)))
+
+	req.Uid = "first"
+	runtime.containerErr = crerrors.ErrContainerNotFound
+	g.Expect(server.RecoverTimeOffset(ctx, req)).NotTo(BeNil())
+	g.Expect(server.RecoverTimeOffset(ctx, req)).NotTo(BeNil())
+	g.Expect(ts.manager.GetUIDsWithPID(target)).To(BeEmpty())
+	g.Expect(ts.manager.GetTaskWithPID(target)).Error().To(HaveOccurred())
+	g.Expect(ts.podContainerNameProcessMap.Read(target)).Error().To(HaveOccurred())
+	g.Expect(image.attached).To(BeEmpty())
+	g.Expect(image.recovered).To(BeEmpty())
 }
 
 func TestTimeOffsetRetryAndMultipleContainers(t *testing.T) {

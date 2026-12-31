@@ -22,14 +22,20 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"path"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/pkg/errors"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	v1 "k8s.io/cri-api/pkg/apis/runtime/v1"
 
+	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
 	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 )
 
@@ -76,13 +82,22 @@ func (c Client) GetPidFromContainerID(ctx context.Context, containerID string) (
 		return 0, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, fmt.Errorf("%w: %s", crerrors.ErrContainerNotFound, id)
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return 0, fmt.Errorf("inspect container %s: HTTP %d", id, resp.StatusCode)
+	}
+
 	cInfo := make(map[string]any)
 	if err := json.NewDecoder(resp.Body).Decode(&cInfo); err != nil {
 		return 0, err
 	}
 
-	pid := cInfo["pid"]
-	if pid, ok := pid.(float64); ok {
+	if pid, ok := cInfo["pid"].(float64); ok {
+		if pid <= 0 {
+			return 0, crerrors.ErrContainerNotRunning
+		}
 		return uint32(pid), nil
 	}
 
@@ -130,8 +145,7 @@ func (c Client) GetLabelsFromContainerID(ctx context.Context, containerID string
 	return container.Status.Labels, nil
 }
 
-// GetSandboxID uses CRI metadata because CRI-O may omit the infra process.
-func (c Client) GetSandboxID(ctx context.Context, podUID string) (string, error) {
+func (c Client) sandboxIDs(ctx context.Context, podUID string) ([]string, error) {
 	result, err := c.runtimeClient.ListPodSandbox(ctx, &v1.ListPodSandboxRequest{
 		Filter: &v1.PodSandboxFilter{
 			State:         &v1.PodSandboxStateValue{State: v1.PodSandboxState_SANDBOX_READY},
@@ -139,19 +153,95 @@ func (c Client) GetSandboxID(ctx context.Context, podUID string) (string, error)
 		},
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	var ids []string
 	for _, item := range result.Items {
 		if item.GetMetadata().GetUid() == podUID && item.State == v1.PodSandboxState_SANDBOX_READY {
-			return item.Id, nil
+			ids = append(ids, item.Id)
 		}
 	}
-	return "", crerrors.ErrSandboxNotFound
+	return ids, nil
 }
 
-// GetSandboxPidFromPodUID is not supported for CRI-O runtime.
-func (c Client) GetSandboxPidFromPodUID(_ context.Context, _ string) (uint32, error) {
-	return 0, crerrors.ErrNotSupported
+// GetSandboxID uses CRI metadata because CRI-O may omit the infra process.
+func (c Client) GetSandboxID(ctx context.Context, podUID string) (string, error) {
+	ids, err := c.sandboxIDs(ctx, podUID)
+	if err != nil {
+		return "", err
+	}
+	if len(ids) == 0 {
+		return "", crerrors.ErrSandboxNotFound
+	}
+	return ids[0], nil
+}
+
+func (c Client) sandboxInfo(ctx context.Context, podUID string, allowPinned bool) (uint32, string, error) {
+	ids, err := c.sandboxIDs(ctx, podUID)
+	if err != nil {
+		return 0, "", err
+	}
+	lookupErr := crerrors.ErrSandboxNotFound
+	for _, id := range ids {
+		resp, err := c.runtimeClient.PodSandboxStatus(ctx, &v1.PodSandboxStatusRequest{PodSandboxId: id, Verbose: true})
+		if status.Code(err) == codes.NotFound {
+			continue
+		}
+		if err != nil {
+			return 0, "", err
+		}
+
+		var info struct {
+			PID         int `json:"pid"`
+			RuntimeSpec struct {
+				Linux struct {
+					Namespaces []struct {
+						Type string `json:"type"`
+						Path string `json:"path"`
+					} `json:"namespaces"`
+				} `json:"linux"`
+			} `json:"runtimeSpec"`
+		}
+		if err := json.Unmarshal([]byte(resp.GetInfo()["info"]), &info); err != nil {
+			return 0, "", err
+		}
+		if info.PID > 0 {
+			return uint32(info.PID), "", nil
+		}
+
+		// With drop_infra_ctr, CRI-O can pin the network namespace without an infra PID.
+		if !allowPinned {
+			lookupErr = crerrors.ErrNotSupported
+			continue
+		}
+		for _, ns := range info.RuntimeSpec.Linux.Namespaces {
+			if ns.Type == "network" && path.IsAbs(ns.Path) {
+				return 0, path.Clean(ns.Path), nil
+			}
+		}
+	}
+	return 0, "", lookupErr
+}
+
+// GetSandboxPidFromPodUID returns the infra PID when CRI-O keeps an infra container.
+func (c Client) GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error) {
+	pid, _, err := c.sandboxInfo(ctx, podUID, false)
+	return pid, err
+}
+
+// GetSandboxNetNSFromPodUID resolves the sandbox network namespace in the daemon's mount namespace.
+func (c Client) GetSandboxNetNSFromPodUID(ctx context.Context, podUID string) (string, error) {
+	pid, netNS, err := c.sandboxInfo(ctx, podUID, true)
+	if err != nil {
+		return "", err
+	}
+	if pid > 0 {
+		return bpm.GetNsPath(pid, bpm.NetNS), nil
+	}
+	if !strings.HasPrefix(netNS, bpm.DefaultProcPrefix+"/") {
+		netNS = filepath.Join(bpm.DefaultProcPrefix, "1", "root", netNS)
+	}
+	return netNS, nil
 }
 
 func buildRuntimeServiceClient(endpoint string) (v1.RuntimeServiceClient, error) {

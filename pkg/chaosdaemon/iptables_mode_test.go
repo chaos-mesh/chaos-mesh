@@ -230,6 +230,46 @@ COMMIT
 			}
 		})
 
+		const readyV4 = `-N CHAOS-INPUT
+-N CHAOS-OUTPUT
+-A INPUT -j CHAOS-INPUT
+-A OUTPUT -j CHAOS-OUTPUT
+`
+		readyV6 := strings.ReplaceAll(readyV4, "CHAOS-", "CHAOS6-")
+
+		DescribeTable("reconciling root chains without partition rules", func(ctx SpecContext, v4, v6 string, want []string) {
+			var changes []string
+			DeferCleanup(mock.With("MockProcessBuild", func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+				command := strings.Join(args[3:], " ")
+				switch command {
+				case "iptables-nft -w -t filter -S":
+					return daemonTestCommand(ctx, v4, false)
+				case "ip6tables-nft -w -t filter -S":
+					return daemonTestCommand(ctx, v6, false)
+				case "iptables-legacy-save", "ip6tables-legacy-save":
+				default:
+					changes = append(changes, command)
+				}
+				return daemonTestCommand(ctx, "", false)
+			}))
+			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
+
+			client := iptablesClient{ctx: ctx, enterNS: true, pid: 42, mode: IPTablesModeNFT}
+			Expect(client.reconcileChains(logr.Discard(), nil)).To(Succeed())
+			Expect(changes).To(ConsistOf(want))
+		},
+			Entry("leaves initialized empty chains alone", readyV4, readyV6, []string{}),
+			Entry("flushes stale partition and TC rules only from the affected roots",
+				readyV4+"-A CHAOS-INPUT -j INPUT-0\n", readyV6+"-A CHAOS6-OUTPUT -j TC-TABLES-0/6\n",
+				[]string{"iptables-nft -w -F CHAOS-INPUT", "ip6tables-nft -w -F CHAOS6-OUTPUT"}),
+			Entry("repairs a missing jump despite a similarly named chain",
+				strings.Replace(readyV4, "-j CHAOS-INPUT", "-j CHAOS-INPUT-OTHER", 1), readyV6,
+				[]string{"iptables-nft -w -A INPUT -j CHAOS-INPUT"}),
+			Entry("prepares a missing output chain for subsequent TC filters",
+				readyV4, "-N CHAOS6-INPUT\n-A INPUT -j CHAOS6-INPUT\n",
+				[]string{"ip6tables-nft -w -N CHAOS6-OUTPUT", "ip6tables-nft -w -A OUTPUT -j CHAOS6-OUTPUT"}),
+		)
+
 		It("uses the nft backend for both families and cleans stale legacy chains", func(ctx SpecContext) {
 			runtimeClient := &httpChaosRuntimeClientStub{containerPID: 42}
 			server := &DaemonServer{
@@ -297,7 +337,7 @@ COMMIT
 			}
 		})
 
-		It("ignores errors when the other backend is unavailable and handles nft chain-exists stderr", func(ctx SpecContext) {
+		It("refreshes the listing after a concurrent chain creation even if legacy is unavailable", func(ctx SpecContext) {
 			runtimeClient := &httpChaosRuntimeClientStub{containerPID: 42}
 			server := &DaemonServer{
 				crClient:     runtimeClient,
@@ -305,16 +345,23 @@ COMMIT
 				iptablesMode: IPTablesModeNFT,
 			}
 
+			var commands []string
+			var created bool
 			DeferCleanup(mock.With("MockProcessBuild", func(ctx context.Context, _ string, args ...string) *exec.Cmd {
 				command := strings.Join(args[3:], " ")
+				commands = append(commands, command)
 				switch command {
 				case "iptables-legacy-save":
 					return daemonTestCommand(ctx, "iptables-legacy-save: Table does not exist", true)
+				case "iptables-nft -w -t filter -S":
+					if created {
+						return daemonTestCommand(ctx, readyV4+"-A CHAOS-INPUT -j INPUT-0\n", false)
+					}
 				case "iptables-nft -w -N CHAOS-INPUT":
+					created = true
 					return daemonTestCommand(ctx, "iptables v1.8.9 (nf_tables): Chain already exists.", true)
-				default:
-					return daemonTestCommand(ctx, "", false)
 				}
+				return daemonTestCommand(ctx, "", false)
 			}))
 			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
 
@@ -325,6 +372,8 @@ COMMIT
 				EnterNS:     true,
 			})
 			Expect(err).NotTo(HaveOccurred())
+			Expect(commands).To(ContainElement("iptables-nft -w -F CHAOS-INPUT"))
+			Expect(commands).NotTo(ContainElement("iptables-nft -w -A INPUT -j CHAOS-INPUT"))
 		})
 	})
 })

@@ -40,15 +40,10 @@ func (s *DaemonServer) FlushIPSets(ctx context.Context, req *pb.IPSetsRequest) (
 	log := s.getLoggerFromContext(ctx)
 	log.Info("flush ipset", "request", req)
 
-	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
+	netNSPath, err := s.resolveNetworkNS(ctx, log, req.ContainerId, req.PodUid)
 	if err != nil {
-		log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
-
-		pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, req.PodUid)
-		if err != nil {
-			log.Error(err, "error while getting PID")
-			return nil, err
-		}
+		log.Error(err, "error resolving network namespace")
+		return nil, err
 	}
 
 	for _, ipset := range req.Ipsets {
@@ -61,7 +56,7 @@ func (s *DaemonServer) FlushIPSets(ctx context.Context, req *pb.IPSetsRequest) (
 		// It's a bad solution, only for the users who don't want to upgrade
 		// their linux version to 3.12 :(
 		s.IPSetLocker.Lock(ipset.Name)
-		err := flushIPSet(ctx, log, req.EnterNS, pid, ipset)
+		err := flushIPSet(ctx, log, req.EnterNS, netNSPath, ipset)
 		s.IPSetLocker.Unlock(ipset.Name)
 		if err != nil {
 			return nil, err
@@ -71,7 +66,7 @@ func (s *DaemonServer) FlushIPSets(ctx context.Context, req *pb.IPSetsRequest) (
 	return &empty.Empty{}, nil
 }
 
-func flushIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32, set *pb.IPSet) error {
+func flushIPSet(ctx context.Context, log logr.Logger, enterNS bool, netNSPath string, set *pb.IPSet) error {
 	name := set.Name
 
 	// If the IP set already exists, it will be renamed to this temp name.
@@ -95,24 +90,24 @@ func flushIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32, 
 
 	// IP sets can't be deleted if there are iptables rules referencing them.
 	// Therefore, we create new sets and swap them.
-	if err := createIPSet(ctx, log, enterNS, pid, tmpName, ipSetType); err != nil {
+	if err := createIPSet(ctx, log, enterNS, netNSPath, tmpName, ipSetType); err != nil {
 		return err
 	}
 
 	// Populate the IP set.
 	for _, value := range values {
-		if err := addToIPSet(ctx, log, enterNS, pid, tmpName, value); err != nil {
+		if err := addToIPSet(ctx, log, enterNS, netNSPath, tmpName, value); err != nil {
 			return err
 		}
 	}
 
 	// Finally, rename the IP set to target name.
-	err := renameIPSet(ctx, log, enterNS, pid, tmpName, name)
+	err := renameIPSet(ctx, log, enterNS, netNSPath, tmpName, name)
 
 	return err
 }
 
-func createIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32, name string, ipSetType v1alpha1.IPSetType) error {
+func createIPSet(ctx context.Context, log logr.Logger, enterNS bool, netNSPath, name string, ipSetType v1alpha1.IPSetType) error {
 	// ipset name cannot be longer than 31 bytes
 	if len(name) > 31 {
 		name = name[:31]
@@ -136,7 +131,7 @@ func createIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32,
 
 	processBuilder := bpm.DefaultProcessBuilder("ipset", args...).SetContext(ctx)
 	if enterNS {
-		processBuilder = processBuilder.SetNS(pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(netNSPath, bpm.NetNS)
 	}
 
 	cmd := processBuilder.Build(ctx)
@@ -152,7 +147,7 @@ func createIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32,
 
 		processBuilder = bpm.DefaultProcessBuilder("ipset", "flush", name).SetContext(ctx)
 		if enterNS {
-			processBuilder = processBuilder.SetNS(pid, bpm.NetNS)
+			processBuilder = processBuilder.SetNSPath(netNSPath, bpm.NetNS)
 		}
 
 		cmd = processBuilder.Build(ctx)
@@ -168,10 +163,10 @@ func createIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32,
 	return nil
 }
 
-func addToIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32, name string, value string) error {
+func addToIPSet(ctx context.Context, log logr.Logger, enterNS bool, netNSPath, name, value string) error {
 	processBuilder := bpm.DefaultProcessBuilder("ipset", "add", name, value).SetContext(ctx)
 	if enterNS {
-		processBuilder = processBuilder.SetNS(pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(ctx)
 	log.Info("add to ipset", "command", cmd.String())
@@ -188,10 +183,10 @@ func addToIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32, 
 	return nil
 }
 
-func renameIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32, oldName string, newName string) error {
+func renameIPSet(ctx context.Context, log logr.Logger, enterNS bool, netNSPath, oldName, newName string) error {
 	processBuilder := bpm.DefaultProcessBuilder("ipset", "rename", oldName, newName).SetContext(ctx)
 	if enterNS {
-		processBuilder = processBuilder.SetNS(pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(netNSPath, bpm.NetNS)
 	}
 
 	cmd := processBuilder.Build(ctx)
@@ -208,7 +203,7 @@ func renameIPSet(ctx context.Context, log logr.Logger, enterNS bool, pid uint32,
 		// swap the old ipset and the new ipset if the new ipset already exist.
 		processBuilder = bpm.DefaultProcessBuilder("ipset", "swap", oldName, newName).SetContext(ctx)
 		if enterNS {
-			processBuilder = processBuilder.SetNS(pid, bpm.NetNS)
+			processBuilder = processBuilder.SetNSPath(netNSPath, bpm.NetNS)
 		}
 		cmd := processBuilder.Build(ctx)
 		log.Info("swap ipset", "command", cmd.String())
