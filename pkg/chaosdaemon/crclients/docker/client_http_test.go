@@ -18,6 +18,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/containerd/errdefs"
+
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 )
 
 func TestDockerHTTP(t *testing.T) {
@@ -123,10 +128,10 @@ func TestDockerHTTP(t *testing.T) {
 			if err := c.ContainerKillByContainerID(ctx, "docker://running"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := c.GetPidFromContainerID(ctx, "docker://stopped"); err == nil || !strings.Contains(err.Error(), "container is not running") {
+			if _, err := c.GetPidFromContainerID(ctx, "docker://stopped"); !errors.Is(err, crerrors.ErrContainerNotRunning) || !strings.Contains(err.Error(), "container is not running") {
 				t.Fatalf("stopped container error = %v", err)
 			}
-			if _, err := c.GetPidFromContainerID(ctx, "docker://missing"); err == nil || !strings.Contains(err.Error(), "No such container: missing") {
+			if _, err := c.GetPidFromContainerID(ctx, "docker://missing"); !errors.Is(err, crerrors.ErrContainerNotFound) || !errdefs.IsNotFound(err) || !strings.Contains(err.Error(), "No such container: missing") {
 				t.Fatalf("missing container error = %v", err)
 			}
 		})

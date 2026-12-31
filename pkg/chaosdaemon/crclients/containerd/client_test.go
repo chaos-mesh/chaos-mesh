@@ -18,6 +18,7 @@ package containerd
 import (
 	"testing"
 
+	"github.com/containerd/errdefs"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
@@ -47,6 +48,24 @@ var _ = Describe("containerd client", func() {
 		Expect(c.GetLabelsFromContainerID(ctx, containerID)).To(Equal(labels))
 		Expect(c.ListContainerIDs(ctx)).To(Equal([]string{containerID}))
 		Expect(c.ContainerKillByContainerID(ctx, containerID)).To(Succeed())
+	})
+
+	DescribeTable("classifies missing containers and tasks", func(ctx SpecContext, point string, want error) {
+		DeferCleanup(mock.With(point, errdefs.ErrNotFound))
+		c := Client{client: &test.MockClient{}}
+		pid, err := c.GetPidFromContainerID(ctx, "containerd://target")
+		Expect(pid).To(BeZero())
+		Expect(errors.Is(err, want)).To(BeTrue())
+		Expect(errdefs.IsNotFound(err)).To(BeTrue())
+	},
+		Entry("missing container", "LoadContainerError", crerrors.ErrContainerNotFound),
+		Entry("missing task", "TaskError", crerrors.ErrContainerNotRunning),
+	)
+
+	It("rejects a task with PID zero", func(ctx SpecContext) {
+		DeferCleanup(mock.With("pid", 0))
+		c := Client{client: &test.MockClient{}}
+		Expect(c.GetPidFromContainerID(ctx, "containerd://target")).Error().To(MatchError(crerrors.ErrContainerNotRunning))
 	})
 
 	DescribeTable("propagates container operation errors", func(ctx SpecContext, point string) {

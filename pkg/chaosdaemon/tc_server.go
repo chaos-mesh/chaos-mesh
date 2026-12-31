@@ -75,10 +75,10 @@ func generateQdiscArgs(action string, qdisc *pb.Qdisc) ([]string, error) {
 	return args, nil
 }
 
-func getAllInterfaces(ctx context.Context, log logr.Logger, pid uint32, enterNS bool) ([]string, error) {
+func getAllInterfaces(ctx context.Context, log logr.Logger, netNSPath string, enterNS bool) ([]string, error) {
 	var ifaces []string
 	if enterNS {
-		ipOutput, err := bpm.DefaultProcessBuilder("ip", "-j", "addr", "show").SetNS(pid, bpm.NetNS).SetContext(ctx).Build(ctx).CombinedOutput()
+		ipOutput, err := bpm.DefaultProcessBuilder("ip", "-j", "addr", "show").SetNSPath(netNSPath, bpm.NetNS).SetContext(ctx).Build(ctx).CombinedOutput()
 		if err != nil {
 			return []string{}, err
 		}
@@ -114,19 +114,14 @@ func (s *DaemonServer) SetTcs(ctx context.Context, in *pb.TcsRequest) (*empty.Em
 	log := s.getLoggerFromContext(ctx)
 	log.Info("handling tc request", "tcs", in)
 
-	pid, err := s.crClient.GetPidFromContainerID(ctx, in.ContainerId)
+	netNSPath, err := s.resolveNetworkNS(ctx, log, in.ContainerId, in.PodUid)
 	if err != nil {
-		log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
-
-		pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, in.PodUid)
-		if err != nil {
-			return nil, status.Errorf(codes.Internal, "get pid from containerID error: %v", err)
-		}
+		return nil, status.Errorf(codes.Internal, "resolve network namespace: %v", err)
 	}
 
-	tcCli := buildTcClient(ctx, log, in.EnterNS, pid)
+	tcCli := buildTcClient(ctx, log, in.EnterNS, netNSPath)
 
-	ifaces, err := getAllInterfaces(ctx, log, pid, in.EnterNS)
+	ifaces, err := getAllInterfaces(ctx, log, netNSPath, in.EnterNS)
 	if err != nil {
 		log.Error(err, "error while getting interfaces")
 		return nil, err
@@ -189,7 +184,7 @@ func (s *DaemonServer) SetTcs(ctx context.Context, in *pb.TcsRequest) (*empty.Em
 		}
 
 		if len(filterTc) > 0 {
-			iptablesCli := s.buildIptablesClient(ctx, in.EnterNS, pid)
+			iptablesCli := s.buildIptablesClient(ctx, in.EnterNS, netNSPath)
 			if err := s.setFilterTcs(log, tcCli, iptablesCli, filterTc, device, len(globalTc)); err != nil {
 				log.Error(err, "error while setting filter tc")
 				return &empty.Empty{}, err
@@ -406,25 +401,25 @@ func (s *DaemonServer) setFilterTcs(
 }
 
 type tcClient struct {
-	ctx     context.Context
-	log     logr.Logger
-	enterNS bool
-	pid     uint32
+	ctx       context.Context
+	log       logr.Logger
+	enterNS   bool
+	netNSPath string
 }
 
-func buildTcClient(ctx context.Context, log logr.Logger, enterNS bool, pid uint32) tcClient {
+func buildTcClient(ctx context.Context, log logr.Logger, enterNS bool, netNSPath string) tcClient {
 	return tcClient{
 		ctx,
 		log,
 		enterNS,
-		pid,
+		netNSPath,
 	}
 }
 
 func (c *tcClient) flush(device string) error {
 	processBuilder := bpm.DefaultProcessBuilder("tc", "qdisc", "del", "dev", device, "root").SetContext(c.ctx)
 	if c.enterNS {
-		processBuilder = processBuilder.SetNS(c.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(c.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(c.ctx)
 	output, err := cmd.CombinedOutput()
@@ -477,7 +472,7 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 
 	processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 	if c.enterNS {
-		processBuilder = processBuilder.SetNS(c.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(c.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(c.ctx)
 	output, err := cmd.CombinedOutput()
@@ -490,7 +485,7 @@ func (c *tcClient) addPrio(device string, parent int, band int) error {
 
 		processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 		if c.enterNS {
-			processBuilder = processBuilder.SetNS(c.pid, bpm.NetNS)
+			processBuilder = processBuilder.SetNSPath(c.netNSPath, bpm.NetNS)
 		}
 		cmd := processBuilder.Build(c.ctx)
 		output, err := cmd.CombinedOutput()
@@ -513,7 +508,7 @@ func (c *tcClient) addNetem(device string, parent string, handle string, netem *
 	args := fmt.Sprintf("qdisc add dev %s %s %s netem %s", device, parent, handle, netemArgs)
 	processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 	if c.enterNS {
-		processBuilder = processBuilder.SetNS(c.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(c.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(c.ctx)
 	output, err := cmd.CombinedOutput()
@@ -529,7 +524,7 @@ func (c *tcClient) addTbf(device string, parent string, handle string, tbf *pb.T
 	args := fmt.Sprintf("qdisc add dev %s %s %s tbf %s", device, parent, handle, convertTbfToArgs(tbf))
 	processBuilder := bpm.DefaultProcessBuilder("tc", strings.Split(args, " ")...).SetContext(c.ctx)
 	if c.enterNS {
-		processBuilder = processBuilder.SetNS(c.pid, bpm.NetNS)
+		processBuilder = processBuilder.SetNSPath(c.netNSPath, bpm.NetNS)
 	}
 	cmd := processBuilder.Build(c.ctx)
 	output, err := cmd.CombinedOutput()

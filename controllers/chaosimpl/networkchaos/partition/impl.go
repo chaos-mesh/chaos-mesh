@@ -270,6 +270,16 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		}
 
 		if podnetworkchaos.Status.FailedMessage != "" {
+			var pod v1.Pod
+			if err := impl.Client.Get(ctx, namespacedName, &pod); err != nil {
+				if k8sError.IsNotFound(err) {
+					return v1alpha1.NotInjected, nil
+				}
+				return waitForRecoverSync, err
+			}
+			if pod.Status.Phase == v1.PodSucceeded || pod.Status.Phase == v1.PodFailed {
+				return v1alpha1.NotInjected, nil
+			}
 			return waitForRecoverSync, errors.New(podnetworkchaos.Status.FailedMessage)
 		}
 
@@ -311,6 +321,11 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 			}
 		}
 		return v1alpha1.Injected, err
+	}
+
+	// Other experiments may still have rules, but the Pod's network namespace is gone.
+	if pod.Status.Phase == v1.PodSucceeded || pod.Status.Phase == v1.PodFailed {
+		return v1alpha1.NotInjected, nil
 	}
 
 	// Now modify the custom status and phase

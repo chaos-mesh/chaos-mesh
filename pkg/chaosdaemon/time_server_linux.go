@@ -117,7 +117,7 @@ func (s *DaemonServer) RecoverTimeOffset(ctx context.Context, req *pb.TimeReques
 	logger.Info("Recover time", "Request", req)
 
 	pid, err := s.crClient.GetPidFromContainerID(ctx, req.ContainerId)
-	if err != nil {
+	if err != nil && !isContainerGone(err) {
 		logger.Error(err, "error while getting IsID")
 		return nil, err
 	}
@@ -131,14 +131,17 @@ func (s *DaemonServer) RecoverTimeOffset(ctx context.Context, req *pb.TimeReques
 		return nil, err
 	}
 
-	if err := timeServer.manager.CheckTasks(uid, target); err != nil {
-		return nil, err
-	}
-	timeServer.podContainerNameProcessMap.Write(target, tasks.SysPID(pid))
-	err = timeServer.manager.Recover(uid, target)
 	if err != nil {
-		logger.Error(err, "error while recovering chaos")
-		return nil, err
+		timeServer.manager.DropTask(uid, target)
+	} else {
+		if err := timeServer.manager.CheckTasks(uid, target); err != nil {
+			return nil, err
+		}
+		timeServer.podContainerNameProcessMap.Write(target, tasks.SysPID(pid))
+		if err := timeServer.manager.Recover(uid, target); err != nil {
+			logger.Error(err, "error while recovering chaos")
+			return nil, err
+		}
 	}
 
 	if len(timeServer.manager.GetUIDsWithPID(target)) == 0 {
