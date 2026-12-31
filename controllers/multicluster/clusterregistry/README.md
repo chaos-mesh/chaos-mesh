@@ -11,20 +11,22 @@ The common local chaos pipeline filters out objects whose remote-cluster field i
 
 ## Registry lifecycle
 
-`RemoteClusterRegistry` exposes these operations:
+`RemoteClusterRegistry` exposes:
 
-- `Ensure(ctx, name, kubeconfig)` starts a manager or replaces it when the decoded kubeconfig changes;
-- `Spawn(name, restConfig)` starts a manager only when its name is unregistered;
-- `Stop(ctx, name)` stops it and removes it from the registry;
-- `WithClient(name, callback)` runs a callback with a live, uncached remote-cluster client.
+- `Ensure(ctx, name, kubeconfig)` — starts a manager or replaces it when the decoded kubeconfig changes;
+- `Spawn(name, restConfig)` — starts a manager only when its name is unregistered;
+- `Stop(ctx, name)` — stops the manager and removes it from the registry;
+- `WithClient(name, callback)` — runs a callback with a live, uncached remote-cluster client.
 
-Registrations are keyed by remote-cluster name. `Ensure` retains an independent kubeconfig snapshot and leaves an equal configuration running only when its manager is ready. It validates changed configuration before stopping the old manager and starting its replacement. Invalid configuration leaves the old manager running. Failed startup permits retry after successful cleanup; a shutdown error keeps the name unavailable.
+Entries are keyed by remote-cluster name:
 
-Starting or stopping entries reject `Ensure`, `Spawn`, and client callbacks with `ErrBusy`. A completed shutdown error is returned by later `Ensure` and `Stop` calls. `Spawn` returns `ErrAlreadyExist` for a running manager. `Stop` or `WithClient` returns `ErrNotExist` for an unknown name. Same-cluster callbacks run one at a time, while other clusters remain available.
+- `Ensure` stores an independent kubeconfig snapshot, keeps a ready manager running when the configuration is unchanged, and validates a changed configuration before replacing the old manager (invalid config leaves the existing manager running).
+- Starting or stopping entries reject `Ensure`, `Spawn`, and `WithClient` with `ErrBusy`; `Spawn` returns `ErrAlreadyExist` for a ready entry; `Stop` and `WithClient` return `ErrNotExist` for an unknown name.
+- Failed startup cleans up and permits retry; a shutdown error keeps the name unavailable and is returned by subsequent `Ensure` and `Stop` calls.
 
-The registry is provided from `controllers.Module`. The `remotecluster` reconciler ensures its cleanup finalizer before external operations and calls `Ensure` for every live resource, rebuilding missing managers after a management-controller restart. Helm install/upgrade runs only for an unobserved `RemoteCluster` generation. Referenced Secret changes enqueue reconciliation and refresh the connection; changing a Secret endpoint alone does not migrate a Helm installation. Deletion stops the manager before reading credentials for Helm cleanup and removes only the owned finalizer after cleanup succeeds.
+The `remotecluster` reconciler ensures its cleanup finalizer before external operations and calls `Ensure` for every live `RemoteCluster`, rebuilding managers after a controller restart. Helm install/upgrade runs only when `.metadata.generation` advances; Secret changes refresh the connection without migrating an existing Helm release. Deletion sets `Ready=False`, stops the manager, runs Helm cleanup, and removes only its own finalizer once cleanup succeeds.
 
-`RemoteCluster` reports `Ready=True` after setup for the current generation and manager registration succeed. Setup failures set `Ready=False` with a stable reason while preserving the last successful installation status and observed generation. Deletion sets `Ready=False` before stopping the manager, including when cleanup is blocked. `Ready` records the latest reconciliation result; it does not track continuous API connectivity, cache synchronization, or remote workload health.
+`RemoteCluster` sets `Ready=True` once setup for the current generation and manager registration succeed, and `Ready=False` with a stable reason on setup failure (preserving the last successful installation status and observed generation). `Ready` reflects the latest reconciliation rather than continuous API connectivity or remote workload health.
 
 ## Remote Fx application
 
@@ -66,11 +68,9 @@ err := registry.WithClient(clusterName, func(remoteClient client.Client) error {
 })
 ```
 
-`WithClient` serializes callbacks for one cluster and immediately rejects additional calls for that cluster with `ErrBusy`. The registry map lock is released before any callback or manager lifecycle work. Do not perform unbounded work, stop the same cluster, or recursively borrow it from a callback.
+`WithClient` serializes callbacks per cluster (without blocking other clusters) and returns `ErrBusy` if a callback is already active. The registry lock is released before running callbacks or lifecycle transitions. Callbacks must not perform unbounded work, stop the same cluster, or recursively call `WithClient` on it.
 
-Remote chaos forwarding uses four workers per chaos kind and a ten-second reconciliation context. The forwarding client uses its own HTTP client and discovery mapper with a ten-second timeout, preserving any stricter configured timeout. Forwarding reads bypass the manager cache. The manager and its monitor controllers retain the original REST timeout and cached client. API failures, unavailable registrations, and busy entries trigger rate-limited retries. Deletion is checked again after one second. Local finalizers remain until a live remote read confirms absence or the remote experiment is no longer owned by forwarding. Detachment rechecks the management object identity, target cluster, and deletion state.
-
-One unavailable target cannot occupy all workers through waiting callbacks. Four distinct unavailable targets can still occupy the finite worker pool until their calls finish. Discovery may make multiple individually bounded requests, and arbitrary callback code must honor cancellation; the reconciliation deadline is not an unconditional wall-clock guarantee.
+Remote chaos forwarding runs 4 workers per chaos kind with a 10-second reconciliation context and an uncached HTTP client/discovery mapper capped at 10 seconds (preserving any stricter REST timeout). The remote manager and monitor controllers keep the original REST timeout and cached client. API failures, missing registrations, and `ErrBusy` trigger rate-limited retries; deletion rechecks after 1 second. Local finalizers remain until a live remote read confirms absence or forwarding no longer owns the remote experiment.
 
 ## Registering another remote reconciler
 
@@ -88,13 +88,11 @@ If the new controller requires webhooks, metrics, leader election, a no-cache re
 
 ## Security and shutdown
 
-With `clusterScoped=false`, the kubeconfig Secret must be in the installation namespace or `controllerManager.targetNamespace`. The controller watches both for credential changes. Other namespaces produce `Ready=False` with reason `SecretNamespaceNotAllowed`. Changing an existing reference to a disallowed namespace stops the connection. Restore an allowed reference before deleting the RemoteCluster so that the controller can uninstall the remote release.
+With `clusterScoped=false`, the kubeconfig Secret must live in the installation namespace or `controllerManager.targetNamespace` (both are watched for credential changes). References to other namespaces fail with `Ready=False` (`SecretNamespaceNotAllowed`) and stop any active connection; restore an allowed reference before deleting the `RemoteCluster` so Helm cleanup can run.
 
-The kubeconfig referenced by `RemoteCluster` must authorize the Helm operations performed by the management controller and every read/write/watch performed by remote reconcilers. Grant only the permissions the configured features require.
+Grant the referenced kubeconfig only the permissions needed for Helm operations and remote reconcilers.
 
-Stopping closes admission before waiting for the active callback, then cancels the remote manager and waits for it to exit. Each caller may stop waiting when its context expires, but the name stays reserved until actual shutdown completes. Concurrent callers join one shutdown operation. Successful late completion removes the entry; a shutdown error leaves it unavailable and returns the recorded error on subsequent `Stop` calls. It cannot be replaced automatically.
-
-The manager starts in the Fx start hook, so failed construction does not launch it. Failed startup keeps the name reserved through lifecycle cleanup. Controller code must honor the reconcile context and avoid unbounded operations so shutdown can complete.
+`Stop` closes admission, waits for any active callback, cancels the remote manager, and waits for it to exit. Concurrent callers share one shutdown operation. If a caller's context expires before shutdown finishes, the cluster name remains reserved until shutdown completes (or stays unavailable if shutdown errors). The manager starts in the Fx `OnStart` hook, and controller code should honor its reconcile context so shutdown completes promptly.
 
 Focused validation:
 

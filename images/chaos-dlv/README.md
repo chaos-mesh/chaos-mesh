@@ -3,14 +3,17 @@ is configured properly, you can use it to debug the process on remote machine.
 
 ## Deploy
 
-To deploy the `dlv` image, you need to compile the chaos-mesh with symbols:
+Compile Chaos Mesh with debug symbols and build the `chaos-dlv` image:
 
 ```bash
 make DEBUGGER=1 IMAGE_TAG=debug image
-make -B IMAGE_TAG=debug image-chaos-dlv
 ```
 
-The second command forces the Delve image to rebuild. Its `.dockerbuilt` stamp does not track `IMAGE_TAG`, so changing the tag alone can skip that image.
+`make DEBUGGER=1 image` includes `image-chaos-dlv`. If `images/chaos-dlv/.dockerbuilt` already exists from a previous tag, force a rebuild because the stamp file does not track `IMAGE_TAG`:
+
+```bash
+make -B IMAGE_TAG=debug image-chaos-dlv
+```
 
 Load the built `chaos-mesh`, `chaos-daemon`, `chaos-dashboard`, and `chaos-dlv` images into the cluster nodes before installation. For a local minikube cluster:
 
@@ -21,13 +24,13 @@ minikube image load ghcr.io/chaos-mesh/chaos-dashboard:debug
 minikube image load ghcr.io/chaos-mesh/chaos-dlv:debug
 ```
 
-For a remote cluster, push the debug images to a registry reachable by every node and set `images.registry` when needed. Use the same image tag for the build and Helm installation. Choose a fresh tag for each debug build to avoid reusing cached images.
+For a remote cluster, push the debug images to a registry reachable by every node and set `images.registry` accordingly. Use a fresh tag for each debug build to avoid reusing cached images.
 
-Install the chart with the debugging sidecars enabled:
+Install the chart with the debugging sidecars enabled (set `images.registry=ghcr.io` to match the locally built image names):
 
 ```bash
 helm install chaos-mesh ./helm/chaos-mesh -n chaos-mesh --create-namespace \
-  --set chaosDlv.enable=true,images.tag=debug
+  --set chaosDlv.enable=true,images.registry=ghcr.io,images.tag=debug
 ```
 
 Controller Manager, Chaos Daemon, and Dashboard Pods contain a `chaos-mesh-dlv` sidecar. DNS server Pods do not. List the Pod names and their containers:
@@ -51,18 +54,17 @@ dlv connect localhost:2345
 
 Then you have entered the `dlv` debug environment and can debug the process.
 
-### VSCode
+### VS Code
 
-A more fashion way would be configuring the Visual Studio Code tasks to attach
-to specific pod automatically.
+Alternatively, attach from Visual Studio Code.
 
-Firstly, use `kubectl port-forward` to export the port on local machine:
+First, forward the remote port on your local machine:
 
 ```bash
 kubectl port-forward -n chaos-mesh svc/chaos-mesh-controller-manager 2345:8000
 ```
 
-Then add a vscode attach configuration and save it in `.vscode/launch.json`:
+Then add a VS Code attach configuration in `.vscode/launch.json` (set `remotePath` to the repository path used during `make image`, which defaults to `${workspaceFolder}`):
 
 ```json
 {
@@ -77,9 +79,9 @@ Then add a vscode attach configuration and save it in `.vscode/launch.json`:
             "host": "127.0.0.1",
             "apiVersion": 2,
             "showLog": true,
-            "remotePath": "/mnt",
+            "remotePath": "${workspaceFolder}",
             "trace": "verbose"
-        },
+        }
     ]
 }
 ```

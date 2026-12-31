@@ -23,14 +23,12 @@ controller restarts. `SIGSTOP` and experiments with a recovery command keep the
 normal recovery lifecycle.
 
 The controller uses each target record's persisted `InjectedCount` to avoid
-sending another POST after a recorded success, including older records that
-have returned to `NotInjected`. Targets without a recorded success still retry.
-This does not guarantee exactly-once delivery when an HTTP response or the
-status write is lost.
+sending another POST after a recorded success (including older records that
+returned to `NotInjected`), while targets without a recorded success still
+retry. Delivery is therefore at-least-once if an HTTP response or status write
+is lost.
 
-Deleting a one-shot experiment ends its management in Chaos Mesh. Cleanup does
-not restart or restore the process, send a Chaosd DELETE request, or mark the
-Chaosd experiment history as recovered. Cleanup also works after the target
-`PhysicalMachine` is deleted. Mesh record events and counters continue to track
-management transitions, including migration and cleanup, rather than count
-HTTP requests or prove that a process was restored.
+Deleting a one-shot experiment removes it from Chaos Mesh without restoring the
+process or sending a Chaosd DELETE request, and succeeds even if the target
+`PhysicalMachine` was already deleted. Record events and counters reflect Chaos
+Mesh lifecycle transitions rather than Chaosd HTTP request counts.
