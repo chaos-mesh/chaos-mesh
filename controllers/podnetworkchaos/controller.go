@@ -17,6 +17,7 @@ package podnetworkchaos
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
@@ -125,12 +126,22 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 
 	if !r.AllowHostNetworkTesting && pod.Spec.HostNetwork {
-		// Only acknowledge empty recovery without calling the daemon when no prior
-		// generation was applied successfully (unobserved or already failed).
-		if emptySpec && (obj.Status.ObservedGeneration == 0 || obj.Status.FailedMessage != "") {
+		injectErr := fmt.Sprintf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)
+		if emptySpec {
+			// Only acknowledge empty recovery without calling the daemon when no prior
+			// generation was applied successfully (never observed or rejected on injection).
+			if obj.Status.ObservedGeneration == 0 || obj.Status.FailedMessage == injectErr {
+				return ctrl.Result{}, nil
+			}
+			err = errors.Errorf("cannot recover network chaos on a pod(%s/%s) with `hostNetwork` while allowHostNetworkTesting is disabled", pod.Namespace, pod.Name)
+			r.Log.Error(err, "fail to recover network chaos")
+			r.Recorder.Event(obj, recorder.Failed{
+				Activity: "recover network chaos",
+				Err:      err.Error(),
+			})
 			return ctrl.Result{}, nil
 		}
-		err = errors.Errorf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)
+		err = errors.New(injectErr)
 		r.Log.Error(err, "fail to inject network chaos")
 		r.Recorder.Event(obj, recorder.Failed{
 			Activity: "inject network chaos",

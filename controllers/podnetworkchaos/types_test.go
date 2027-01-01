@@ -143,6 +143,7 @@ func TestHostNetworkOption(t *testing.T) {
 		spec        v1alpha1.PodNetworkChaosSpec
 		status      v1alpha1.PodNetworkChaosStatus
 		generation  int64
+		reconciles  int
 		wantMessage types.GomegaMatcher
 		wantCalls   []string
 	}{
@@ -167,11 +168,12 @@ func TestHostNetworkOption(t *testing.T) {
 			wantMessage: BeEmpty(),
 		},
 		{
-			name:        "disabled with empty rules after prior successful apply retains failure",
+			name:        "disabled with empty rules after prior successful apply retains failure across reconciles",
 			allow:       false,
 			status:      v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1},
 			generation:  2,
-			wantMessage: ContainSubstring("It's dangerous to inject network chaos on a pod"),
+			reconciles:  2,
+			wantMessage: ContainSubstring("cannot recover network chaos on a pod"),
 		},
 		{
 			name:        "enabled with rules",
@@ -203,11 +205,14 @@ func TestHostNetworkOption(t *testing.T) {
 				AllowHostNetworkTesting: tt.allow,
 			}
 
-			_, err := r.Reconcile(t.Context(), req)
-			g.Expect(err).NotTo(HaveOccurred())
-			g.Expect(fakeClient.Get(t.Context(), req.NamespacedName, chaos)).To(Succeed())
-			g.Expect(chaos.Status.ObservedGeneration).To(Equal(tt.generation))
-			g.Expect(chaos.Status.FailedMessage).To(tt.wantMessage)
+			runs := max(tt.reconciles, 1)
+			for range runs {
+				_, err := r.Reconcile(t.Context(), req)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(fakeClient.Get(t.Context(), req.NamespacedName, chaos)).To(Succeed())
+				g.Expect(chaos.Status.ObservedGeneration).To(Equal(tt.generation))
+				g.Expect(chaos.Status.FailedMessage).To(tt.wantMessage)
+			}
 			if len(tt.wantCalls) == 0 {
 				g.Expect(daemon.calls).To(BeEmpty())
 			} else {
