@@ -21,7 +21,7 @@ jobs:
     outputs:
       build_env: ${{ steps.filter.outputs.build_env }}
       dev_env: ${{ steps.filter.outputs.dev_env }}
-      run_e2e: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.e2e == 'true' || steps.filter.outputs.e2e_ci == 'true' }}
+      run_e2e: ${{ (github.event_name == 'workflow_dispatch' || steps.filter.outputs.e2e == 'true' || steps.filter.outputs.e2e_ci == 'true') && steps.matrix.outputs.focus != '[]' }}
       focus: ${{ steps.matrix.outputs.focus }}
     steps:
       - uses: actions/checkout@v7
@@ -31,6 +31,10 @@ jobs:
           predicate-quantifier: some-with-excludes
           filters: .github/ci-paths.yml
           list-files: json
+
+      - name: Test E2E focus selector
+        if: steps.filter.outputs.e2e_ci == 'true'
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_select_e2e_focus.py'
 
       - name: Select E2E focus groups
         id: matrix
