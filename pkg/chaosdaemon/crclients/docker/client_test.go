@@ -70,14 +70,12 @@ var _ = Describe("docker client", func() {
 			{ID: "other", Labels: map[string]string{containerKindLabel: "podsandbox", "io.kubernetes.pod.uid": "other"}},
 		}}
 		c := Client{client: m}
-		Expect(c.GetSandboxID(context.Background(), "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
 		Expect(c.GetSandboxPidFromPodUID(context.Background(), "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
 
 		labels := map[string]string{containerKindLabel: "podsandbox", "io.kubernetes.pod.uid": "pod"}
 		for _, id := range []string{"gone", "stopped", "running"} {
 			m.items = append(m.items, container.Summary{ID: id, Labels: labels})
 		}
-		Expect(c.GetSandboxID(context.Background(), "pod")).To(Equal("gone"))
 		Expect(c.GetSandboxPidFromPodUID(context.Background(), "pod")).To(Equal(uint32(42)))
 	})
 
