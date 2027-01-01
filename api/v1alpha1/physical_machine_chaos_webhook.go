@@ -53,114 +53,70 @@ func (in *PhysicalMachineChaosSpec) Default(root any, _ *reflect.StructField) {
 }
 
 func (in *PhysicalMachineChaosSpec) trim() {
-	trim := func(fields ...*string) {
-		for _, field := range fields {
-			if field != nil {
-				*field = strings.TrimSpace(*field)
+	trimFields(reflect.ValueOf(in).Elem())
+	if action := in.selectedAction(); action.IsValid() {
+		trimFields(action)
+	}
+}
+
+func (in *PhysicalMachineChaosSpec) selectedAction() reflect.Value {
+	if in.Action == "" {
+		return reflect.Value{}
+	}
+	info := reflect.ValueOf(&in.ExpInfo).Elem()
+	infoType := info.Type()
+	for i := range info.NumField() {
+		name, _, _ := strings.Cut(infoType.Field(i).Tag.Get("json"), ",")
+		if name != string(in.Action) {
+			continue
+		}
+		field := info.Field(i)
+		if field.Kind() == reflect.Pointer && !field.IsNil() && field.Elem().Kind() == reflect.Struct {
+			return field.Elem()
+		}
+		break
+	}
+	return reflect.Value{}
+}
+
+func trimFields(v reflect.Value) {
+	t := v.Type()
+	for i := range v.NumField() {
+		sf := t.Field(i)
+		fv := v.Field(i)
+		if sf.Anonymous && fv.Kind() == reflect.Struct {
+			trimFields(fv)
+			continue
+		}
+		mode := sf.Tag.Get("trim")
+		if mode == "" {
+			continue
+		}
+		trimValue(fv, mode == "nonpath")
+	}
+}
+
+func trimValue(v reflect.Value, preserveAbsPath bool) {
+	trimString := func(s string) string {
+		if preserveAbsPath && strings.HasPrefix(s, "/") {
+			return s
+		}
+		return strings.TrimSpace(s)
+	}
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(trimString(v.String()))
+	case reflect.Pointer:
+		if !v.IsNil() && v.Elem().Kind() == reflect.String {
+			v.Elem().SetString(trimString(v.Elem().String()))
+		}
+	case reflect.Slice:
+		if v.Type().Elem().Kind() == reflect.String {
+			for i := range v.Len() {
+				elem := v.Index(i)
+				elem.SetString(trimString(elem.String()))
 			}
 		}
-	}
-	trim(in.Duration, in.UID, &in.Value)
-	for i := range in.Address {
-		trim(&in.Address[i])
-	}
-
-	trimNetwork := func(n *NetworkCommonSpec) {
-		trim(n.Correlation, &n.Device, &n.SourcePort, &n.EgressPort, &n.IPAddress, &n.IPProtocol, &n.Hostname)
-	}
-	trimRedis := func(r *RedisCommonSpec) {
-		if !strings.HasPrefix(r.Addr, "/") {
-			trim(&r.Addr)
-		}
-	}
-	switch {
-	case in.Action == PMStressMemAction && in.StressMemory != nil:
-		s := in.StressMemory
-		trim(&s.Size, s.Time)
-	case in.Action == PMDiskWritePayloadAction && in.DiskWritePayload != nil:
-		trim(&in.DiskWritePayload.Size)
-	case in.Action == PMDiskReadPayloadAction && in.DiskReadPayload != nil:
-		trim(&in.DiskReadPayload.Size)
-	case in.Action == PMDiskFillAction && in.DiskFill != nil:
-		trim(&in.DiskFill.Size)
-	case in.Action == PMNetworkCorruptAction && in.NetworkCorrupt != nil:
-		trimNetwork(&in.NetworkCorrupt.NetworkCommonSpec)
-		trim(&in.NetworkCorrupt.Percent)
-	case in.Action == PMNetworkDuplicateAction && in.NetworkDuplicate != nil:
-		trimNetwork(&in.NetworkDuplicate.NetworkCommonSpec)
-		trim(&in.NetworkDuplicate.Percent)
-	case in.Action == PMNetworkLossAction && in.NetworkLoss != nil:
-		trimNetwork(&in.NetworkLoss.NetworkCommonSpec)
-		trim(&in.NetworkLoss.Percent)
-	case in.Action == PMNetworkDelayAction && in.NetworkDelay != nil:
-		s := in.NetworkDelay
-		trimNetwork(&s.NetworkCommonSpec)
-		trim(&s.Latency, s.Jitter, &s.AcceptTCPFlags)
-	case in.Action == PMNetworkPartitionAction && in.NetworkPartition != nil:
-		s := in.NetworkPartition
-		trim(&s.Device, &s.Hostname, &s.IPAddress, &s.Direction, &s.IPProtocol, &s.AcceptTCPFlags)
-	case in.Action == PMNetworkBandwidthAction && in.NetworkBandwidth != nil:
-		s := in.NetworkBandwidth
-		trim(&s.Device, &s.IPAddress, &s.Hostname, &s.Rate)
-	case in.Action == PMNetworkDNSAction && in.NetworkDNS != nil:
-		s := in.NetworkDNS
-		trim(&s.DNSServer, &s.DNSIp, &s.DNSDomainName)
-	case in.Action == PMNetworkFloodAction && in.NetworkFlood != nil:
-		s := in.NetworkFlood
-		trim(&s.IPAddress, &s.Port, &s.Rate, &s.Duration)
-	case in.Action == PMNetworkDownAction && in.NetworkDown != nil:
-		s := in.NetworkDown
-		trim(&s.Device, &s.Duration)
-	case in.Action == PMJVMExceptionAction && in.JVMException != nil:
-		s := in.JVMException
-		trim(&s.Class, &s.Method)
-	case in.Action == PMJVMLatencyAction && in.JVMLatency != nil:
-		s := in.JVMLatency
-		trim(&s.Class, &s.Method)
-	case in.Action == PMJVMReturnAction && in.JVMReturn != nil:
-		s := in.JVMReturn
-		trim(&s.Class, &s.Method)
-	case in.Action == PMJVMStressAction && in.JVMStress != nil:
-		trim(&in.JVMStress.MemoryType)
-	case in.Action == PMJVMMySQLAction && in.JVMMySQL != nil:
-		s := in.JVMMySQL
-		trim(&s.MySQLConnectorVersion, &s.SQLType)
-	case in.Action == PMClockAction && in.Clock != nil:
-		s := in.Clock
-		trim(&s.TimeOffset, s.ClockIdsSlice)
-	case in.Action == PMRedisExpirationAction && in.RedisExpiration != nil:
-		s := in.RedisExpiration
-		trimRedis(&s.RedisCommonSpec)
-		trim(&s.Expiration, &s.Option)
-	case in.Action == PMRedisCacheLimitAction && in.RedisCacheLimit != nil:
-		s := in.RedisCacheLimit
-		trimRedis(&s.RedisCommonSpec)
-		trim(s.Size, s.Percent)
-	case in.Action == PMRedisPenetrationAction && in.RedisPenetration != nil:
-		trimRedis(&in.RedisPenetration.RedisCommonSpec)
-	case in.Action == PMRedisSentinelStopAction && in.RedisSentinelStop != nil:
-		trimRedis(&in.RedisSentinelStop.RedisCommonSpec)
-	case in.Action == PMRedisSentinelRestartAction && in.RedisSentinelRestart != nil:
-		trimRedis(&in.RedisSentinelRestart.RedisCommonSpec)
-	case in.Action == PMKafkaFillAction && in.KafkaFill != nil:
-		s := in.KafkaFill
-		trim(&s.Host, &s.Topic, &s.AuthMechanism)
-	case in.Action == PMKafkaFloodAction && in.KafkaFlood != nil:
-		s := in.KafkaFlood
-		trim(&s.Host, &s.Topic, &s.AuthMechanism)
-	case in.Action == PMKafkaIOAction && in.KafkaIO != nil:
-		s := in.KafkaIO
-		trim(&s.Host, &s.Topic, &s.AuthMechanism)
-	case in.Action == PMHTTPAbortAction && in.HTTPAbort != nil:
-		s := in.HTTPAbort
-		trim(&s.Target, s.Method, s.Code)
-	case in.Action == PMHTTPDelayAction && in.HTTPDelay != nil:
-		s := in.HTTPDelay
-		trim(&s.Target, s.Method, s.Code, &s.Delay)
-	case in.Action == PMHTTPRequestAction && in.HTTPRequest != nil:
-		trim(&in.HTTPRequest.URL)
-	case in.Action == PMVMAction && in.VM != nil:
-		trim(&in.VM.VMName)
 	}
 }
 

@@ -137,13 +137,13 @@ type JVMClassMethodSpec struct {
 	// +kubebuilder:validation:Optional
 	// +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
 	// +ui:form:required
-	Class string `json:"class,omitempty"`
+	Class string `json:"class,omitempty" trim:"true"`
 
 	// Target method. Required for exception, latency and return.
 	// +kubebuilder:validation:Optional
 	// +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
 	// +ui:form:required
-	Method string `json:"method,omitempty"`
+	Method string `json:"method,omitempty" trim:"true"`
 }
 
 // JVMStressCfgSpec configures CPU or memory stress in the JVM.
@@ -171,7 +171,7 @@ type JVMMySQLSpec struct {
 	// +ui:form:when=action=='mysql'||action=='jvm-mysql'
 	// +ui:form:required
 	// +ui:form:enum=5;8
-	MySQLConnectorVersion string `json:"mysqlConnectorVersion,omitempty"`
+	MySQLConnectorVersion string `json:"mysqlConnectorVersion,omitempty" trim:"true"`
 
 	// the match database
 	// default value is "", means match all database
@@ -187,7 +187,7 @@ type JVMMySQLSpec struct {
 	// default value is "", means match all SQL type.
 	// The value can be 'select', 'insert', 'update', 'delete', 'replace'.
 	// +ui:form:when=action=='mysql'||action=='jvm-mysql'
-	SQLType string `json:"sqlType,omitempty"`
+	SQLType string `json:"sqlType,omitempty" trim:"true"`
 }
 
 // JVMChaosStatus defines the observed state of JVMChaos

@@ -590,3 +590,115 @@ func TestPhysicalMachineRedisCacheLimitValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestPhysicalMachineChaosTrimming(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("trims top-level and embedded action fields", func(t *testing.T) {
+		chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+			Action:   PMNetworkDelayAction,
+			Duration: new(" 30s "),
+			PhysicalMachineSelector: PhysicalMachineSelector{
+				Address: []string{" 1.2.3.4:123 ", " http://5.6.7.8:456 "},
+				Mode:    FixedMode,
+				Value:   " 1 ",
+			},
+			ExpInfo: ExpInfo{
+				UID: new(" 12345678-1234-1234-1234-1234567890ab "),
+				NetworkDelay: &NetworkDelaySpec{
+					NetworkCommonSpec: NetworkCommonSpec{
+						Correlation: new(" 10 "),
+						Device:      " eth0 ",
+						SourcePort:  " 80 ",
+						EgressPort:  " 443 ",
+						IPAddress:   " 192.0.2.1 ",
+						IPProtocol:  " tcp ",
+						Hostname:    " db.example ",
+					},
+					Jitter:         new(" 1ms "),
+					Latency:        " 10ms ",
+					AcceptTCPFlags: " SYN,ACK SYN,ACK ",
+				},
+				NetworkDown: &NetworkDownSpec{Device: " eth1 ", Duration: " 5s "},
+			},
+		}}
+		if err := chaos.Default(ctx, chaos); err != nil {
+			t.Fatalf("Default() unexpected error: %v", err)
+		}
+		if _, err := chaos.ValidateCreate(ctx, chaos); err != nil {
+			t.Fatalf("ValidateCreate() unexpected error: %v", err)
+		}
+		if *chaos.Spec.Duration != "30s" || *chaos.Spec.UID != "12345678-1234-1234-1234-1234567890ab" || chaos.Spec.Value != "1" {
+			t.Fatalf("unexpected top-level trimmed values: duration=%q uid=%q value=%q", *chaos.Spec.Duration, *chaos.Spec.UID, chaos.Spec.Value)
+		}
+		if want := []string{"http://1.2.3.4:123", "http://5.6.7.8:456"}; len(chaos.Spec.Address) != len(want) || chaos.Spec.Address[0] != want[0] || chaos.Spec.Address[1] != want[1] {
+			t.Fatalf("Address = %v, want %v", chaos.Spec.Address, want)
+		}
+		delay := chaos.Spec.NetworkDelay
+		if *delay.Correlation != "10" || delay.Device != "eth0" || delay.SourcePort != "80" || delay.EgressPort != "443" ||
+			delay.IPAddress != "192.0.2.1" || delay.IPProtocol != "tcp" || delay.Hostname != "db.example" ||
+			*delay.Jitter != "1ms" || delay.Latency != "10ms" || delay.AcceptTCPFlags != "SYN,ACK SYN,ACK" {
+			t.Fatalf("unexpected NetworkDelay after trim: %+v", *delay)
+		}
+		if chaos.Spec.NetworkDown.Device != " eth1 " || chaos.Spec.NetworkDown.Duration != " 5s " {
+			t.Fatalf("unselected action was modified: %+v", *chaos.Spec.NetworkDown)
+		}
+	})
+
+	t.Run("trims shared JVM embedded structs and preserves non-trimmed fields", func(t *testing.T) {
+		spec := PhysicalMachineChaosSpec{
+			Action: PMJVMMySQLAction,
+			ExpInfo: ExpInfo{
+				JVMMySQL: &PMJVMMySQLSpec{
+					PMJVMCommonSpec: PMJVMCommonSpec{Pid: 10},
+					JVMMySQLSpec: JVMMySQLSpec{
+						MySQLConnectorVersion: " 8 ",
+						Database:              " db ",
+						Table:                 " tbl ",
+						SQLType:               " select ",
+					},
+					ThrowException: " err ",
+				},
+			},
+		}
+		spec.Default(&spec, nil)
+		got := spec.JVMMySQL
+		if got.MySQLConnectorVersion != "8" || got.SQLType != "select" {
+			t.Fatalf("expected trimmed connector/sqlType, got %+v", *got)
+		}
+		if got.Database != " db " || got.Table != " tbl " || got.ThrowException != " err " {
+			t.Fatalf("non-trimmed JVM MySQL fields changed: %+v", *got)
+		}
+	})
+
+	t.Run("trims TCP Redis addr but preserves Unix socket paths and credentials", func(t *testing.T) {
+		tcpSpec := PhysicalMachineChaosSpec{
+			Action: PMRedisExpirationAction,
+			ExpInfo: ExpInfo{RedisExpiration: &RedisExpirationSpec{
+				RedisCommonSpec: RedisCommonSpec{Addr: " 127.0.0.1:6379 ", Password: " secret "},
+				Expiration:      " 10s ",
+				Key:             " k ",
+				Option:          " NX ",
+			}},
+		}
+		tcpSpec.Default(&tcpSpec, nil)
+		if tcpSpec.RedisExpiration.Addr != "127.0.0.1:6379" || tcpSpec.RedisExpiration.Expiration != "10s" || tcpSpec.RedisExpiration.Option != "NX" {
+			t.Fatalf("expected trimmed Redis fields, got %+v", *tcpSpec.RedisExpiration)
+		}
+		if tcpSpec.RedisExpiration.Password != " secret " || tcpSpec.RedisExpiration.Key != " k " {
+			t.Fatalf("expected credentials/key preserved, got %+v", *tcpSpec.RedisExpiration)
+		}
+
+		sockSpec := PhysicalMachineChaosSpec{
+			Action: PMRedisExpirationAction,
+			ExpInfo: ExpInfo{RedisExpiration: &RedisExpirationSpec{
+				RedisCommonSpec: RedisCommonSpec{Addr: "/tmp/redis.sock "},
+				Expiration:      " 10s ",
+			}},
+		}
+		sockSpec.Default(&sockSpec, nil)
+		if sockSpec.RedisExpiration.Addr != "/tmp/redis.sock " {
+			t.Fatalf("expected Unix socket path preserved, got %q", sockSpec.RedisExpiration.Addr)
+		}
+	})
+}
