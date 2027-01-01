@@ -122,9 +122,7 @@ func (s *DaemonServer) resolveNetworkNS(ctx context.Context, log logr.Logger, co
 		return bpm.GetNsPath(pid, bpm.NetNS), nil
 	}
 	if errors.Is(err, crerrors.ErrNotSupported) {
-		if client, ok := s.crClient.(interface {
-			GetSandboxNetNSFromPodUID(context.Context, string) (string, error)
-		}); ok {
+		if client, ok := s.crClient.(crclients.SandboxNetNSClient); ok {
 			return client.GetSandboxNetNSFromPodUID(ctx, podUID)
 		}
 	}
