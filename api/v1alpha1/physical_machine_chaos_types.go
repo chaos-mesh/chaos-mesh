@@ -111,7 +111,7 @@ type PhysicalMachineChaosSpec struct {
 
 	// Optional experiment duration. If set, use a positive duration such as 30s.
 	// +optional
-	Duration *string `json:"duration,omitempty"`
+	Duration *string `json:"duration,omitempty" trim:"true"`
 
 	// RemoteCluster represents the remote cluster where the chaos will be deployed
 	// +optional
@@ -140,7 +140,7 @@ type PhysicalMachineSelector struct {
 	// DEPRECATED: Use Selector instead.
 	// Only one of Address and Selector could be specified.
 	// +optional
-	Address []string `json:"address,omitempty"`
+	Address []string `json:"address,omitempty" trim:"true"`
 
 	// Selector is used to select physical machines that are used to inject chaos action.
 	// +optional
@@ -156,7 +156,7 @@ type PhysicalMachineSelector struct {
 	// If `FixedPercentMode`, provide a number from 0-100 to specify the percent of physical machines the server can do chaos action.
 	// IF `RandomMaxPercentMode`,  provide a number from 0-100 to specify the max percent of pods to do chaos action
 	// +optional
-	Value string `json:"value,omitempty"`
+	Value string `json:"value,omitempty" trim:"true"`
 }
 
 // PhysicalMachineSelectorSpec defines some selectors to select objects.
@@ -186,7 +186,7 @@ type ExpInfo struct {
 	// Experiment UUID. Omit in Workflow and Schedule templates.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
-	UID *string `json:"uid,omitempty" swaggerignore:"true"`
+	UID *string `json:"uid,omitempty" swaggerignore:"true" trim:"true"`
 
 	// the subAction, generate automatically
 	// +optional
@@ -381,13 +381,13 @@ type StressCPUSpec struct {
 type StressMemorySpec struct {
 	// Total memory across all workers. Use a fixed size such as 100MiB. Bare numbers are bytes.
 	// +ui:form:required
-	Size string `json:"size,omitempty"`
+	Size string `json:"size,omitempty" trim:"true"`
 	// Number of workers sharing the total allocation. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
 	Workers *int `json:"workers,omitempty"`
 	// Time to reach the target allocation, such as 5s. Defaults to 0s (allocate immediately).
 	// +kubebuilder:validation:MinLength=1
-	Time *string `json:"time,omitempty"`
+	Time *string `json:"time,omitempty" trim:"true"`
 	// Deprecated: rejected at admission. Use size, workers and time instead.
 	Options []string `json:"options,omitempty" swaggerignore:"true"`
 }
@@ -395,7 +395,7 @@ type StressMemorySpec struct {
 type DiskFileSpec struct {
 	// Amount of data to read, write, or allocate, for example 1MiB or 512kB. Bare integers are MiB.
 	// +ui:form:required
-	Size string `json:"size,omitempty"`
+	Size string `json:"size,omitempty" trim:"true"`
 	// By default, disk-read-payload reads from the root filesystem device.
 	// The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
 	// +kubebuilder:validation:MinLength=1
@@ -424,22 +424,22 @@ type DiskFillSpec struct {
 type NetworkCommonSpec struct {
 	// correlation is percentage (10 is 10%)
 	// +kubebuilder:validation:MinLength=1
-	Correlation *string `json:"correlation,omitempty"`
+	Correlation *string `json:"correlation,omitempty" trim:"true"`
 	// the network interface to impact
 	// +ui:form:required
-	Device string `json:"device,omitempty"`
+	Device string `json:"device,omitempty" trim:"true"`
 	// Source ports, e.g. 80,8001:8010. Requires TCP or UDP.
-	SourcePort string `json:"source-port,omitempty"`
+	SourcePort string `json:"source-port,omitempty" trim:"true"`
 	// Destination ports, e.g. 80,8001:8010. Requires TCP or UDP.
-	EgressPort string `json:"egress-port,omitempty"`
+	EgressPort string `json:"egress-port,omitempty" trim:"true"`
 	// only impact egress traffic to these IP addresses
-	IPAddress string `json:"ip-address,omitempty"`
+	IPAddress string `json:"ip-address,omitempty" trim:"true"`
 	// only impact traffic using this IP protocol, supported: tcp, udp, icmp, all
 	// +ui:form:enum=tcp;udp;icmp;all
 	// +ui:form:default=all
-	IPProtocol string `json:"ip-protocol,omitempty"`
+	IPProtocol string `json:"ip-protocol,omitempty" trim:"true"`
 	// only impact traffic to these hostnames
-	Hostname string `json:"hostname,omitempty"`
+	Hostname string `json:"hostname,omitempty" trim:"true"`
 }
 
 type NetworkCorruptSpec struct {
@@ -448,7 +448,7 @@ type NetworkCorruptSpec struct {
 	// percentage of packets to corrupt (10 is 10%)
 	// +ui:form:required
 	// +ui:form:default=1
-	Percent string `json:"percent,omitempty"`
+	Percent string `json:"percent,omitempty" trim:"true"`
 }
 
 type NetworkDuplicateSpec struct {
@@ -457,7 +457,7 @@ type NetworkDuplicateSpec struct {
 	// percentage of packets to duplicate (10 is 10%)
 	// +ui:form:required
 	// +ui:form:default=1
-	Percent string `json:"percent,omitempty"`
+	Percent string `json:"percent,omitempty" trim:"true"`
 }
 
 type NetworkLossSpec struct {
@@ -466,7 +466,7 @@ type NetworkLossSpec struct {
 	// percentage of packets to loss (10 is 10%)
 	// +ui:form:required
 	// +ui:form:default=1
-	Percent string `json:"percent,omitempty"`
+	Percent string `json:"percent,omitempty" trim:"true"`
 }
 
 type NetworkDelaySpec struct {
@@ -474,51 +474,51 @@ type NetworkDelaySpec struct {
 
 	// jitter time, time units: ns, us (or µs), ms, s, m, h.
 	// +kubebuilder:validation:MinLength=1
-	Jitter *string `json:"jitter,omitempty"`
+	Jitter *string `json:"jitter,omitempty" trim:"true"`
 	// delay egress time, time units: ns, us (or µs), ms, s, m, h.
 	// +ui:form:required
-	Latency string `json:"latency,omitempty"`
+	Latency string `json:"latency,omitempty" trim:"true"`
 	// The network-delay action ignores TCP flags. If you set this field, set ip-protocol to tcp.
-	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
+	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty" trim:"true"`
 }
 
 type NetworkPartitionSpec struct {
 	// the network interface to impact
 	// +ui:form:required
-	Device string `json:"device,omitempty"`
+	Device string `json:"device,omitempty" trim:"true"`
 	// Hostnames to isolate.
-	Hostname string `json:"hostname,omitempty"`
+	Hostname string `json:"hostname,omitempty" trim:"true"`
 	// IP addresses or CIDRs to isolate.
-	IPAddress string `json:"ip-address,omitempty"`
+	IPAddress string `json:"ip-address,omitempty" trim:"true"`
 	// Block incoming (from), outgoing (to), or both directions.
 	// +ui:form:required
 	// +ui:form:enum=to;from;both
 	// +ui:form:default=to
-	Direction string `json:"direction,omitempty"`
+	Direction string `json:"direction,omitempty" trim:"true"`
 	// Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.
 	// +ui:form:enum=tcp;udp;icmp;all
 	// +ui:form:default=all
-	IPProtocol string `json:"ip-protocol,omitempty"`
+	IPProtocol string `json:"ip-protocol,omitempty" trim:"true"`
 	// Allow TCP packets with matching flags through the partition.
 	// If you set this field, set ip-protocol to tcp.
-	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty"`
+	AcceptTCPFlags string `json:"accept-tcp-flags,omitempty" trim:"true"`
 }
 
 type NetworkDNSSpec struct {
 	// update the DNS server in /etc/resolv.conf with this value
 	// +kubebuilder:validation:MinLength=1
-	DNSServer string `json:"dns-server,omitempty"`
+	DNSServer string `json:"dns-server,omitempty" trim:"true"`
 	// map specified host to this IP address
 	// +kubebuilder:validation:MinLength=1
-	DNSIp string `json:"dns-ip,omitempty"`
+	DNSIp string `json:"dns-ip,omitempty" trim:"true"`
 	// map this host to specified IP
 	// +kubebuilder:validation:MinLength=1
-	DNSDomainName string `json:"dns-domain-name,omitempty"`
+	DNSDomainName string `json:"dns-domain-name,omitempty" trim:"true"`
 }
 
 type NetworkBandwidthSpec struct {
 	// Byte rate limit, e.g. 10mbps.
-	Rate string `json:"rate"`
+	Rate string `json:"rate" trim:"true"`
 	// Queue limit in bytes.
 	// +kubebuilder:validation:Minimum=1
 	Limit uint32 `json:"limit"`
@@ -534,32 +534,32 @@ type NetworkBandwidthSpec struct {
 	Minburst *uint32 `json:"minburst,omitempty"`
 
 	// +ui:form:required
-	Device    string `json:"device,omitempty"`
-	IPAddress string `json:"ip-address,omitempty"`
-	Hostname  string `json:"hostname,omitempty"`
+	Device    string `json:"device,omitempty" trim:"true"`
+	IPAddress string `json:"ip-address,omitempty" trim:"true"`
+	Hostname  string `json:"hostname,omitempty" trim:"true"`
 }
 
 type NetworkFloodSpec struct {
 	// Positive iperf rate, e.g. 1m for 1 Mbit/s or 1000pps for packets per second.
-	Rate string `json:"rate"`
+	Rate string `json:"rate" trim:"true"`
 	// Generate traffic to this IP address
 	// +ui:form:required
-	IPAddress string `json:"ip-address,omitempty"`
+	IPAddress string `json:"ip-address,omitempty" trim:"true"`
 	// Generate traffic to this port on the IP address
 	// +ui:form:required
-	Port string `json:"port,omitempty"`
+	Port string `json:"port,omitempty" trim:"true"`
 	// Parallel iperf streams. Defaults to 1.
 	// +kubebuilder:validation:Minimum=1
 	Parallel *int32 `json:"parallel,omitempty"`
 	// Traffic duration, at least 10ms. A bare number means seconds.
-	Duration string `json:"duration"`
+	Duration string `json:"duration" trim:"true"`
 }
 
 type NetworkDownSpec struct {
 	// The network interface to impact
-	Device string `json:"device"`
+	Device string `json:"device" trim:"true"`
 	// Time until automatic recovery. Use a positive duration or seconds, e.g. 30s or 30.
-	Duration string `json:"duration"`
+	Duration string `json:"duration" trim:"true"`
 }
 
 type ProcessSpec struct {
@@ -606,7 +606,7 @@ type JVMStressSpec struct {
 
 	// the memory type need to locate, only set it when action is stress, the value can be 'stack' or 'heap'
 	// +ui:form:enum=heap;stack
-	MemoryType string `json:"mem-type,omitempty"`
+	MemoryType string `json:"mem-type,omitempty" trim:"true"`
 }
 
 type JVMGCSpec struct {
@@ -662,18 +662,18 @@ type ClockSpec struct {
 	Pid int `json:"pid,omitempty"`
 	// specifies the length of time offset.
 	// +ui:form:required
-	TimeOffset string `json:"time-offset,omitempty"`
+	TimeOffset string `json:"time-offset,omitempty" trim:"true"`
 	// the identifier of the particular clock on which to act.
 	// More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
 	// Muti clock ids should be split with ","
 	// +kubebuilder:validation:MinLength=1
-	ClockIdsSlice *string `json:"clock-ids-slice,omitempty"`
+	ClockIdsSlice *string `json:"clock-ids-slice,omitempty" trim:"true"`
 }
 
 type RedisCommonSpec struct {
 	// The adress of Redis server
 	// +ui:form:required
-	Addr string `json:"addr,omitempty"`
+	Addr string `json:"addr,omitempty" trim:"nonpath"`
 	// The password of Redis server
 	Password string `json:"password,omitempty"`
 }
@@ -682,12 +682,12 @@ type RedisExpirationSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// The expiration of the keys
 	// +ui:form:required
-	Expiration string `json:"expiration,omitempty"`
+	Expiration string `json:"expiration,omitempty" trim:"true"`
 	// The keys to be expired
 	Key string `json:"key,omitempty"`
 	// Additional options for `expiration`
 	// +ui:form:enum=XX;NX;GT;LT
-	Option string `json:"option,omitempty"`
+	Option string `json:"option,omitempty" trim:"true"`
 }
 
 type RedisPenetrationSpec struct {
@@ -702,10 +702,10 @@ type RedisCacheLimitSpec struct {
 	RedisCommonSpec `json:",inline"`
 	// Redis maxmemory in bytes or with a unit, e.g. 100mb. Use 0 to remove the limit.
 	// +kubebuilder:validation:MinLength=1
-	Size *string `json:"cacheSize,omitempty"`
+	Size *string `json:"cacheSize,omitempty" trim:"true"`
 	// Specifies maxmemory as a percentage of the original value
 	// +kubebuilder:validation:MinLength=1
-	Percent *string `json:"percent,omitempty"`
+	Percent *string `json:"percent,omitempty" trim:"true"`
 }
 
 type RedisSentinelRestartSpec struct {
@@ -733,10 +733,10 @@ type RedisSentinelStopSpec struct {
 type KafkaCommonSpec struct {
 	// The topic to attack
 	// +ui:form:required
-	Topic string `json:"topic,omitempty"`
+	Topic string `json:"topic,omitempty" trim:"true"`
 	// The host of kafka server
 	// +ui:form:required
-	Host string `json:"host,omitempty"`
+	Host string `json:"host,omitempty" trim:"true"`
 	// The port of kafka server
 	// +ui:form:required
 	// +ui:form:minimum=1
@@ -748,7 +748,7 @@ type KafkaCommonSpec struct {
 	Password string `json:"password,omitempty"`
 	// The authentication mechanism of kafka client
 	// +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
-	AuthMechanism string `json:"authMechanism,omitempty"`
+	AuthMechanism string `json:"authMechanism,omitempty" trim:"true"`
 }
 
 type KafkaFillSpec struct {
@@ -785,10 +785,10 @@ type KafkaFloodSpec struct {
 type KafkaIOSpec struct {
 	// The topic to attack
 	// +ui:form:required
-	Topic string `json:"topic,omitempty"`
+	Topic string `json:"topic,omitempty" trim:"true"`
 	// The host of kafka server
 	// +ui:form:required
-	Host string `json:"host,omitempty"`
+	Host string `json:"host,omitempty" trim:"true"`
 	// The port of kafka server
 	// +ui:form:required
 	// +ui:form:minimum=1
@@ -800,7 +800,7 @@ type KafkaIOSpec struct {
 	Password string `json:"password,omitempty"`
 	// The authentication mechanism of kafka client
 	// +ui:form:enum=sasl/plain;sasl/scram-sha-256;sasl/scram-sha-512
-	AuthMechanism string `json:"authMechanism,omitempty"`
+	AuthMechanism string `json:"authMechanism,omitempty" trim:"true"`
 	// The path of server config
 	// +ui:form:required
 	ConfigFile string `json:"configFile,omitempty"`
@@ -815,7 +815,7 @@ type HTTPCommonSpec struct {
 	ProxyPorts []uint `json:"proxy_ports"`
 	// HTTP target: Request or Response
 	// +ui:form:enum=Request;Response
-	Target string `json:"target"`
+	Target string `json:"target" trim:"true"`
 	// The TCP port that the target service listens on
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=65535
@@ -825,10 +825,10 @@ type HTTPCommonSpec struct {
 	Path *string `json:"path,omitempty"`
 	// HTTP method
 	// +kubebuilder:validation:MinLength=1
-	Method *string `json:"method,omitempty"`
+	Method *string `json:"method,omitempty" trim:"true"`
 	// Code is a rule to select target by http status code in response
 	// +kubebuilder:validation:MinLength=1
-	Code *string `json:"code,omitempty"`
+	Code *string `json:"code,omitempty" trim:"true"`
 }
 
 type HTTPAbortSpec struct {
@@ -838,7 +838,7 @@ type HTTPAbortSpec struct {
 type HTTPDelaySpec struct {
 	HTTPCommonSpec `json:",inline"`
 	// Delay represents the delay of the target request/response
-	Delay string `json:"delay"`
+	Delay string `json:"delay" trim:"true"`
 }
 
 type HTTPConfigSpec struct {
@@ -851,7 +851,7 @@ type HTTPConfigSpec struct {
 type HTTPRequestSpec struct {
 	// Request to send"
 	// +ui:form:required
-	URL string `json:"url,omitempty"`
+	URL string `json:"url,omitempty" trim:"true"`
 	// Enable connection pool
 	EnableConnPool bool `json:"enable-conn-pool,omitempty"`
 	// The number of requests to send
@@ -929,7 +929,7 @@ type FileReplaceSpec struct {
 type VMSpec struct {
 	// The name of the VM to be injected
 	// +ui:form:required
-	VMName string `json:"vm-name,omitempty"`
+	VMName string `json:"vm-name,omitempty" trim:"true"`
 }
 
 type UserDefinedSpec struct {
