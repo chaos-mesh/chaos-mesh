@@ -29,6 +29,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
 	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tproxyconfig"
@@ -218,7 +219,8 @@ func (s *DaemonServer) createHttpChaos(ctx context.Context, in *pb.ApplyHttpChao
 }
 
 type httpChaosTarget struct {
-	pid uint32
+	pid       uint32
+	netNSPath string
 	// When the sandbox has no private PID namespace, monitor its lifetime explicitly.
 	alive func(context.Context) (bool, error)
 }
@@ -236,7 +238,11 @@ func (t httpChaosTarget) command(enterNS bool) *bpm.CommandBuilder {
 	if t.alive == nil {
 		builder.SetNS(t.pid, bpm.PidNS)
 	}
-	return builder.SetNS(t.pid, bpm.NetNS)
+	netNSPath := t.netNSPath
+	if netNSPath == "" {
+		netNSPath = bpm.GetNsPath(t.pid, bpm.NetNS)
+	}
+	return builder.SetNSPath(netNSPath, bpm.NetNS)
 }
 
 func (s *DaemonServer) httpChaosTarget(ctx context.Context, containerID, podUID string) (httpChaosTarget, error) {
@@ -256,7 +262,7 @@ func (s *DaemonServer) httpChaosTarget(ctx context.Context, containerID, podUID 
 	}
 	pid, err := s.crClient.GetSandboxPidFromPodUID(ctx, podUID)
 	if errors.Is(err, crerrors.ErrNotSupported) {
-		return s.httpChaosContainerTarget(ctx, containerID, podUID)
+		return s.httpChaosPinnedTarget(ctx, podUID)
 	}
 	if err != nil {
 		return httpChaosTarget{}, errors.Wrapf(err, "get sandbox PID for pod(%s)", podUID)
@@ -278,6 +284,7 @@ func (s *DaemonServer) httpChaosTarget(ctx context.Context, containerID, podUID 
 		if err != nil {
 			return httpChaosTarget{}, err
 		}
+		target.netNSPath = path
 		target.alive = func(context.Context) (bool, error) {
 			current, err := os.Stat(path)
 			if os.IsNotExist(err) {
@@ -289,37 +296,35 @@ func (s *DaemonServer) httpChaosTarget(ctx context.Context, containerID, podUID 
 	return target, nil
 }
 
-// Docker and CRI-O can identify a ready sandbox even when they cannot
-// supply its PID. Only use the container as the entry point to its netns.
-func (s *DaemonServer) httpChaosContainerTarget(ctx context.Context, containerID, podUID string) (httpChaosTarget, error) {
-	client, ok := s.crClient.(interface {
-		GetSandboxID(context.Context, string) (string, error)
-	})
+// Runtimes such as CRI-O with drop_infra_ctr pin the Pod's network namespace
+// without an infra PID. Enter that pinned netns directly and monitor the sandbox ID.
+func (s *DaemonServer) httpChaosPinnedTarget(ctx context.Context, podUID string) (httpChaosTarget, error) {
+	netNSClient, ok := s.crClient.(crclients.SandboxNetNSClient)
 	if !ok {
 		return httpChaosTarget{}, crerrors.ErrNotSupported
 	}
-	id, err := client.GetSandboxID(ctx, podUID)
+	idClient, ok := s.crClient.(crclients.SandboxIDClient)
+	if !ok {
+		return httpChaosTarget{}, crerrors.ErrNotSupported
+	}
+	id, err := idClient.GetSandboxID(ctx, podUID)
 	if err != nil {
 		return httpChaosTarget{}, err
 	}
-	labels, err := s.crClient.GetLabelsFromContainerID(ctx, containerID)
+	netNSPath, err := netNSClient.GetSandboxNetNSFromPodUID(ctx, podUID)
 	if err != nil {
 		return httpChaosTarget{}, err
 	}
-	if labels["io.kubernetes.pod.uid"] != podUID {
-		return httpChaosTarget{}, errors.New("container does not belong to target Pod")
-	}
-	pid, err := s.crClient.GetPidFromContainerID(ctx, containerID)
-	if err != nil {
-		return httpChaosTarget{}, err
-	}
-	return httpChaosTarget{pid: pid, alive: func(ctx context.Context) (bool, error) {
-		current, err := client.GetSandboxID(ctx, podUID)
-		if errors.Is(err, crerrors.ErrSandboxNotFound) {
-			return false, nil
-		}
-		return err == nil && current == id, err
-	}}, nil
+	return httpChaosTarget{
+		netNSPath: netNSPath,
+		alive: func(ctx context.Context) (bool, error) {
+			current, err := idClient.GetSandboxID(ctx, podUID)
+			if errors.Is(err, crerrors.ErrSandboxNotFound) {
+				return false, nil
+			}
+			return err == nil && current == id, err
+		},
+	}, nil
 }
 
 func (s *DaemonServer) watchHTTPChaos(proc *bpm.Process, alive func(context.Context) (bool, error)) {

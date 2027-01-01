@@ -206,6 +206,16 @@ var _ = Describe("containerd client", func() {
 			Expect(c.GetSandboxPidFromPodUID(context.Background(), "pod")).To(Equal(uint32(9527)))
 		})
 
+		It("preserves both sandbox and task errors when only a stopped sandbox remains", func(ctx SpecContext) {
+			DeferCleanup(mock.With("labels", map[string]string{podUIDLabel: "pod"}))
+			DeferCleanup(mock.With("TaskError", errdefs.ErrNotFound))
+			c := ContainerdClient{client: &test.MockClient{}}
+			pid, err := c.GetSandboxPidFromPodUID(ctx, "pod")
+			Expect(pid).To(BeZero())
+			Expect(errors.Is(err, crerrors.ErrSandboxNotFound)).To(BeTrue())
+			Expect(errdefs.IsNotFound(err)).To(BeTrue())
+		})
+
 		It("should return ErrSandboxNotFound when no sandbox exists", func() {
 			defer mock.With("emptyContainers", true)()
 

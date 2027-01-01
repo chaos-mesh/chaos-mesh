@@ -169,7 +169,7 @@ func (c ContainerdClient) GetSandboxPidFromPodUID(ctx context.Context, podUID st
 		task, err := container.Task(ctx, nil)
 		if errdefs.IsNotFound(err) {
 			// A previous sandbox for this UID may still be awaiting GC.
-			lookupErr = err
+			lookupErr = fmt.Errorf("%w: %w", crerrors.ErrSandboxNotFound, err)
 			continue
 		}
 		if err != nil {

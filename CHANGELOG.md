@@ -26,6 +26,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Allow HTTPChaos to start during container restarts when CRI-O pins the Pod network namespace without an infra container. [#5404](https://github.com/chaos-mesh/chaos-mesh/pull/5404)
 - Allow NetworkChaos to be paused or deleted when injection fails or stalls. [#5403](https://github.com/chaos-mesh/chaos-mesh/pull/5403)
 
 ### Security

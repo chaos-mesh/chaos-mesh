@@ -132,7 +132,8 @@ func (c DockerClient) GetLabelsFromContainerID(ctx context.Context, containerID 
 	return container.Container.Config.Labels, nil
 }
 
-func (c DockerClient) sandboxIDs(ctx context.Context, podUID string) ([]string, error) {
+// GetSandboxPidFromPodUID returns the PID of a running Pod sandbox.
+func (c DockerClient) GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error) {
 	result, err := c.client.ContainerList(ctx, dockerclient.ContainerListOptions{
 		All: false,
 		Filters: dockerclient.Filters{
@@ -143,37 +144,13 @@ func (c DockerClient) sandboxIDs(ctx context.Context, podUID string) ([]string, 
 		},
 	})
 	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, item := range result.Items {
-		if item.Labels[containerKindLabel] == containerKindSandbox && item.Labels[podUIDLabel] == podUID {
-			ids = append(ids, item.ID)
-		}
-	}
-	return ids, nil
-}
-
-// GetSandboxID returns the running pod sandbox, excluding workload containers.
-func (c DockerClient) GetSandboxID(ctx context.Context, podUID string) (string, error) {
-	ids, err := c.sandboxIDs(ctx, podUID)
-	if err != nil {
-		return "", err
-	}
-	if len(ids) == 0 {
-		return "", crerrors.ErrSandboxNotFound
-	}
-	return ids[0], nil
-}
-
-// GetSandboxPidFromPodUID returns the PID of a running Pod sandbox.
-func (c DockerClient) GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error) {
-	ids, err := c.sandboxIDs(ctx, podUID)
-	if err != nil {
 		return 0, err
 	}
-	for _, id := range ids {
-		inspected, err := c.client.ContainerInspect(ctx, id, dockerclient.ContainerInspectOptions{})
+	for _, item := range result.Items {
+		if item.Labels[containerKindLabel] != containerKindSandbox || item.Labels[podUIDLabel] != podUID {
+			continue
+		}
+		inspected, err := c.client.ContainerInspect(ctx, item.ID, dockerclient.ContainerInspectOptions{})
 		if errdefs.IsNotFound(err) {
 			continue
 		}

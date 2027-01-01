@@ -54,6 +54,23 @@ type ContainerRuntimeInfoClient interface {
 	GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error)
 }
 
+// SandboxNetNSClient is optionally implemented by runtimes that can resolve
+// a Pod's network namespace path without an infra container PID.
+type SandboxNetNSClient interface {
+	GetSandboxNetNSFromPodUID(ctx context.Context, podUID string) (string, error)
+}
+
+// SandboxIDClient is optionally implemented by runtimes that identify ready
+// sandboxes by ID when tracking Pod lifetime without an infra PID.
+type SandboxIDClient interface {
+	GetSandboxID(ctx context.Context, podUID string) (string, error)
+}
+
+var (
+	_ SandboxNetNSClient = (*crio.CrioClient)(nil)
+	_ SandboxIDClient    = (*crio.CrioClient)(nil)
+)
+
 // CreateContainerRuntimeInfoClient creates a container runtime information client.
 func CreateContainerRuntimeInfoClient(clientConfig *CrClientConfig) (ContainerRuntimeInfoClient, error) {
 	// TODO: support more container runtime
