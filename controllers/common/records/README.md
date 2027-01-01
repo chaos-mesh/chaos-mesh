@@ -9,6 +9,10 @@ through `Apply` or `Recover`, and update the `Phase` accordingly.
 
 `MAX_EVENTS` limits per-record success and failure history. A value of zero or less disables this history.
 
+When the desired phase is `Run`, the controller finishes any pending `Injected/*` recovery before calling `Apply` again.
+When the desired phase is `Stop`, the controller calls `Recover` directly for every phase except `Not Injected`.
+This lets it withdraw pending injections without waiting for `Apply` to succeed.
+
 ## Design Discussion
 
 ### The implementation of chaos should be simple

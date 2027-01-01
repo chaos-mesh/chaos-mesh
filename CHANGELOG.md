@@ -26,7 +26,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
-- Nothing
+- Allow NetworkChaos to be paused or deleted when injection fails or stalls. [#5403](https://github.com/chaos-mesh/chaos-mesh/pull/5403)
 
 ### Security
 

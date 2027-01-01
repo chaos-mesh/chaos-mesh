@@ -119,17 +119,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		idLogger := logger.WithValues("id", records[index].Id)
 		idLogger.Info("iterating record", "record", record, "desiredPhase", desiredPhase)
 
-		// The whole running logic is a cycle:
-		// Not Injected -> Not Injected/* -> Injected -> Injected/* -> Not Injected
-		// Every step should follow the cycle. For example, if it's in "Not Injected/*" status, and it wants to recover
-		// then it has to apply and then recover, but not recover directly.
-
+		// Running drives Not Injected / Not Injected/* via Apply, and finishes any
+		// in-progress Injected/* recovery before re-applying.
+		// Stopping drives any phase other than Not Injected directly via Recover so
+		// unconfirmed injections can be withdrawn without waiting for Apply to succeed.
 		originalPhase := record.Phase
 		operation := Nothing
 		if desiredPhase == v1alpha1.RunningPhase && originalPhase != v1alpha1.Injected {
-			// The originalPhase has three possible situations: Not Injected, Not Injected/* or Injected/*
-			// In the first two situations, it should apply, in the last situation, it should recover
-
 			if strings.HasPrefix(string(originalPhase), string(v1alpha1.NotInjected)) {
 				operation = Apply
 			} else {
@@ -137,14 +133,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 			}
 		}
 		if desiredPhase == v1alpha1.StoppedPhase && originalPhase != v1alpha1.NotInjected {
-			// The originalPhase has three possible situations: Not Injected/*, Injected, or Injected/*
-			// In the first one situation, it should apply, in the last two situations, it should recover
-
-			if strings.HasPrefix(string(originalPhase), string(v1alpha1.NotInjected)) {
-				operation = Apply
-			} else {
-				operation = Recover
-			}
+			operation = Recover
 		}
 
 		if operation == Apply {

@@ -17,7 +17,6 @@ package iochaos
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -85,19 +84,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 
 		target := v1alpha1.PodIOTarget{Container: container, VolumeMountPath: iochaos.Spec.VolumePath}.Canonical()
-		if iochaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase && podiochaos.Spec.DefaultTarget() != target &&
-			slices.ContainsFunc(podiochaos.Spec.Actions, func(action v1alpha1.IOChaosAction) bool {
-				return action.Target == nil && action.Source == iochaos.Namespace+"/"+iochaos.Name
-			}) {
-			return prepareLegacyRecovery, nil
-		}
-		phase, err := applyStatus(podiochaos, target, iochaos.Namespace+"/"+iochaos.Name, iochaos.Status.Instances[record.Id])
-		// Records calls Apply on stop while injection is unconfirmed. Withdraw
-		// the pending rule even if the daemon failed to install it.
-		if phase == waitForApplySync && iochaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase {
-			return impl.Recover(ctx, index, records, obj)
-		}
-		return phase, err
+		return applyStatus(podiochaos, target, iochaos.Namespace+"/"+iochaos.Name, iochaos.Status.Instances[record.Id])
 	}
 
 	podID, containerName, err := controller.ParseNamespacedNameContainer(records[index].Id)

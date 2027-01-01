@@ -75,19 +75,13 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 
 		status := podhttpchaos.Status
-		if status.FailedMessage == "" && status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
-			return v1alpha1.Injected, nil
-		}
-
-		// Records still calls Apply for a pending injection on stop. Withdraw the
-		// rule and wait for recovery instead of requiring injection to succeed.
-		if httpchaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase {
-			return impl.Recover(ctx, index, records, obj)
-		}
-
 		if status.FailedMessage != "" {
 			return waitForApplySync, errors.New(status.FailedMessage)
 		}
+		if status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
+			return v1alpha1.Injected, nil
+		}
+
 		return waitForApplySync, nil
 	}
 

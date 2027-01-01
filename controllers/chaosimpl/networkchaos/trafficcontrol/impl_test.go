@@ -16,6 +16,7 @@ package trafficcontrol
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -26,6 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/networkchaos/podnetworkchaosmanager"
@@ -42,13 +44,15 @@ var _ = Describe("Traffic control rules", func() {
 	sourceKey := client.ObjectKey{Namespace: namespace, Name: "source"}
 	targetKey := client.ObjectKey{Namespace: namespace, Name: "target"}
 	var (
-		kube    client.Client
-		impl    *Impl
-		chaos   *v1alpha1.NetworkChaos
-		records []*v1alpha1.Record
+		kube          client.Client
+		impl          *Impl
+		chaos         *v1alpha1.NetworkChaos
+		records       []*v1alpha1.Record
+		updateFailure error
 	)
 
 	BeforeEach(func() {
+		updateFailure = nil
 		scheme := runtime.NewScheme()
 		Expect(corev1.AddToScheme(scheme)).To(Succeed())
 		Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
@@ -57,7 +61,15 @@ var _ = Describe("Traffic control rules", func() {
 		target := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: targetKey.Name},
 			Status: corev1.PodStatus{Phase: corev1.PodRunning, PodIP: "192.0.2.11"}}
 		kube = fake.NewClientBuilder().WithScheme(scheme).WithObjects(source, target).
-			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).Build()
+			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).
+			WithInterceptorFuncs(interceptor.Funcs{
+				Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+					if updateFailure != nil {
+						return updateFailure
+					}
+					return c.Update(ctx, obj, opts...)
+				},
+			}).Build()
 		log := logr.Discard()
 		builder := podnetworkchaosmanager.NewBuilder(podnetworkchaosmanager.Params{
 			Logger: log, Client: kube, Reader: kube, Scheme: scheme,
@@ -75,6 +87,41 @@ var _ = Describe("Traffic control rules", func() {
 			{Id: namespace + "/source", SelectorKey: ".", Phase: v1alpha1.NotInjected},
 			{Id: namespace + "/target", SelectorKey: ".Target", Phase: v1alpha1.NotInjected},
 		}
+	})
+
+	It("withdraws an unconfirmed traffic control rule directly via Recover", func() {
+		other := v1alpha1.RawTrafficControl{Source: "test/other", Device: "eth0"}
+		child := &v1alpha1.PodNetworkChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: sourceKey.Namespace, Name: sourceKey.Name, Generation: 1},
+			Spec:       v1alpha1.PodNetworkChaosSpec{TrafficControls: []v1alpha1.RawTrafficControl{other}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		records[0].Phase = waitForApplySync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "injection failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+
+		invalid := []*v1alpha1.Record{{Id: "invalid", Phase: waitForApplySync}}
+		phase, err := impl.Recover(ctx, 0, invalid, chaos)
+		Expect(err).To(HaveOccurred())
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateFailure = errors.New("cannot withdraw rule")
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateFailure))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateFailure = nil
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		records[0].Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.TrafficControls).To(Equal([]v1alpha1.RawTrafficControl{other}))
+		Expect(child.Spec.IPSets).To(BeEmpty())
+
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 	})
 
 	DescribeTable("clears only this experiment without waiting for a terminal Pod", func(phase corev1.PodPhase, shared bool) {
