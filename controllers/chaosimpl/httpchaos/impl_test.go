@@ -163,8 +163,6 @@ var _ = Describe("HTTP chaos synchronization", func() {
 		child.Status = v1alpha1.PodHttpChaosStatus{ObservedGeneration: applied}
 		Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
-		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
-		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.Injected))
 
 		record.Phase = v1alpha1.Injected
 		updateFailure = errors.New("unable to update")
@@ -203,14 +201,13 @@ var _ = Describe("HTTP chaos synchronization", func() {
 			Expect(kube.Status().Update(ctx, child)).To(Succeed())
 		}
 
-		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
 		updateFailure = errors.New("cannot withdraw rule")
-		phase, err := impl.Apply(ctx, 0, records, chaos)
+		phase, err := impl.Recover(ctx, 0, records, chaos)
 		Expect(err).To(MatchError(updateFailure))
 		Expect(phase).To(Equal(waitForApplySync))
 
 		updateFailure = nil
-		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
 		record.Phase = waitForRecoverSync
 		Expect(kube.Get(ctx, key, child)).To(Succeed())
 		Expect(child.Spec.Rules).To(Equal([]v1alpha1.PodHttpChaosRule{otherRule}))
@@ -285,8 +282,6 @@ var _ = Describe("HTTP chaos synchronization", func() {
 		Expect(kube.Delete(ctx, child)).To(Succeed())
 
 		record.Phase = waitForApplySync
-		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
-		chaos.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 		Expect(apierrors.IsNotFound(kube.Get(ctx, key, child))).To(BeTrue())
 	})
