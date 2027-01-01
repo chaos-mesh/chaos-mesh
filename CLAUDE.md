@@ -158,14 +158,12 @@ Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status tran
 
 ## Changelog
 
-- Add an entry to the appropriate section under `[Unreleased]` in `CHANGELOG.md` for every user-visible change. This includes changes to APIs, UI, configuration defaults, rendered Helm manifests, and upgrade requirements.
-- Skip the entry only for internal optimizations or other changes with no user-visible effect. Use the `no-need-update-changelog` label only for those changes.
-- Lead with the user-visible change. Aim for one sentence of 10–15 words and review entries over 20 words for repetition or implementation details.
-- Keep breaking changes, new defaults and required upgrade steps explicit. Add a short second sentence when users need to take action.
-- Group related changes by outcome and split unrelated fixes. For repeated dependency upgrades, list the final version and its main effects once.
-- Within each Unreleased section, sort entries by highest PR number first. List multiple PR links in descending order and preserve the order of entries tied for the same highest number.
-- Keep all relevant PR links when combining entries. Leave released sections unchanged.
-- End each entry with a link to the PR that makes the change, using the existing `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` format. If the PR number is unavailable when drafting the entry, add the link after opening the PR and before merging it.
+- Add an entry under the matching `[Unreleased]` section in `CHANGELOG.md` for every user-visible change (APIs, UI, config defaults, rendered Helm manifests, upgrade requirements). Leave released sections unchanged.
+- Skip the entry—and apply `no-need-update-changelog`—only for internal changes with no user-visible effect.
+- Lead with the user-visible change in one sentence (target 10–15 words; trim repetition or implementation details past 20). Make breaking changes, new defaults, and upgrade steps explicit, adding a short second sentence when user action is needed.
+- Group related changes by outcome and split unrelated fixes; keep all relevant PR links when combining entries, and summarize repeated dependency upgrades once with the final version and main effects.
+- End each entry with `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` links in descending order. Sort each `[Unreleased]` section by highest PR number first, preserving order on ties.
+- To avoid running CI twice on PRs that need a changelog entry: include `[skip ci]` in the HEAD commit message before opening the PR, then add the PR link to `CHANGELOG.md`, amend to remove `[skip ci]` (keeping `--signoff`), and push with `--force-with-lease`. Never leave `[skip ci]` on the final commit, or required checks stay pending.
 
 ## Pull requests
 
