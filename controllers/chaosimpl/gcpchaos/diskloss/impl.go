@@ -31,6 +31,10 @@ import (
 
 var _ impltypes.ChaosImpl = (*Impl)(nil)
 
+// partiallyDetached means that only some of the disks are detached. The records controller
+// recovers from it before it applies the chaos again or stops the experiment.
+const partiallyDetached v1alpha1.Phase = "Injected/PartiallyDetached"
+
 type Impl struct {
 	client.Client
 
@@ -63,9 +67,10 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		return v1alpha1.NotInjected, err
 	}
 	var (
-		bytes      []byte
-		notFound   []string
-		marshalErr []string
+		bytes         []byte
+		attachedDisks = make(map[string]string, len(selected.DeviceNames))
+		notFound      []string
+		marshalErr    []string
 	)
 	for _, specDeviceName := range selected.DeviceNames {
 		haveDisk := false
@@ -76,7 +81,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 				if err != nil {
 					marshalErr = append(marshalErr, err.Error())
 				}
-				gcpchaos.Status.AttachedDisksStrings = append(gcpchaos.Status.AttachedDisksStrings, string(bytes))
+				attachedDisks[specDeviceName] = string(bytes)
 				break
 			}
 		}
@@ -95,12 +100,18 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		return v1alpha1.NotInjected, err
 	}
 
+	// Save only the disks that were detached, so that recovery attaches exactly those.
+	gcpchaos.Status.AttachedDisksStrings = nil
 	for _, specDeviceName := range selected.DeviceNames {
 		_, err = computeService.Instances.DetachDisk(selected.Project, selected.Zone, selected.Instance, specDeviceName).Do()
 		if err != nil {
 			impl.Log.Error(err, "fail to detach the disk")
+			if len(gcpchaos.Status.AttachedDisksStrings) != 0 {
+				return partiallyDetached, err
+			}
 			return v1alpha1.NotInjected, err
 		}
+		gcpchaos.Status.AttachedDisksStrings = append(gcpchaos.Status.AttachedDisksStrings, attachedDisks[specDeviceName])
 	}
 
 	return v1alpha1.Injected, nil
@@ -111,14 +122,13 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	if !ok {
 		err := errors.New("chaos is not gcpchaos")
 		impl.Log.Error(err, "chaos is not GCPChaos", "chaos", chaos)
-		return v1alpha1.Injected, err
+		return records[index].Phase, err
 	}
 	computeService, err := utils.GetComputeService(ctx, impl.Client, gcpchaos)
 	if err != nil {
 		impl.Log.Error(err, "fail to get the compute service")
-		return v1alpha1.Injected, err
+		return records[index].Phase, err
 	}
-	var disk compute.AttachedDisk
 	var selected v1alpha1.GCPSelector
 	err = json.Unmarshal([]byte(records[index].Id), &selected)
 	if err != nil {
@@ -126,17 +136,23 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		return v1alpha1.NotInjected, err
 	}
 
+	phase := records[index].Phase
 	for _, attachedDiskString := range gcpchaos.Status.AttachedDisksStrings {
+		// Fields omitted from the saved JSON keep their old value, so each disk needs its own variable.
+		var disk compute.AttachedDisk
 		err = json.Unmarshal([]byte(attachedDiskString), &disk)
 		if err != nil {
 			impl.Log.Error(err, "fail to unmarshal the disk info")
-			return v1alpha1.Injected, err
+			return phase, err
 		}
 		_, err = computeService.Instances.AttachDisk(selected.Project, selected.Zone, selected.Instance, &disk).Do()
 		if err != nil {
 			impl.Log.Error(err, "fail to attach the disk to the instance")
-			return v1alpha1.Injected, err
+			return phase, err
 		}
+		// A retry must not attach this disk again.
+		gcpchaos.Status.AttachedDisksStrings = gcpchaos.Status.AttachedDisksStrings[1:]
+		phase = partiallyDetached
 	}
 	return v1alpha1.NotInjected, nil
 }
