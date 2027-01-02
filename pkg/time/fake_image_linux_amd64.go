@@ -25,9 +25,12 @@ import (
 const varLength = 8
 
 func (it *FakeImage) SetVarUint64(program *ptrace.TracedProgram, entry *mapreader.Entry, symbol string, value uint64) error {
+	return it.setVarUint64(&ptraceProgram{TracedProgram: program}, entry, symbol, value)
+}
+
+func (it *FakeImage) setVarUint64(program tracedProgram, entry *mapreader.Entry, symbol string, value uint64) error {
 	if offset, ok := it.offset[symbol]; ok {
-		err := program.WriteUint64ToAddr(entry.StartAddress+uint64(offset), value)
-		return err
+		return program.WriteUint64ToAddr(entry.StartAddress+uint64(offset), value)
 	}
 
 	return errors.New("symbol not found")
