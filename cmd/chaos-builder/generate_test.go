@@ -70,12 +70,14 @@ type StatusCheck struct{}`,
 	g.Expect(api).To(ContainSubstring("func (in *PodChaos) IsOneShot()"))
 	g.Expect(api).To(ContainSubstring("if in.Spec.Action == PodKillAction"))
 	g.Expect(api).To(ContainSubstring("func (in *StatusCheck) ValidateCreate("))
-	for kind, allowsUpdate := range map[string]bool{"HTTPChaos": true, "PodChaos": false} {
+	g.Expect(api).NotTo(ContainSubstring("ErrCanNotUpdateChaos"))
+	for kind, allowsUpdate := range map[string]bool{"HTTPChaos": true, "PodChaos": false, "StatusCheck": false} {
 		_, function, found := strings.Cut(api, "func (in *"+kind+") ValidateUpdate(")
 		g.Expect(found).To(BeTrue(), "expected validation method for %s", kind)
 		body, _, found := strings.Cut(function, "\n}")
 		g.Expect(found).To(BeTrue())
-		g.Expect(strings.Contains(body, "ErrCanNotUpdateChaos")).To(Equal(!allowsUpdate), "unexpected update policy for %s", kind)
+		immutableErr := `field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new ` + kind + ` to change it")`
+		g.Expect(strings.Contains(body, immutableErr)).To(Equal(!allowsUpdate), "unexpected update policy for %s", kind)
 	}
 	g.Expect(api).To(ContainSubstring("allScheduleItem.register(KindWorkflow"))
 	g.Expect(api).NotTo(ContainSubstring("func (in *Workflow) IsOneShot()"))

@@ -31,15 +31,13 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	gw "github.com/chaos-mesh/chaos-mesh/api/genericwebhook"
 )
-
-// updating spec of a chaos will have no effect, we'd better reject it
-var ErrCanNotUpdateChaos = errors.New("Cannot update chaos spec")
 `
 
 const implTemplate = `
@@ -182,7 +180,7 @@ func (in *{{.Type}}) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new {{.Type}} to change it")
 	{{- else}}
 	return typedNewObj.Validate()
 	{{- end}}
