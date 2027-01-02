@@ -19,14 +19,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/chaos-mesh/chaos-mesh/controllers/common/pipeline"
-	"github.com/chaos-mesh/chaos-mesh/controllers/config"
 )
 
 func InitStep(ctx *pipeline.Context) reconcile.Reconciler {
 	setupLog := ctx.Logger.WithName("setup-initFinalizers")
-	if !config.ShouldSpawnController(ctx.Object.Name) {
-		return nil
-	}
 	name := ctx.Object.Name + "-initFinalizers"
 
 	setupLog.Info("setting up pipeline step", "name", name)
@@ -43,9 +39,6 @@ func InitStep(ctx *pipeline.Context) reconcile.Reconciler {
 
 func CleanStep(ctx *pipeline.Context) reconcile.Reconciler {
 	setupLog := ctx.Logger.WithName("setup-cleanFinalizers")
-	if !config.ShouldSpawnController(ctx.Object.Name) {
-		return nil
-	}
 	name := ctx.Object.Name + "-cleanFinalizers"
 
 	setupLog.Info("setting up pipeline step", "name", name)

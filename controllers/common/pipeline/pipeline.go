@@ -57,11 +57,7 @@ func NewPipeline(ctx *Context) *Pipeline {
 
 func (p *Pipeline) AddSteps(steps ...Step) {
 	for _, step := range steps {
-		reconciler := step(p.ctx)
-		if reconciler == nil {
-			return
-		}
-		p.controllers = append(p.controllers, reconciler)
+		p.controllers = append(p.controllers, step(p.ctx))
 	}
 }
 
