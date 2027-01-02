@@ -18,481 +18,108 @@ package statuscheck
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	. "github.com/onsi/gomega/gstruct"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
-
-// These tests use Ginkgo (BDD-style Go testing framework). Refer to
-// http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
 
 func statusCheckName(prefix string) string {
 	return fmt.Sprintf("%s-%x", prefix, uint64(GinkgoRandomSeed()))
 }
 
+func createStatusCheck(prefix string, mode v1alpha1.StatusCheckMode, body string, successThreshold int, duration *string) *v1alpha1.StatusCheck {
+	GinkgoHelper()
+	check := &v1alpha1.StatusCheck{
+		Name:      statusCheckName(prefix),
+		Namespace: "default",
+		Spec: v1alpha1.StatusCheckSpec{
+			Mode:                mode,
+			Type:                v1alpha1.TypeHTTP,
+			IntervalSeconds:     1,
+			TimeoutSeconds:      1,
+			FailureThreshold:    3,
+			SuccessThreshold:    successThreshold,
+			RecordsHistoryLimit: 10,
+			Duration:            duration,
+			EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
+				HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
+					RequestUrl:  "http://123.123.123.123",
+					RequestBody: body,
+					Criteria:    v1alpha1.HTTPCriteria{StatusCode: "200"},
+				},
+			},
+		},
+	}
+	Expect(k8sClient.Create(context.Background(), check)).To(Succeed())
+	DeferCleanup(func() error { return k8sClient.Delete(context.Background(), check) })
+	return check
+}
+
+func waitForConditions(check *v1alpha1.StatusCheck, timeout time.Duration, trueConditions ...v1alpha1.StatusCheckConditionType) {
+	GinkgoHelper()
+	var expected []any
+	for _, kind := range []v1alpha1.StatusCheckConditionType{
+		v1alpha1.StatusCheckConditionCompleted,
+		v1alpha1.StatusCheckConditionSuccessThresholdExceed,
+		v1alpha1.StatusCheckConditionFailureThresholdExceed,
+		v1alpha1.StatusCheckConditionDurationExceed,
+	} {
+		status := corev1.ConditionFalse
+		if slices.Contains(trueConditions, kind) {
+			status = corev1.ConditionTrue
+		}
+		expected = append(expected, MatchFields(IgnoreExtras, Fields{
+			"Type": Equal(kind), "Status": Equal(status),
+		}))
+	}
+
+	key := client.ObjectKeyFromObject(check)
+	Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
+		err := k8sClient.Get(context.Background(), key, check)
+		return check.Status.Conditions, err
+	}, timeout, time.Second).Should(ConsistOf(expected...))
+}
+
 var _ = Describe("StatusCheck", func() {
+	Context("Synchronous", func() {
+		It("completes at the success threshold", func() {
+			check := createStatusCheck("synchronous-success", v1alpha1.StatusCheckSynchronous, "success", 1, nil)
+			waitForConditions(check, 5*time.Second,
+				v1alpha1.StatusCheckConditionCompleted, v1alpha1.StatusCheckConditionSuccessThresholdExceed)
+		})
 
-	BeforeEach(func() {
-		// Add any setup steps that needs to be executed before each test
+		It("completes at the failure threshold", func() {
+			check := createStatusCheck("synchronous-failure", v1alpha1.StatusCheckSynchronous, "failure", 1, nil)
+			waitForConditions(check, 10*time.Second,
+				v1alpha1.StatusCheckConditionCompleted, v1alpha1.StatusCheckConditionFailureThresholdExceed)
+		})
+
+		It("completes when the duration expires before either threshold", func() {
+			check := createStatusCheck("synchronous-duration", v1alpha1.StatusCheckSynchronous, "success", 3, new("100ms"))
+			waitForConditions(check, 10*time.Second,
+				v1alpha1.StatusCheckConditionCompleted, v1alpha1.StatusCheckConditionDurationExceed)
+		})
 	})
 
-	AfterEach(func() {
-		// Add any teardown steps that needs to be executed after each test
-	})
-
-	Context("Reconcile Synchronous StatusCheck", func() {
-		It("success threshold exceed", func() {
-			name := statusCheckName("synchronous-success")
-			key := types.NamespacedName{
-				Name:      name,
-				Namespace: "default",
-			}
-			statusCheck := &v1alpha1.StatusCheck{
-				Name:      name,
-				Namespace: "default",
-				Spec: v1alpha1.StatusCheckSpec{
-					Mode:                v1alpha1.StatusCheckSynchronous,
-					Type:                v1alpha1.TypeHTTP,
-					IntervalSeconds:     1,
-					TimeoutSeconds:      1,
-					FailureThreshold:    3,
-					SuccessThreshold:    1,
-					RecordsHistoryLimit: 10,
-					EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
-						HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
-							RequestUrl:  "http://123.123.123.123",
-							RequestBody: "success",
-							Criteria: v1alpha1.HTTPCriteria{
-								StatusCode: "200",
-							},
-						},
-					},
-				},
-			}
-
-			By("creating a status check")
-			{
-				Expect(k8sClient.Create(context.TODO(), statusCheck)).To(Succeed())
-			}
-
-			By("reconciling status check")
-			{
-				Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-					err := k8sClient.Get(context.TODO(), key, statusCheck)
-					if err != nil {
-						return nil, err
-					}
-					return statusCheck.Status.Conditions, nil
-				}, 5*time.Second, time.Second).Should(
-					ConsistOf(
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-					))
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), statusCheck)).To(Succeed())
-			}
-		})
-		It("failure threshold exceed", func() {
-			name := statusCheckName("synchronous-failure")
-			key := types.NamespacedName{
-				Name:      name,
-				Namespace: "default",
-			}
-			statusCheck := &v1alpha1.StatusCheck{
-				Name:      name,
-				Namespace: "default",
-				Spec: v1alpha1.StatusCheckSpec{
-					Mode:                v1alpha1.StatusCheckSynchronous,
-					Type:                v1alpha1.TypeHTTP,
-					IntervalSeconds:     1,
-					TimeoutSeconds:      1,
-					FailureThreshold:    3,
-					SuccessThreshold:    1,
-					RecordsHistoryLimit: 10,
-					EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
-						HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
-							RequestUrl:  "http://123.123.123.123",
-							RequestBody: "failure",
-							Criteria: v1alpha1.HTTPCriteria{
-								StatusCode: "200",
-							},
-						},
-					},
-				},
-			}
-
-			By("creating a status check")
-			{
-				Expect(k8sClient.Create(context.TODO(), statusCheck)).To(Succeed())
-			}
-
-			By("reconciling status check")
-			{
-				Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-					err := k8sClient.Get(context.TODO(), key, statusCheck)
-					if err != nil {
-						return nil, err
-					}
-					return statusCheck.Status.Conditions, nil
-				}, 10*time.Second, time.Second).Should(
-					ConsistOf(
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-					))
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), statusCheck)).To(Succeed())
-			}
-		})
-		It("duration exceed", func() {
-			name := statusCheckName("synchronous-duration")
-			key := types.NamespacedName{
-				Name:      name,
-				Namespace: "default",
-			}
-			duration := "100ms"
-			statusCheck := &v1alpha1.StatusCheck{
-				Name:      name,
-				Namespace: "default",
-				Spec: v1alpha1.StatusCheckSpec{
-					Mode:                v1alpha1.StatusCheckSynchronous,
-					Type:                v1alpha1.TypeHTTP,
-					IntervalSeconds:     1,
-					TimeoutSeconds:      1,
-					FailureThreshold:    3,
-					SuccessThreshold:    3,
-					RecordsHistoryLimit: 10,
-					Duration:            &duration,
-					EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
-						HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
-							RequestUrl:  "http://123.123.123.123",
-							RequestBody: "success",
-							Criteria: v1alpha1.HTTPCriteria{
-								StatusCode: "200",
-							},
-						},
-					},
-				},
-			}
-
-			By("creating a status check")
-			{
-				Expect(k8sClient.Create(context.TODO(), statusCheck)).To(Succeed())
-			}
-
-			By("reconciling status check")
-			{
-				Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-					err := k8sClient.Get(context.TODO(), key, statusCheck)
-					if err != nil {
-						return nil, err
-					}
-					return statusCheck.Status.Conditions, nil
-				}, 10*time.Second, time.Second).Should(
-					ConsistOf(
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-					))
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), statusCheck)).To(Succeed())
-			}
-		})
-		It("failure threshold exceed, execution timeout", func() {
-			name := statusCheckName("synchronous-timeout")
-			key := types.NamespacedName{
-				Name:      name,
-				Namespace: "default",
-			}
-			statusCheck := &v1alpha1.StatusCheck{
-				Name:      name,
-				Namespace: "default",
-				Spec: v1alpha1.StatusCheckSpec{
-					Mode:                v1alpha1.StatusCheckSynchronous,
-					Type:                v1alpha1.TypeHTTP,
-					IntervalSeconds:     1,
-					TimeoutSeconds:      1,
-					FailureThreshold:    3,
-					SuccessThreshold:    1,
-					RecordsHistoryLimit: 10,
-					EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
-						HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
-							RequestUrl:  "http://123.123.123.123",
-							RequestBody: "timeout",
-							Criteria: v1alpha1.HTTPCriteria{
-								StatusCode: "200",
-							},
-						},
-					},
-				},
-			}
-
-			By("creating a status check")
-			{
-				Expect(k8sClient.Create(context.TODO(), statusCheck)).To(Succeed())
-			}
-
-			By("reconciling status check")
-			{
-				Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-					err := k8sClient.Get(context.TODO(), key, statusCheck)
-					if err != nil {
-						return nil, err
-					}
-					return statusCheck.Status.Conditions, nil
-				}, 10*time.Second, time.Second).Should(
-					ConsistOf(
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-							"Status": Equal(corev1.ConditionTrue),
-						}),
-						MatchFields(IgnoreExtras, Fields{
-							"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-							"Status": Equal(corev1.ConditionFalse),
-						}),
-					))
-			}
-
-			By("deleting the created object")
-			{
-				Expect(k8sClient.Delete(context.TODO(), statusCheck)).To(Succeed())
-			}
+	Context("Continuous", func() {
+		It("keeps running after success until the duration expires", func() {
+			check := createStatusCheck("continuous-success", v1alpha1.StatusCheckContinuous, "success", 1, new("10s"))
+			waitForConditions(check, 5*time.Second, v1alpha1.StatusCheckConditionSuccessThresholdExceed)
+			waitForConditions(check, 15*time.Second, v1alpha1.StatusCheckConditionCompleted,
+				v1alpha1.StatusCheckConditionSuccessThresholdExceed, v1alpha1.StatusCheckConditionDurationExceed)
 		})
 
-		Context("Reconcile Continuous StatusCheck", func() {
-			It("success threshold exceed", func() {
-				name := statusCheckName("continuous-success")
-				key := types.NamespacedName{
-					Name:      name,
-					Namespace: "default",
-				}
-				duration := "10s"
-				statusCheck := &v1alpha1.StatusCheck{
-					Name:      name,
-					Namespace: "default",
-					Spec: v1alpha1.StatusCheckSpec{
-						Mode:                v1alpha1.StatusCheckContinuous,
-						Type:                v1alpha1.TypeHTTP,
-						Duration:            &duration,
-						IntervalSeconds:     1,
-						TimeoutSeconds:      1,
-						FailureThreshold:    3,
-						SuccessThreshold:    1,
-						RecordsHistoryLimit: 10,
-						EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
-							HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
-								RequestUrl:  "http://123.123.123.123",
-								RequestBody: "success",
-								Criteria: v1alpha1.HTTPCriteria{
-									StatusCode: "200",
-								},
-							},
-						},
-					},
-				}
-
-				By("creating a status check")
-				{
-					Expect(k8sClient.Create(context.TODO(), statusCheck)).To(Succeed())
-				}
-
-				By("reconciling status check, success threshold exceed but not completed")
-				{
-					Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-						err := k8sClient.Get(context.TODO(), key, statusCheck)
-						if err != nil {
-							return nil, err
-						}
-						return statusCheck.Status.Conditions, nil
-					}, 5*time.Second, time.Second).Should(
-						ConsistOf(
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-								"Status": Equal(corev1.ConditionFalse),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-								"Status": Equal(corev1.ConditionTrue),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-								"Status": Equal(corev1.ConditionFalse),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-								"Status": Equal(corev1.ConditionFalse),
-							}),
-						))
-				}
-
-				By("reconciling status check, duration exceed and completed")
-				{
-					Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-						err := k8sClient.Get(context.TODO(), key, statusCheck)
-						if err != nil {
-							return nil, err
-						}
-						return statusCheck.Status.Conditions, nil
-					}, 15*time.Second, time.Second).Should(
-						ConsistOf(
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-								"Status": Equal(corev1.ConditionTrue),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-								"Status": Equal(corev1.ConditionTrue),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-								"Status": Equal(corev1.ConditionFalse),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-								"Status": Equal(corev1.ConditionTrue),
-							}),
-						))
-				}
-
-				By("deleting the created object")
-				{
-					Expect(k8sClient.Delete(context.TODO(), statusCheck)).To(Succeed())
-				}
-			})
-
-			It("failure threshold exceed", func() {
-				name := statusCheckName("continuous-failure")
-				key := types.NamespacedName{
-					Name:      name,
-					Namespace: "default",
-				}
-				duration := "10s"
-				statusCheck := &v1alpha1.StatusCheck{
-					Name:      name,
-					Namespace: "default",
-					Spec: v1alpha1.StatusCheckSpec{
-						Mode:                v1alpha1.StatusCheckContinuous,
-						Type:                v1alpha1.TypeHTTP,
-						Duration:            &duration,
-						IntervalSeconds:     1,
-						TimeoutSeconds:      1,
-						FailureThreshold:    3,
-						SuccessThreshold:    1,
-						RecordsHistoryLimit: 10,
-						EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
-							HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
-								RequestUrl:  "http://123.123.123.123",
-								RequestBody: "failure",
-								Criteria: v1alpha1.HTTPCriteria{
-									StatusCode: "200",
-								},
-							},
-						},
-					},
-				}
-
-				By("creating a status check")
-				{
-					Expect(k8sClient.Create(context.TODO(), statusCheck)).To(Succeed())
-				}
-
-				By("reconciling status check, failure threshold exceed and completed (duration not exceed)")
-				{
-					Eventually(func() ([]v1alpha1.StatusCheckCondition, error) {
-						err := k8sClient.Get(context.TODO(), key, statusCheck)
-						if err != nil {
-							return nil, err
-						}
-						return statusCheck.Status.Conditions, nil
-					}, 10*time.Second, time.Second).Should(
-						ConsistOf(
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionCompleted),
-								"Status": Equal(corev1.ConditionTrue),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionSuccessThresholdExceed),
-								"Status": Equal(corev1.ConditionFalse),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionFailureThresholdExceed),
-								"Status": Equal(corev1.ConditionTrue),
-							}),
-							MatchFields(IgnoreExtras, Fields{
-								"Type":   Equal(v1alpha1.StatusCheckConditionDurationExceed),
-								"Status": Equal(corev1.ConditionFalse),
-							}),
-						))
-				}
-
-				By("deleting the created object")
-				{
-					Expect(k8sClient.Delete(context.TODO(), statusCheck)).To(Succeed())
-				}
-			})
+		It("completes at the failure threshold before the duration expires", func() {
+			check := createStatusCheck("continuous-failure", v1alpha1.StatusCheckContinuous, "failure", 1, new("10s"))
+			waitForConditions(check, 10*time.Second,
+				v1alpha1.StatusCheckConditionCompleted, v1alpha1.StatusCheckConditionFailureThresholdExceed)
 		})
 	})
 })

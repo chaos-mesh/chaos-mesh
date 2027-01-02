@@ -12,11 +12,11 @@ The `oidc` case deploys Keycloak, patches the minikube API server's OIDC setting
 
 1. Install Chaos Mesh
 
-   You can install Chaos Mesh by commands:
+   Install the chart with `images.registry=ghcr.io` to use the locally built images (add `--set chaosDaemon.runtime=containerd,chaosDaemon.socketPath=/run/containerd/containerd.sock` if minikube uses containerd):
 
    ```bash
    helm install --wait --create-namespace chaos-mesh helm/chaos-mesh -n=chaos-mesh \
-     --set images.tag=latest,controllerManager.chaosdSecurityMode=false
+     --set images.registry=ghcr.io,images.tag=latest,controllerManager.chaosdSecurityMode=false
    # Forward the dashboard port
    kubectl port-forward -n chaos-mesh svc/chaos-dashboard 2333:2333 &
    ```
@@ -26,8 +26,8 @@ The `oidc` case deploys Keycloak, patches the minikube API server's OIDC setting
    LocalStack and the AWS CLI are required for the `aws` case, including a default suite run. Install them with:
 
    ```bash
-   helm repo add localstack-repo http://helm.localstack.cloud
-   helm upgrade --install localstack localstack-repo/localstack --version 0.6.14
+   helm repo add localstack https://localstack.github.io/helm-charts
+   helm upgrade --install localstack localstack/localstack --version 0.6.27 --set image.tag=4.14.0
    pip install awscli
    ```
 
@@ -47,10 +47,10 @@ After preparing the case dependencies above, run the default suite. It excludes 
 ./test/integration_test/run.sh
 ```
 
-Run OIDC with a separate command. Stop any existing dashboard port-forward first because the OIDC script starts its own:
+Run OIDC with a separate command. Stop any existing dashboard port-forward first because the OIDC script starts its own. Extra arguments are passed directly to `helm upgrade --install`:
 
 ```bash
-bash test/integration_test/oidc/run.sh
+bash test/integration_test/oidc/run.sh --set images.registry=ghcr.io
 ```
 
 ## Run a specified test

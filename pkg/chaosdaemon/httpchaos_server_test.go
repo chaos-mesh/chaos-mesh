@@ -28,28 +28,36 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
-	containerderrdefs "github.com/containerd/errdefs"
 	"github.com/go-logr/logr"
 	"github.com/go-logr/zapr"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tproxyconfig"
 )
 
 type httpChaosRuntimeClientStub struct {
-	containerPID   uint32
-	containerErr   error
-	sandboxPID     uint32
-	sandboxErr     error
-	containerCalls int
-	sandboxCalls   int
-	receivedPodUID string
+	containerPID    uint32
+	containerErr    error
+	formatErr       error
+	sandboxPID      uint32
+	sandboxErr      error
+	sandboxNetNS    string
+	sandboxNetNSErr error
+	containerCalls  int
+	sandboxCalls    int
+	receivedPodUID  string
+	sandboxID       string
+	listErr         error
 }
 
 func (s *httpChaosRuntimeClientStub) GetPidFromContainerID(context.Context, string) (uint32, error) {
@@ -68,7 +76,7 @@ func (s *httpChaosRuntimeClientStub) ContainerKillByContainerID(context.Context,
 }
 
 func (s *httpChaosRuntimeClientStub) FormatContainerID(context.Context, string) (string, error) {
-	return "", nil
+	return "", s.formatErr
 }
 
 func (s *httpChaosRuntimeClientStub) ListContainerIDs(context.Context) ([]string, error) {
@@ -79,140 +87,156 @@ func (s *httpChaosRuntimeClientStub) GetLabelsFromContainerID(context.Context, s
 	return nil, nil
 }
 
-func TestGetPIDForHTTPChaos(t *testing.T) {
-	t.Run("uses the application container PID when it is running", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{containerPID: 9527}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		pid, identifier, err := server.getPIDForHTTPChaos(context.Background(), "containerd://container-id", "pod-uid")
-		if err != nil {
-			t.Fatalf("get PID: %v", err)
-		}
-		if pid != 9527 {
-			t.Fatalf("expected PID 9527, got %d", pid)
-		}
-		if identifier != "containerd://container-id" {
-			t.Fatalf("expected container identifier, got %q", identifier)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
-
-	t.Run("falls back to the sandbox PID when the application container is not running", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.Wrap(containerderrdefs.ErrNotFound, "container not found"),
-			sandboxPID:   9527,
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		pid, identifier, err := server.getPIDForHTTPChaos(context.Background(), "containerd://container-id", "pod-uid")
-		if err != nil {
-			t.Fatalf("get PID: %v", err)
-		}
-		if pid != 9527 {
-			t.Fatalf("expected PID 9527, got %d", pid)
-		}
-		if identifier != "pod-pod-uid" {
-			t.Fatalf("expected pod identifier, got %q", identifier)
-		}
-		if runtimeClient.receivedPodUID != "pod-uid" {
-			t.Fatalf("expected pod UID pod-uid, got %q", runtimeClient.receivedPodUID)
-		}
-	})
-
-	t.Run("returns an error when neither application nor sandbox PID is available", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.Wrap(containerderrdefs.ErrNotFound, "container not found"),
-			sandboxErr:   errors.New("sandbox container not found"),
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "containerd://container-id", "pod-uid")
-		if err == nil {
-			t.Fatal("expected PID lookup to fail")
-		}
-		if !errors.Is(err, runtimeClient.sandboxErr) {
-			t.Fatalf("expected sandbox lookup error, got %v", err)
-		}
-		if !containsAll(err.Error(), "sandbox container not found", "container not found") {
-			t.Fatalf("expected both lookup failures in error, got %v", err)
-		}
-	})
-
-	t.Run("rejects an empty container ID without looking up the sandbox", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{sandboxPID: 9527}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "", "pod-uid")
-		if err == nil || !strings.Contains(err.Error(), "container ID is empty") {
-			t.Fatalf("expected empty container ID error, got %v", err)
-		}
-		if runtimeClient.containerCalls != 0 {
-			t.Fatalf("expected no container lookup, got %d", runtimeClient.containerCalls)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
-
-	t.Run("does not fall back for an invalid container ID", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.New("container id is not a containerd container id"),
-			sandboxPID:   9527,
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "invalid", "pod-uid")
-		if err == nil || !strings.Contains(err.Error(), "not a containerd container id") {
-			t.Fatalf("expected invalid container ID error, got %v", err)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
-
-	t.Run("does not fall back for unrelated runtime errors", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.New("containerd unavailable"),
-			sandboxPID:   9527,
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "containerd://container-id", "pod-uid")
-		if err == nil || !strings.Contains(err.Error(), "containerd unavailable") {
-			t.Fatalf("expected runtime error, got %v", err)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
-
-	t.Run("does not fall back without a pod UID", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.Wrap(containerderrdefs.ErrNotFound, "container not found"),
-			sandboxPID:   9527,
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "containerd://container-id", "")
-		if err == nil || !strings.Contains(err.Error(), "pod UID is empty") {
-			t.Fatalf("expected empty pod UID error, got %v", err)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
+func (s *httpChaosRuntimeClientStub) GetSandboxID(context.Context, string) (string, error) {
+	return s.sandboxID, s.listErr
 }
 
-func containsAll(value string, substrings ...string) bool {
-	for _, substring := range substrings {
-		if !strings.Contains(value, substring) {
-			return false
-		}
-	}
-	return true
+func (s *httpChaosRuntimeClientStub) GetSandboxNetNSFromPodUID(context.Context, string) (string, error) {
+	return s.sandboxNetNS, s.sandboxNetNSErr
 }
+
+var _ = Describe("HTTPChaos Pod lifetime", func() {
+	ctx := context.Background()
+	var client *httpChaosRuntimeClientStub
+	var server *DaemonServer
+
+	BeforeEach(func() {
+		client = &httpChaosRuntimeClientStub{containerPID: 9527, sandboxPID: uint32(os.Getpid())}
+		server = &DaemonServer{crClient: client, rootLogger: logr.Discard(), tproxyLocker: &sync.Map{}}
+	})
+
+	It("uses the sandbox even when the application is running or between restarts", func() {
+		if runtime.GOOS != "linux" {
+			Skip("requires procfs namespaces")
+		}
+		for _, container := range []string{"containerd://running", ""} {
+			target, err := server.httpChaosTarget(ctx, container, "pod")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(target.pid).To(Equal(client.sandboxPID))
+			Expect(client.receivedPodUID).To(Equal("pod"))
+			Expect(client.containerCalls).To(BeZero())
+			// This test process shares the daemon's PID namespace.
+			Expect(target.alive(ctx)).To(BeTrue())
+		}
+	})
+
+	It("selects both sandbox namespaces and isolates netns mounts", func() {
+		if runtime.GOOS != "linux" {
+			Skip("requires Linux namespace commands")
+		}
+		target := httpChaosTarget{pid: client.sandboxPID}
+		cmd := target.command(true).Build(ctx)
+		Expect(cmd.Args).To(ContainElements(bpm.GetNsPath(target.pid, bpm.NetNS), bpm.GetNsPath(target.pid, bpm.PidNS), "unshare", "--mount"))
+		target.alive = func(context.Context) (bool, error) { return true, nil }
+		cmd = target.command(true).Build(ctx)
+		Expect(cmd.Args).To(ContainElement(bpm.GetNsPath(target.pid, bpm.NetNS)))
+		Expect(cmd.Args).NotTo(ContainElement(bpm.GetNsPath(target.pid, bpm.PidNS)))
+	})
+
+	It("rejects invalid container IDs before looking up the sandbox", func() {
+		client.formatErr = errors.New("invalid container ID")
+		Expect(server.httpChaosTarget(ctx, "invalid", "pod")).Error().To(MatchError(client.formatErr))
+		Expect(client.sandboxCalls).To(BeZero())
+	})
+
+	It("never falls back to a workload PID on a sandbox lookup failure", func() {
+		client.sandboxErr = errors.New("runtime unavailable")
+		Expect(server.httpChaosTarget(ctx, "containerd://app", "pod")).Error().To(MatchError(client.sandboxErr))
+		Expect(client.containerCalls).To(BeZero())
+	})
+
+	It("keeps the container path for callers without a Pod UID", func() {
+		target, err := server.httpChaosTarget(ctx, "containerd://app", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(target.pid).To(Equal(client.containerPID))
+		Expect(client.sandboxCalls).To(BeZero())
+		Expect(server.httpChaosTarget(ctx, "", "")).Error().To(HaveOccurred())
+	})
+
+	It("uses the pinned sandbox netns and tracks sandbox ID when there is no sandbox PID", func() {
+		client.sandboxErr = crerrors.ErrNotSupported
+		client.sandboxID = "sandbox"
+		client.containerErr = crerrors.ErrContainerNotRunning
+		client.sandboxNetNSErr = crerrors.ErrSandboxNotFound
+		Expect(server.httpChaosTarget(ctx, "cri-o://app", "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
+
+		client.sandboxNetNSErr = nil
+		client.sandboxNetNS = "/proc/1/root/run/netns/pod"
+		for _, container := range []string{"cri-o://app", ""} {
+			target, err := server.httpChaosTarget(ctx, container, "pod")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.containerCalls).To(BeZero())
+			Expect(target.netNSPath).To(Equal(client.sandboxNetNS))
+			if runtime.GOOS == "linux" {
+				cmd := target.command(true).Build(ctx)
+				Expect(cmd.Args).To(ContainElement(client.sandboxNetNS))
+				Expect(cmd.Args).NotTo(ContainElement("-p"))
+			}
+			Expect(target.alive(ctx)).To(BeTrue())
+		}
+
+		target, err := server.httpChaosTarget(ctx, "cri-o://app", "pod")
+		Expect(err).NotTo(HaveOccurred())
+		client.listErr = errors.New("runtime unavailable")
+		Expect(target.alive(ctx)).Error().To(MatchError(client.listErr))
+		client.listErr = nil
+		client.sandboxID = "replacement"
+		Expect(target.alive(ctx)).To(BeFalse())
+		client.listErr = crerrors.ErrSandboxNotFound
+		Expect(target.alive(ctx)).To(BeFalse())
+	})
+
+	It("recovers only the matching proxy despite missing or stale instance metadata", func() {
+		if runtime.GOOS != "linux" {
+			Skip("requires Linux process management")
+		}
+		manager := bpm.StartBackgroundProcessManager(nil, logr.Discard())
+		server.backgroundProcessManager = manager
+		DeferCleanup(manager.Shutdown, ctx)
+		executable, err := os.Executable()
+		Expect(err).NotTo(HaveOccurred())
+		cmd := bpm.DefaultProcessBuilder(executable, "-test.run=^TestHTTPChaosStdioHelper$").
+			SetEnv("CHAOS_HTTP_STDIO_HELPER", "1").SetIdentifier("tproxy-pod-original").Build(ctx)
+		proc, err := manager.StartProcess(ctx, cmd)
+		Expect(err).NotTo(HaveOccurred())
+
+		server.tproxyLocker.Store("tproxy-pod-original", true)
+		resp, err := server.ApplyHttpChaos(ctx, &pb.ApplyHttpChaosRequest{
+			EnterNS: true, PodUid: "original", Rules: "[]",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.StatusCode).To(Equal(int32(http.StatusLocked)))
+		server.tproxyLocker.Delete("tproxy-pod-original")
+		resp, err = server.ApplyHttpChaos(ctx, &pb.ApplyHttpChaosRequest{
+			EnterNS: true, PodUid: "replacement", InstanceUid: proc.UID, Rules: "[]",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.InstanceUid).To(BeEmpty())
+		Expect(proc.Stopped()).NotTo(BeClosed())
+		resp, err = server.ApplyHttpChaos(ctx, &pb.ApplyHttpChaosRequest{
+			EnterNS: true, PodUid: "original", ContainerId: "containerd://restarted", Rules: "[]",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.StatusCode).To(Equal(int32(http.StatusOK)))
+		Expect(proc.Stopped()).To(BeClosed())
+		Expect(manager.GetIdentifiers()).To(BeEmpty())
+		Expect(client.sandboxCalls).To(BeZero())
+	})
+
+	It("stops a monitored proxy after sandbox deletion even without a recovery RPC", func() {
+		if runtime.GOOS != "linux" {
+			Skip("requires Linux process management")
+		}
+		manager := bpm.StartBackgroundProcessManager(nil, logr.Discard())
+		server.backgroundProcessManager = manager
+		DeferCleanup(manager.Shutdown, ctx)
+		proc, err := manager.StartProcess(ctx, bpm.DefaultProcessBuilder("sh", "-c", `trap "" TERM; read line; exit 0`).Build(ctx))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { _ = proc.Pipes.Stdin.Close() })
+		go server.watchHTTPChaos(proc, func(context.Context) (bool, error) { return false, nil })
+		Eventually(proc.Stopped(), 5*time.Second).Should(BeClosed())
+	})
+})
 
 func TestApplyHTTPChaosDoesNotLogTLSContents(t *testing.T) {
 	if runtime.GOOS != "linux" {

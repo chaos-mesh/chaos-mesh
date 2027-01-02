@@ -176,9 +176,9 @@ func TestReconcileManagerAndStatus(t *testing.T) {
 	}
 }
 
-func TestDeletionStopsBeforeReadingSecret(t *testing.T) {
+func markDeleting(t *testing.T, c client.Client, obj *v1alpha1.RemoteCluster) {
+	t.Helper()
 	ctx := context.Background()
-	c, obj := fixture(t)
 	obj.Finalizers = append(obj.Finalizers, remoteClusterControllerFinalizer)
 	if err := c.Update(ctx, obj); err != nil {
 		t.Fatal(err)
@@ -186,6 +186,12 @@ func TestDeletionStopsBeforeReadingSecret(t *testing.T) {
 	if err := c.Delete(ctx, obj); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestDeletionStopsBeforeReadingSecret(t *testing.T) {
+	ctx := context.Background()
+	c, obj := fixture(t)
+	markDeleting(t, c, obj)
 	if err := c.Delete(ctx, &corev1.Secret{Namespace: "ns", Name: "config"}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,13 +237,7 @@ func TestSecretRequests(t *testing.T) {
 func TestDeletionPreservesOtherFinalizers(t *testing.T) {
 	ctx := context.Background()
 	c, obj := fixture(t)
-	obj.Finalizers = append(obj.Finalizers, remoteClusterControllerFinalizer)
-	if err := c.Update(ctx, obj); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Delete(ctx, obj); err != nil {
-		t.Fatal(err)
-	}
+	markDeleting(t, c, obj)
 	var events []string
 	r := Reconciler{Client: c, Log: logr.Discard(), registry: registryStub{stop: func(context.Context, string) error {
 		events = append(events, "stop")
@@ -267,45 +267,6 @@ func TestDeletionPreservesOtherFinalizers(t *testing.T) {
 		if cond.Type == v1alpha1.RemoteClusterConditionReady && cond.Status != corev1.ConditionFalse {
 			t.Fatal("Ready remained true during deletion")
 		}
-	}
-}
-
-func TestInvalidInitialCredentialsDoNotAddFinalizer(t *testing.T) {
-	for _, invalid := range []string{"missing secret", "missing key", "invalid context"} {
-		t.Run(invalid, func(t *testing.T) {
-			ctx := context.Background()
-			c, obj := fixture(t)
-			var secret corev1.Secret
-			if err := c.Get(ctx, types.NamespacedName{Namespace: "ns", Name: "config"}, &secret); err != nil {
-				t.Fatal(err)
-			}
-			if invalid == "missing secret" {
-				if err := c.Delete(ctx, &secret); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				if invalid == "missing key" {
-					secret.Data = nil
-				} else {
-					secret.Data["kubeconfig"] = []byte("apiVersion: v1\nkind: Config\ncurrent-context: missing\n")
-				}
-				if err := c.Update(ctx, &secret); err != nil {
-					t.Fatal(err)
-				}
-			}
-			r := Reconciler{Client: c, Log: logr.Discard()}
-			result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)})
-			if err != nil || !result.Requeue {
-				t.Fatalf("result=%v err=%v", result, err)
-			}
-			var latest v1alpha1.RemoteCluster
-			if err := c.Get(ctx, client.ObjectKeyFromObject(obj), &latest); err != nil {
-				t.Fatal(err)
-			}
-			if controllerutil.ContainsFinalizer(&latest, remoteClusterControllerFinalizer) {
-				t.Fatal("invalid initial credentials gained cleanup finalizer")
-			}
-		})
 	}
 }
 
@@ -377,6 +338,7 @@ func TestSetupFailureClearsReadyAndRecovers(t *testing.T) {
 				}},
 			}
 			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)}
+			invalidCredentials := failure != "helm" && failure != "manager"
 			var previous v1alpha1.RemoteClusterStatus
 			var previousVersion string
 			for attempt := range 2 {
@@ -406,12 +368,15 @@ func TestSetupFailureClearsReadyAndRecovers(t *testing.T) {
 				if !controllerutil.ContainsFinalizer(obj, "other-owner") {
 					t.Fatal("failure lost another owner's finalizer")
 				}
+				if invalidCredentials && controllerutil.ContainsFinalizer(obj, remoteClusterControllerFinalizer) {
+					t.Fatal("invalid initial credentials gained cleanup finalizer")
+				}
 				if attempt > 0 && (!reflect.DeepEqual(previous, obj.Status) || previousVersion != obj.ResourceVersion) {
 					t.Fatal("repeated failure changed status or metadata")
 				}
 				previous, previousVersion = obj.Status, obj.ResourceVersion
 			}
-			if failure != "helm" && failure != "manager" && (helmCalls != 0 || ensureCalls != 0) {
+			if invalidCredentials && (helmCalls != 0 || ensureCalls != 0) {
 				t.Fatal("invalid credentials reached remote setup")
 			}
 			if failure == "helm" && ensureCalls != 0 {
@@ -447,13 +412,7 @@ func TestBlockedDeletionClearsReady(t *testing.T) {
 		t.Run(failure, func(t *testing.T) {
 			ctx := context.Background()
 			c, obj := fixture(t)
-			obj.Finalizers = append(obj.Finalizers, remoteClusterControllerFinalizer)
-			if err := c.Update(ctx, obj); err != nil {
-				t.Fatal(err)
-			}
-			if err := c.Delete(ctx, obj); err != nil {
-				t.Fatal(err)
-			}
+			markDeleting(t, c, obj)
 			uninstalls := 0
 			r := Reconciler{Client: c, Log: logr.Discard(),
 				registry: registryStub{stop: func(context.Context, string) error {

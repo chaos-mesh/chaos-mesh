@@ -112,6 +112,4 @@ go test ./controllers/multicluster/...
 go test ./controllers/chaosimpl/podchaos/...
 ```
 
-Some suites use controller-runtime envtest and require its API-server/etcd assets; run them in the repository development environment when those assets are unavailable locally. Reserve `make check` and `make test` for appropriate broad or final validation rather than running them after every small edit.
-
-When API types or generated registration change, run the required generators before interpreting test failures or reviewing the final diff.
+Some suites use controller-runtime envtest and require its API-server/etcd assets; run them in the dev environment (`make enter-devenv`) if those assets are unavailable locally. When API types or generated registrations change, run `make generate` before reviewing test results.

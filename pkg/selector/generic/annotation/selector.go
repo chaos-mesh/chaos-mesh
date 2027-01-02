@@ -17,18 +17,16 @@
 package annotation
 
 import (
-	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
-	"github.com/chaos-mesh/chaos-mesh/pkg/label"
 	"github.com/chaos-mesh/chaos-mesh/pkg/selector/generic"
 )
 
 const Name = "annotation"
 
 type annotationSelector struct {
-	labels.Selector
+	annotations map[string]string
 }
 
 var _ generic.Selector = &annotationSelector{}
@@ -42,15 +40,26 @@ func (s *annotationSelector) ListFunc(_ client.Reader) generic.ListFunc {
 }
 
 func (s *annotationSelector) Match(obj client.Object) bool {
-	annotations := labels.Set(obj.GetAnnotations())
-	return s.Matches(annotations)
+	if len(s.annotations) == 0 {
+		return true
+	}
+	annotations := obj.GetAnnotations()
+	for k, expected := range s.annotations {
+		actual, ok := annotations[k]
+		if !ok || actual != expected {
+			return false
+		}
+	}
+	return true
 }
 
 func New(spec v1alpha1.GenericSelectorSpec, _ generic.Option) (generic.Selector, error) {
-	selectorStr := label.Label(spec.AnnotationSelectors).String()
-	s, err := labels.Parse(selectorStr)
-	if err != nil {
-		return nil, err
+	annotations := make(map[string]string, len(spec.AnnotationSelectors))
+	for k, v := range spec.AnnotationSelectors {
+		if len(k) == 0 {
+			continue
+		}
+		annotations[k] = v
 	}
-	return &annotationSelector{Selector: s}, nil
+	return &annotationSelector{annotations: annotations}, nil
 }

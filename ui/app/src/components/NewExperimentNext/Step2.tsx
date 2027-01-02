@@ -20,6 +20,7 @@ import SkeletonN from '@/mui-extends/SkeletonN'
 import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
+import { useSettingStore } from '@/zustand/setting'
 import CheckIcon from '@mui/icons-material/Check'
 import PublishIcon from '@mui/icons-material/Publish'
 import UndoIcon from '@mui/icons-material/Undo'
@@ -32,7 +33,10 @@ import { LabelField, SelectField, TextField } from '@/components/FormField'
 import MoreOptions from '@/components/MoreOptions'
 import { Fields as ScheduleSpecificFields, data as scheduleSpecificData } from '@/components/Schedule/types'
 import Scope from '@/components/Scope'
+import DeprecatedAddress from '@/components/Scope/DeprecatedAddress'
 import i18n from '@/components/T'
+
+import { isDeepEmpty } from '@/lib/utils'
 
 import basicData, { schema as basicSchema } from './data/basic'
 import Scheduler from './form/Scheduler'
@@ -46,10 +50,18 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
   const {
     step2,
     env,
+    fromExternal,
     kindAction: [kind],
     basic,
   } = useExperimentStore()
   const { setBasic, setStep2 } = useExperimentActions()
+  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  // Keep the targeting method of an imported experiment even if the local preference differs.
+  const useAddress =
+    env === 'physic' &&
+    (fromExternal
+      ? !!basic.spec.address?.length || (isDeepEmpty(basic.spec.selector) && !useNewPhysicalMachine)
+      : !useNewPhysicalMachine)
   const scopeDisabled = kind === 'AWSChaos' || kind === 'GCPChaos'
   const schema = basicSchema({ env, scopeDisabled, scheduled: inSchedule, needDeadline: inWorkflow })
   const originalInit = useMemo(
@@ -100,7 +112,7 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
       console.info('Debug handleSubmitStep2:', values)
     }
 
-    setBasic(values)
+    setBasic({ ...values, spec: _.omit(values.spec, useAddress ? 'selector' : 'address') })
     setStep2(true)
   }
 
@@ -133,7 +145,9 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
                 <Grid item xs={6}>
                   <Space>
                     <Typography fontWeight={500}>{i18n('newE.steps.scope')}</Typography>
-                    {namespaces ? (
+                    {useAddress ? (
+                      <DeprecatedAddress />
+                    ) : namespaces ? (
                       <Scope env={env} kind={kind} namespaces={namespaces} scope="spec.selector" modeScope="spec" />
                     ) : (
                       <SkeletonN n={6} />

@@ -56,7 +56,7 @@ func TestApplyRedisSentinelPath(t *testing.T) {
 				}))
 				defer server.Close()
 				obj.Spec.Address = []string{server.URL}
-				obj.Spec.UID = action + "-" + path.name
+				obj.Spec.UID = new(action + "-" + path.name)
 				impl := Impl{Log: logr.Discard()}
 				phase, err := impl.Apply(context.Background(), 0, []*v1alpha1.Record{{Id: server.URL}}, &obj)
 				require.NoError(t, err)

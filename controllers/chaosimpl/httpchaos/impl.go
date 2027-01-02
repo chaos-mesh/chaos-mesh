@@ -67,14 +67,18 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 		err = impl.Client.Get(ctx, namespacedName, podhttpchaos)
 		if err != nil {
+			// The rule is gone with its PodHttpChaos, so there is nothing left to wait for.
+			if k8sError.IsNotFound(err) {
+				return v1alpha1.NotInjected, nil
+			}
 			return waitForApplySync, err
 		}
 
-		if podhttpchaos.Status.FailedMessage != "" {
-			return waitForApplySync, errors.New(podhttpchaos.Status.FailedMessage)
+		status := podhttpchaos.Status
+		if status.FailedMessage != "" {
+			return waitForApplySync, errors.New(status.FailedMessage)
 		}
-
-		if podhttpchaos.Status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
+		if status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
 			return v1alpha1.Injected, nil
 		}
 
@@ -127,8 +131,6 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
-
 	httpchaos := obj.(*v1alpha1.HTTPChaos)
 	if httpchaos.Status.Instances == nil {
 		httpchaos.Status.Instances = make(map[string]int64)
@@ -172,7 +174,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 
 	podID, err := controller.ParseNamespacedName(records[index].Id)
 	if err != nil {
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 	var pod v1.Pod
 	err = impl.Client.Get(ctx, podID, &pod)
@@ -181,7 +183,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		if k8sError.IsNotFound(err) {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := httpchaos.Namespace + "/" + httpchaos.Name
@@ -201,7 +203,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	// Now modify the custom status and phase

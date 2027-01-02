@@ -33,7 +33,7 @@ import Scope from '@/components/Scope'
 import Mode from '@/components/Scope/Mode'
 import { T } from '@/components/T'
 
-import { concatKindAction } from '@/lib/utils'
+import { concatKindAction, isDeepEmpty, physicalMachineParams } from '@/lib/utils'
 
 import Info from './Info'
 import Schedule from './Schedule'
@@ -44,7 +44,7 @@ import {
   scopeInitialValues,
   workflowNodeInfoInitialValues,
 } from './data'
-import { chooseSchemaByBelong } from './validation'
+import { chooseSchemaByBelong, formFieldName, isInstant, validateFields } from './validation'
 
 export interface AutoFormProps {
   belong?: Belong
@@ -57,10 +57,20 @@ export interface AutoFormProps {
 export interface AtomFormData {
   field: 'text' | 'number' | 'select' | 'label' | 'numbers' | 'text-text' | 'text-label' | 'ref'
   label: string
-  value: string
+  value?: string | number | boolean | unknown[] | Record<string, unknown>
+  required?: boolean
+  minimum?: number
+  maximum?: number
+  minLength?: number
+  maxLength?: number
+  pattern?: string
+  format?: string
+  serverDefault?: string | number | boolean
   items?: any[]
   children?: AtomFormData[]
   multiple?: boolean
+  multiline?: boolean
+  freeSolo?: boolean
   helperText?: string
   when?: string
 }
@@ -75,6 +85,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
   const kindAction = concatKindAction(kind, action)
 
   const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const hasSelector =
+    kind !== 'PhysicalMachineChaos' ||
+    (formikProps.initialValues ? !!formikProps.initialValues.selector : useNewPhysicalMachine)
   const noScope =
     kind === SpecialTemplateType.Suspend || kind === SpecialTemplateType.Serial || kind === SpecialTemplateType.Parallel
 
@@ -83,13 +96,10 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     kind,
     action,
     ...(kind === 'NetworkChaos' && { target: scopeInitialValues({ hasSelector: true }) }),
-    ...(!noScope &&
-      scopeInitialValues({ hasSelector: kind === 'PhysicalMachineChaos' && !useNewPhysicalMachine ? false : true })),
+    ...(!noScope && scopeInitialValues({ hasSelector })),
     ...(belong === Belong.Workflow && { ...workflowNodeInfoInitialValues, templateType: kind }),
   })
-  const hasSelector = !!initialValues.selector
   const [form, setForm] = useState<AtomFormData[]>([])
-  const [scheduled, setScheduled] = useState(false)
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
@@ -104,11 +114,34 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
         if (d.field === 'ref') {
           acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
         } else {
-          acc[d.label] = d.value
+          acc[formFieldName(kind, d.label)] = d.value
         }
 
         return acc
       }, {} as FormikValues)
+    }
+
+    function normalizeSelectValues(fields: AtomFormData[], values: FormikValues, nested = false): FormikValues {
+      let next = values
+      for (const field of fields) {
+        const key = nested ? field.label : formFieldName(kind, field.label)
+        const raw = next[key]
+        if (field.field === 'ref' && raw) {
+          const normalized =
+            field.multiple && Array.isArray(raw)
+              ? raw.map((item) => (_.isPlainObject(item) ? normalizeSelectValues(field.children!, item, true) : item))
+              : _.isPlainObject(raw)
+                ? normalizeSelectValues(field.children!, raw, true)
+                : raw
+          if (normalized !== raw) next = { ...next, [key]: normalized }
+        } else if (field.field === 'select' && typeof field.items?.[0] === 'string' && typeof raw === 'string') {
+          const trimmed = raw.trim()
+          if (trimmed !== raw && (trimmed === '' || field.items.includes(trimmed))) {
+            next = { ...next, [key]: trimmed }
+          }
+        }
+      }
+      return next
     }
 
     async function loadData() {
@@ -124,89 +157,89 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
 
       const { data }: { data: AtomFormData[] } = await import(`../../formik/${kind}.ts`)
       const form = action
-        ? data.filter((d) => {
+        ? data.flatMap((d) => {
             // Since some selectors are not yet supported, ignore target for now.
             if (kind === 'NetworkChaos' && d.label === 'target') {
-              return false
+              return []
             }
 
-            if (kind === 'PhysicalMachineChaos' && useNewPhysicalMachine && d.label === 'address') {
-              return false
+            if (kind === 'PhysicalMachineChaos' && hasSelector && d.label === 'address') {
+              return []
             }
 
             if (d.when) {
               const parsed = parse(d.when)
 
-              return expEval(parsed, { action })
+              if (!expEval(parsed, { action })) {
+                // JVMChaos controller applies existing ruleData for every action.
+                // Keep a non-empty ruleData visible on edit so it can be updated or cleared.
+                if (
+                  kind === 'JVMChaos' &&
+                  d.label === 'ruleData' &&
+                  !isDeepEmpty(formikProps.initialValues?.ruleData)
+                ) {
+                  return [{ ...d, required: false }]
+                }
+
+                return []
+              }
             }
 
-            return true
+            return [d]
           })
         : data
 
-      setInitialValues((oldValues) => _.merge({}, oldValues, formikProps.initialValues || formToRecords(form)))
+      const loaded = formikProps.initialValues
+        ? normalizeSelectValues(form, formikProps.initialValues)
+        : formToRecords(form)
+      setInitialValues((oldValues) => _.merge({}, oldValues, loaded))
       setForm(form)
     }
 
     if (kind) {
       loadData()
     }
-  }, [kind, action, useNewPhysicalMachine, formikProps.initialValues])
+  }, [kind, action, hasSelector, formikProps.initialValues])
 
   const renderForm = (
     form: AtomFormData[],
     props: FormikProps<FormikValues>,
     parent?: string,
     index?: number,
-  ): any[] => {
-    const { values, errors, touched, setFieldValue } = props
+  ): React.ReactNode[] => {
+    const { values, errors, touched, setFieldValue, submitCount } = props
 
-    return form.map(({ field, label, value, items, helperText, children, multiple }) => {
-      const error = getIn(errors, label)
-      const touch = getIn(touched, label)
-      const errorAndTouch = error && touch
-
-      let _label = label
-      if (parent) {
-        if (index !== undefined) {
-          _label = `${parent}[${index}].${label}`
-        } else {
-          _label = `${parent}.${label}`
-        }
+    return form.map(({ field, label, items, helperText, children, multiple, multiline, serverDefault, freeSolo }) => {
+      const prefix = index === undefined ? parent : `${parent}[${index}]`
+      const _label = prefix ? `${prefix}.${label}` : formFieldName(kind, label)
+      const error = (submitCount || getIn(touched, _label)) && getIn(errors, _label)
+      const value = getIn(values, _label)
+      const fieldProps = {
+        name: _label,
+        label,
+        error: !!error,
+        helperText: error || helperText,
       }
 
       switch (field) {
         case 'text':
-          return (
-            <TextField
-              key={_label}
-              name={_label}
-              label={label}
-              helperText={errorAndTouch ? error : helperText}
-              error={errorAndTouch}
-            />
-          )
         case 'number':
           return (
             <TextField
-              type="number"
               key={_label}
-              name={_label}
-              label={label}
-              helperText={errorAndTouch ? error : helperText}
-              error={errorAndTouch}
+              {...fieldProps}
+              type={field}
+              {...(multiline && { multiline, minRows: 3, maxRows: 12 })}
+              value={value ?? ''}
+              placeholder={serverDefault !== undefined ? `Default (${serverDefault})` : undefined}
             />
           )
-        case 'select':
+        case 'select': {
+          const fallback =
+            serverDefault ?? (kind === 'PhysicalMachineChaos' && label === 'flushConfig' ? true : undefined)
           return (
-            <SelectField
-              key={_label}
-              name={_label}
-              label={label}
-              defaultValue={value}
-              helperText={errorAndTouch ? error : helperText}
-              error={errorAndTouch}
-            >
+            <SelectField key={_label} {...fieldProps} value={value ?? ''} displayEmpty>
+              <MenuItem value="">{fallback === undefined ? 'Unset' : `Default (${fallback})`}</MenuItem>
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
                   {option.toString()}
@@ -214,17 +247,31 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               ))}
             </SelectField>
           )
+        }
         case 'label':
           return (
             <AutocompleteField
-              freeSolo
-              multiple
               key={_label}
-              name={_label}
-              label={label}
-              helperText={errorAndTouch ? error : helperText}
-              error={errorAndTouch}
-              options={[]}
+              {...fieldProps}
+              freeSolo={freeSolo ?? !items}
+              multiple
+              options={items ?? []}
+            />
+          )
+        case 'numbers':
+          return (
+            <TextField
+              key={_label}
+              {...fieldProps}
+              placeholder="Comma-separated numbers"
+              value={Array.isArray(value) ? value.join(',') : (value ?? '')}
+              onChange={(event) => {
+                const input = event.target.value
+                const numbers = input
+                  .split(',')
+                  .map((v) => (v.trim() && Number.isSafeInteger(Number(v)) ? Number(v) : v))
+                setFieldValue(_label, input ? numbers : [])
+              }}
             />
           )
         case 'text-text':
@@ -234,12 +281,11 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
               key={_label}
               name={_label}
               label={label}
-              helperText={helperText}
+              helperText={fieldProps.helperText}
               valueLabeled={field === 'text-label'}
             />
           )
         case 'ref': {
-          const value = getIn(values, _label)
           const isMultiple = multiple && _.isArray(value)
 
           return (
@@ -291,26 +337,20 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
     })
   }
 
-  const switchToSchedule = () => {
-    if (!scheduled) {
-      setInitialValues((oldValues) => ({
-        ...oldValues,
-        scheduled: true,
-        ...scheduleInitialValues,
-      }))
-      setTimeout(() => setScheduled(true))
-    } else {
-      setScheduled(false)
-      setInitialValues((oldValues) => removeScheduleValues(oldValues))
-    }
-  }
-
   return (
     <Formik
       enableReinitialize
       initialValues={initialValues}
       validationSchema={chooseSchemaByBelong(belong, kind, action)}
-      onSubmit={formikProps.onSubmit!}
+      validate={(values) =>
+        validateFields(form, values, kind, kind === 'PhysicalMachineChaos' ? formikProps.initialValues : undefined)
+      }
+      onSubmit={(values, helpers) => {
+        if (kind === 'PhysicalMachineChaos' && action) {
+          values = { ...values, [action]: physicalMachineParams(values[action], formikProps.initialValues?.[action]) }
+        }
+        return formikProps.onSubmit!(values, helpers)
+      }}
     >
       {(props) => (
         <Form>
@@ -362,7 +402,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                       namespaces={namespaces!}
                     />
                   ) : (
-                    <Mode scope="selector" modeScope="" />
+                    <Mode modeScope="" />
                   )}
                   <Divider />
                   <Box>
@@ -370,11 +410,20 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                     <Checkbox
                       label="Scheduled"
                       helperText={`Check the box to convert ${kindAction} into a Schedule.`}
-                      checked={scheduled}
-                      onChange={switchToSchedule}
+                      checked={!!props.values.scheduled}
+                      onChange={(_, checked) => {
+                        props.setValues(
+                          checked
+                            ? { ...props.values, ...scheduleInitialValues, scheduled: true }
+                            : {
+                                ...removeScheduleValues(props.values),
+                                ...(isInstant(kind, action) && { deadline: '' }),
+                              },
+                        )
+                      }}
                     />
                   </Box>
-                  {scheduled && <Schedule />}
+                  {props.values.scheduled && <Schedule />}
                   <Divider />
                 </>
               )}

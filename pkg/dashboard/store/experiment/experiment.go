@@ -55,7 +55,7 @@ func DeleteIncompleteExperiments(es core.ExperimentStore, _ core.EventStore) {
 // ListMeta implements the core.ExperimentStore.ListMeta method.
 func (e *experimentStore) ListMeta(ctx context.Context, kind, namespace, name string, archived bool, allowedKinds ...string) ([]*core.ExperimentMeta, error) {
 	db := e.db.WithContext(ctx).Model(&core.Experiment{})
-	if allowedKinds != nil {
+	if len(allowedKinds) > 0 {
 		db = db.Where("kind IN ?", allowedKinds)
 	}
 	experiments := make([]*core.ExperimentMeta, 0)

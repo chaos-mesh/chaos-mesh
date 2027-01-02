@@ -17,9 +17,9 @@ package chaosdaemon
 
 import (
 	"context"
-	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -33,7 +33,30 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
+func daemonTestCommand(ctx context.Context, output string, failed bool) *exec.Cmd {
+	if failed {
+		return exec.CommandContext(ctx, "/bin/sh", "-c", `printf '%s' "$1" >&2; exit 1`, "sh", output)
+	}
+	return exec.CommandContext(ctx, "/bin/sh", "-c", `printf '%s' "$1"`, "sh", output)
+}
+
 var _ = Describe("ipset server", func() {
+	const netNSPath = "/proc/1/ns/net"
+	var commands []string
+	mockIPSetCommands := func(failures ...string) {
+		GinkgoHelper()
+		commands = nil
+		DeferCleanup(func() { Expect(failures).To(BeEmpty(), "missing ipset commands") })
+		DeferCleanup(mock.With("MockProcessBuild", func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+			command := strings.Join(args[3:], " ")
+			Expect(failures).NotTo(BeEmpty(), "unexpected command: %s", command)
+			commands = append(commands, command)
+			output := failures[0]
+			failures = failures[1:]
+			return daemonTestCommand(ctx, output, output != "")
+		}))
+	}
+
 	BeforeEach(func() {
 		if runtime.GOOS != "linux" {
 			Skip("network namespaces require Linux")
@@ -58,7 +81,7 @@ var _ = Describe("ipset server", func() {
 				Expect(args[6]).To(Equal("hash:net"))
 				return exec.Command("echo", "mock command")
 			})()
-			err := createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
 			Expect(err).To(BeNil())
 		})
 
@@ -68,7 +91,7 @@ var _ = Describe("ipset server", func() {
 				Expect(args[3:]).To(Equal([]string{"ipset", "create", "name6", "hash:net", "family", "inet6"}))
 				return exec.Command("echo", "mock command")
 			})()
-			err := createIPSet(context.TODO(), logger, true, 1, "name6", v1alpha1.NetIPSetV6)
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name6", v1alpha1.NetIPSetV6)
 			Expect(err).To(BeNil())
 		})
 
@@ -78,62 +101,31 @@ var _ = Describe("ipset server", func() {
 				Expect(args[3:]).To(Equal([]string{"ipset", "create", "namep6", "hash:net,port", "family", "inet6"}))
 				return exec.Command("echo", "mock command")
 			})()
-			err := createIPSet(context.TODO(), logger, true, 1, "namep6", v1alpha1.NetPortIPSetV6)
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "namep6", v1alpha1.NetPortIPSetV6)
 			Expect(err).To(BeNil())
 		})
 
 		It("should fail on unknown ipset type in createIPSet", func() {
-			err := createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.IPSetType("invalid"))
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.IPSetType("invalid"))
 			Expect(err).To(MatchError("unknown ipset type: invalid"))
 		})
 
-		It("should work since ipset exist", func() {
-			// The mockfail.sh will fail only once
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-cat > /tmp/mockfail.sh << EOF
-#! /bin/sh
-exit 0
-EOF
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(_ context.Context, _ string, _ ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
-			})()
-			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
+		It("should flush an existing set", func() {
+			mockIPSetCommands(ipsetExistErr, "")
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
 			Expect(err).To(BeNil())
 		})
 
-		It("shoud fail on the first command", func() {
-			// The mockfail.sh will fail
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", "fail msg")
-			})()
-			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
-			Expect(err).ToNot(BeNil())
+		It("should fail on the first command", func() {
+			mockIPSetCommands("create failed")
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
+			Expect(err).To(MatchError(ContainSubstring("create failed")))
 		})
 
-		It("shoud fail on the second command", func() {
-			// The mockfail.sh will fail
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
-			})()
-			err = createIPSet(context.TODO(), logger, true, 1, "name", v1alpha1.NetIPSet)
-			Expect(err).ToNot(BeNil())
+		It("should fail on the second command", func() {
+			mockIPSetCommands(ipsetExistErr, "flush failed")
+			err := createIPSet(context.TODO(), logger, true, netNSPath, "name", v1alpha1.NetIPSet)
+			Expect(err).To(MatchError(ContainSubstring("flush failed")))
 		})
 	})
 
@@ -142,38 +134,20 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("echo", "mock command")
 			})()
-			err := addToIPSet(context.TODO(), logger, true, 1, "name", "1.1.1.1")
+			err := addToIPSet(context.TODO(), logger, true, netNSPath, "name", "1.1.1.1")
 			Expect(err).To(BeNil())
 		})
 
 		It("should work if ipset exists", func() {
-			// The mockfail.sh will fail
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", ipExistErr)
-			})()
-			err = addToIPSet(context.TODO(), logger, true, 1, "name", "1.1.1.1")
+			mockIPSetCommands(ipExistErr)
+			err := addToIPSet(context.TODO(), logger, true, netNSPath, "name", "1.1.1.1")
 			Expect(err).To(BeNil())
 		})
 
 		It("should fail", func() {
-			// The mockfail.sh will fail
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", "fail msg")
-			})()
-			err = addToIPSet(context.TODO(), logger, true, 1, "name", "1.1.1.1")
-			Expect(err).ToNot(BeNil())
+			mockIPSetCommands("add failed")
+			err := addToIPSet(context.TODO(), logger, true, netNSPath, "name", "1.1.1.1")
+			Expect(err).To(MatchError(ContainSubstring("add failed")))
 		})
 	})
 
@@ -182,62 +156,33 @@ exit 1
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("echo", "mock command")
 			})()
-			err := renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
+			err := renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
 			Expect(err).To(BeNil())
 		})
 
-		It("should work since ipset exist", func() {
-			// The mockfail.sh will fail only once
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-cat > /tmp/mockfail.sh << EOF
-#! /bin/sh
-exit 0
-EOF
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", ipsetNewNameExistErr)
-			})()
-			err = renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
+		It("should swap when the new name exists", func() {
+			mockIPSetCommands(ipsetNewNameExistErr, "")
+			err := renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
 			Expect(err).To(BeNil())
 		})
 
-		It("shoud fail on the first command", func() {
-			// The mockfail.sh will fail
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", "fail msg")
-			})()
-			err = renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
-			Expect(err).ToNot(BeNil())
+		It("should fail on the first command", func() {
+			mockIPSetCommands("rename failed")
+			err := renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
+			Expect(err).To(MatchError(ContainSubstring("rename failed")))
 		})
 
-		It("shoud fail on the second command", func() {
-			// The mockfail.sh will fail
-			err := os.WriteFile("/tmp/mockfail.sh", []byte(`#! /bin/sh
-echo $1
-exit 1
-			`), 0755)
-			Expect(err).To(BeNil())
-			defer os.Remove("/tmp/mockfail.sh")
-			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
-				return exec.Command("/tmp/mockfail.sh", ipsetExistErr)
-			})()
-			err = renameIPSet(context.TODO(), logger, true, 1, "name", "newname")
-			Expect(err).ToNot(BeNil())
+		It("should fail on the second command", func() {
+			mockIPSetCommands(ipsetNewNameExistErr, "swap failed")
+			err := renameIPSet(context.TODO(), logger, true, netNSPath, "name", "newname")
+			Expect(err).To(MatchError(ContainSubstring("swap failed")))
+			Expect(commands).To(Equal([]string{"ipset rename name newname", "ipset swap name newname"}))
 		})
 	})
 
 	Context("FlushIPSets", func() {
 		It("should work", func() {
+			DeferCleanup(mock.With("pid", 1))
 			defer mock.With("MockProcessBuild", func(context.Context, string, ...string) *exec.Cmd {
 				return exec.Command("echo", "mock command")
 			})()
@@ -310,6 +255,7 @@ exit 1
 		})
 
 		It("should fail on unknown type", func() {
+			DeferCleanup(mock.With("pid", 1))
 			_, err := s.FlushIPSets(context.TODO(), &pb.IPSetsRequest{
 				Ipsets: []*pb.IPSet{{
 					Name: "ipset-name",

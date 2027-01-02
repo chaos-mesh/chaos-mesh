@@ -78,6 +78,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, nil
 	}
 
+	// The old PodHttpChaos may still be awaiting garbage collection when
+	// another Pod takes the same name.
+	for _, owner := range obj.OwnerReferences {
+		if owner.Kind == "Pod" && owner.UID != pod.UID {
+			return ctrl.Result{}, nil
+		}
+	}
+
 	observedGeneration := obj.ObjectMeta.Generation
 	pid := obj.Status.Pid
 	startTime := obj.Status.StartTime
@@ -89,19 +97,22 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		}
 
 		updateError := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
-			obj := &v1alpha1.PodHttpChaos{}
+			current := &v1alpha1.PodHttpChaos{}
 
-			if err := r.Client.Get(context.TODO(), req.NamespacedName, obj); err != nil {
+			if err := r.Client.Get(ctx, req.NamespacedName, current); err != nil {
 				r.Log.Error(err, "unable to get chaos")
 				return err
 			}
 
-			obj.Status.FailedMessage = failedMessage
-			obj.Status.ObservedGeneration = observedGeneration
-			obj.Status.Pid = pid
-			obj.Status.StartTime = startTime
+			if current.UID != obj.UID {
+				return nil
+			}
+			current.Status.FailedMessage = failedMessage
+			current.Status.ObservedGeneration = observedGeneration
+			current.Status.Pid = pid
+			current.Status.StartTime = startTime
 
-			return r.Client.Status().Update(context.TODO(), obj)
+			return r.Client.Status().Update(ctx, current)
 		})
 
 		if updateError != nil {
@@ -122,13 +133,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 	defer pbClient.Close()
 
-	if len(pod.Status.ContainerStatuses) == 0 {
+	// Recovery can reach an existing proxy by Pod UID between container restarts.
+	var containerID string
+	if len(pod.Status.ContainerStatuses) > 0 {
+		containerID = pod.Status.ContainerStatuses[0].ContainerID
+	} else if len(obj.Spec.Rules) != 0 || pod.UID == "" {
 		err = errors.Wrapf(utils.ErrContainerNotFound, "pod %s/%s has empty container status", pod.Namespace, pod.Name)
 		r.Recorder.Event(obj, "Warning", "Failed", err.Error())
 		return ctrl.Result{}, nil
 	}
-
-	containerID := pod.Status.ContainerStatuses[0].ContainerID
 
 	rules := make([]v1alpha1.PodHttpChaosBaseRule, 0)
 	proxyPortsMap := make(map[uint32]bool)
@@ -151,7 +164,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 
 	inputTLS := []byte("")
-	if obj.Spec.TLS != nil {
+	// Recovery must not depend on the Secret, which may be deleted before the experiment.
+	if obj.Spec.TLS != nil && len(obj.Spec.Rules) > 0 {
 		tlsKeys := obj.Spec.TLS
 		secretKey := types.NamespacedName{
 			Name:      tlsKeys.SecretName,

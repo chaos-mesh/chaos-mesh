@@ -35,7 +35,6 @@ chaosmesh.selfSignedCABundleCertPEM is the self-signed CA to:
 */}}
 {{- define "chaosmesh.selfSignedCABundleCertPEM" -}}
   {{- if not .selfSignedCAKeypair -}}
-    {{- $_ := set . "caExpiresAt" (now | dateModify "43800h" | unixEpoch) -}}
     {{- $_ := set . "selfSignedCAKeypair" (genCA "chaos-mesh-ca" 1825) -}}
   {{- end -}}
   {{- .selfSignedCAKeypair.Cert -}}

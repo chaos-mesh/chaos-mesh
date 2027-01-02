@@ -44,6 +44,9 @@ func (m webhookTestManager) GetConfig() *rest.Config          { return &rest.Con
 func (m webhookTestManager) GetWebhookServer() webhook.Server { return m.server }
 
 func TestRegisteredWebhooks(t *testing.T) {
+	const workflowSpec = `{"entry":"pause","templates":[{"name":"pause","templateType":"Suspend","deadline":"1s"}]}`
+	const scheduleSpec = `{"schedule":"@every 5s","type":"Workflow","workflow":%s}`
+
 	cases := []struct {
 		kind         string
 		object       v1alpha1.WebhookObject
@@ -54,8 +57,8 @@ func TestRegisteredWebhooks(t *testing.T) {
 	}{
 		{"PodChaos", &v1alpha1.PodChaos{}, `{"action":"pod-kill","mode":"all","selector":{}}`, `{"action":"container-kill","mode":"all","selector":{}}`, "/spec/selector/namespaces", `["default"]`},
 		{"PhysicalMachine", &v1alpha1.PhysicalMachine{}, `{"address":"http://127.0.0.1:31767"}`, `{}`, "", ""},
-		{"Schedule", &v1alpha1.Schedule{}, `{"schedule":"@every 5s","type":"Workflow","workflow":{}}`, `{}`, "", ""},
-		{"Workflow", &v1alpha1.Workflow{}, `{"entry":"pause","templates":[{"name":"pause","templateType":"Suspend","deadline":"1s"}]}`, `{}`, "", ""},
+		{"Schedule", &v1alpha1.Schedule{}, fmt.Sprintf(scheduleSpec, workflowSpec), fmt.Sprintf(scheduleSpec, `{}`), "", ""},
+		{"Workflow", &v1alpha1.Workflow{}, workflowSpec, `{}`, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {

@@ -16,6 +16,7 @@ package containerd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -37,12 +38,9 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
-)
 
-type failingContainersServer struct {
-	containersapi.UnimplementedContainersServer
-	code codes.Code
-}
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
+)
 
 type testNamespacesServer struct {
 	namespacesapi.UnimplementedNamespacesServer
@@ -70,14 +68,6 @@ func testSocketPath() string {
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(func() { Expect(os.RemoveAll(dir)).To(Succeed()) })
 	return filepath.Join(dir, "c.sock")
-}
-
-func (s failingContainersServer) Get(ctx context.Context, req *containersapi.GetContainerRequest) (*containersapi.GetContainerResponse, error) {
-	defer GinkgoRecover()
-	md, _ := metadata.FromIncomingContext(ctx)
-	Expect(md.Get("containerd-namespace")).To(Equal([]string{"test-namespace"}))
-	Expect(req.ID).To(Equal("missing"))
-	return nil, status.Error(s.code, "container unavailable")
 }
 
 type operationContainersServer struct {
@@ -109,6 +99,7 @@ func (s operationContainersServer) List(_ context.Context, req *containersapi.Li
 
 type operationTasksServer struct {
 	tasksapi.UnimplementedTasksServer
+	missingTask string
 	containerID string
 	pid         uint32
 	getError    codes.Code
@@ -118,6 +109,9 @@ type operationTasksServer struct {
 
 func (s operationTasksServer) Get(_ context.Context, req *tasksapi.GetRequest) (*tasksapi.GetResponse, error) {
 	defer GinkgoRecover()
+	if req.ContainerID == s.missingTask {
+		return nil, status.Error(codes.NotFound, "sandbox already stopped")
+	}
 	Expect(req.ContainerID).To(Equal(s.containerID))
 	Expect(req.ExecID).To(BeEmpty())
 	if s.getError != codes.OK {
@@ -164,22 +158,10 @@ func newOperationClient(containers operationContainersServer, tasks operationTas
 var _ = Describe("containerd RPC", func() {
 	DescribeTable("classifies container lookup errors",
 		func(code codes.Code) {
-			address := testSocketPath()
-			listener, err := net.Listen("unix", address)
-			Expect(err).NotTo(HaveOccurred())
-			server := grpc.NewServer()
-			containersapi.RegisterContainersServer(server, failingContainersServer{code: code})
-			namespacesapi.RegisterNamespacesServer(server, testNamespacesServer{})
-			versionapi.RegisterVersionServer(server, testVersionServer{})
-			go server.Serve(listener)
-			DeferCleanup(server.Stop)
-
-			client, err := New(address, WithDefaultNamespace("test-namespace"))
-			Expect(err).NotTo(HaveOccurred())
-			DeferCleanup(func() { Expect(client.client.(io.Closer).Close()).To(Succeed()) })
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			DeferCleanup(cancel)
-			_, err = client.GetPidFromContainerID(ctx, "containerd://missing")
+			client, ctx := newOperationClient(operationContainersServer{
+				getErrors: map[string]codes.Code{"missing": code},
+			}, operationTasksServer{})
+			_, err := client.GetPidFromContainerID(ctx, "containerd://missing")
 			Expect(err).To(HaveOccurred())
 			Expect(errdefs.IsNotFound(err)).To(Equal(code == codes.NotFound))
 		},
@@ -283,18 +265,19 @@ var _ = Describe("containerd RPC", func() {
 					{ID: "unreadable", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
 					{ID: "other-pod", Labels: map[string]string{"io.kubernetes.pod.uid": "other-pod"}},
 					{ID: "no-pod-label"},
+					{ID: "stopped", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
 					{ID: "wanted-sandbox", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
-					{ID: "later-sandbox", Labels: map[string]string{"io.kubernetes.pod.uid": "wanted-pod"}},
 				},
-				filter:    `labels."io.cri-containerd.kind"=="sandbox"`,
+				filter:    `labels."io.cri-containerd.kind"=="sandbox",labels."io.kubernetes.pod.uid"=="wanted-pod"`,
 				getErrors: map[string]codes.Code{"unreadable": codes.PermissionDenied},
-			}, operationTasksServer{containerID: "wanted-sandbox", pid: 9876, getError: code})
+			}, operationTasksServer{missingTask: "stopped", containerID: "wanted-sandbox", pid: 9876, getError: code})
 			pid, err := client.GetSandboxPidFromPodUID(ctx, "wanted-pod")
 			if code == codes.OK {
 				Expect(err).NotTo(HaveOccurred())
 				Expect(pid).To(Equal(uint32(9876)))
 			} else {
 				Expect(pid).To(BeZero())
+				Expect(errors.Is(err, crerrors.ErrSandboxNotFound)).To(BeTrue())
 				Expect(errdefs.IsNotFound(err)).To(BeTrue())
 			}
 		},

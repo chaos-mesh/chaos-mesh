@@ -16,6 +16,7 @@ package partition
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -27,6 +28,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/networkchaos/podnetworkchaosmanager"
@@ -43,10 +45,11 @@ var _ = Describe("Partition rules", func() {
 	sourceKey := client.ObjectKey{Namespace: namespace, Name: "source"}
 	targetKey := client.ObjectKey{Namespace: namespace, Name: "target"}
 	var (
-		kube    client.Client
-		impl    *Impl
-		chaos   *v1alpha1.NetworkChaos
-		records []*v1alpha1.Record
+		kube          client.Client
+		impl          *Impl
+		chaos         *v1alpha1.NetworkChaos
+		records       []*v1alpha1.Record
+		updateFailure error
 	)
 
 	workingPod := func(key client.ObjectKey, ip string) *corev1.Pod {
@@ -57,12 +60,21 @@ var _ = Describe("Partition rules", func() {
 	}
 
 	BeforeEach(func() {
+		updateFailure = nil
 		scheme := runtime.NewScheme()
 		Expect(corev1.AddToScheme(scheme)).To(Succeed())
 		Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
 		kube = fake.NewClientBuilder().WithScheme(scheme).
 			WithObjects(workingPod(sourceKey, "192.0.2.10"), workingPod(targetKey, "192.0.2.11")).
-			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).Build()
+			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).
+			WithInterceptorFuncs(interceptor.Funcs{
+				Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+					if updateFailure != nil {
+						return updateFailure
+					}
+					return c.Update(ctx, obj, opts...)
+				},
+			}).Build()
 		log := logr.Discard()
 		builder := podnetworkchaosmanager.NewBuilder(podnetworkchaosmanager.Params{
 			Logger: log, Client: kube, Reader: kube, Scheme: scheme,
@@ -107,6 +119,27 @@ var _ = Describe("Partition rules", func() {
 			Expect(child.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ContainElement(side.remoteCIDR))))
 		}
 	})
+
+	DescribeTable("keeps external targets out of the target pod's partition rules",
+		func(direction v1alpha1.Direction) {
+			chaos.Spec.Direction = direction
+			chaos.Spec.ExternalTargets = []string{"192.0.2.12"}
+			Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+			Expect(impl.Apply(ctx, 1, records, chaos)).To(Equal(waitForApplySync))
+
+			source := &v1alpha1.PodNetworkChaos{}
+			Expect(kube.Get(ctx, sourceKey, source)).To(Succeed())
+			Expect(source.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ConsistOf("192.0.2.11/32", "192.0.2.12/32"))))
+
+			target := &v1alpha1.PodNetworkChaos{}
+			Expect(kube.Get(ctx, targetKey, target)).To(Succeed())
+			Expect(target.Spec.IPSets).To(ContainElement(HaveField("Cidrs", ContainElement("192.0.2.10/32"))))
+			Expect(target.Spec.IPSets).NotTo(ContainElement(HaveField("Cidrs", ContainElement("192.0.2.12/32"))))
+		},
+		Entry("to", v1alpha1.To),
+		Entry("from", v1alpha1.From),
+		Entry("both", v1alpha1.Both),
+	)
 
 	It("preserves source rules when a pod matches both selectors", func() {
 		records[1].Id = records[0].Id
@@ -190,11 +223,87 @@ var _ = Describe("Partition rules", func() {
 
 	It("keeps an invalid target ID in its recovery phase", func() {
 		records[0].Id = "invalid"
-		for _, expected := range []v1alpha1.Phase{v1alpha1.Injected, waitForRecoverSync} {
+		for _, expected := range []v1alpha1.Phase{waitForApplySync, v1alpha1.Injected, waitForRecoverSync} {
 			records[0].Phase = expected
 			phase, err := impl.Recover(ctx, 0, records, chaos)
 			Expect(err).To(HaveOccurred())
 			Expect(phase).To(Equal(expected))
 		}
 	})
+
+	It("withdraws an unconfirmed partition rule directly via Recover", func() {
+		other := v1alpha1.RawIptables{RawRuleSource: v1alpha1.RawRuleSource{Source: "test/other"}, Device: "eth0"}
+		child := &v1alpha1.PodNetworkChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: sourceKey.Namespace, Name: sourceKey.Name, Generation: 1},
+			Spec:       v1alpha1.PodNetworkChaosSpec{Iptables: []v1alpha1.RawIptables{other}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		records[0].Phase = waitForApplySync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "injection failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+
+		updateFailure = errors.New("cannot withdraw rule")
+		phase, err := impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateFailure))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateFailure = nil
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		records[0].Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.Iptables).To(Equal([]v1alpha1.RawIptables{other}))
+		Expect(child.Spec.IPSets).To(BeEmpty())
+
+		child.Status = v1alpha1.PodNetworkChaosStatus{ObservedGeneration: child.Generation}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	})
+
+	DescribeTable("clears only this experiment without waiting for a terminal Pod", func(phase corev1.PodPhase, shared bool) {
+		child := &v1alpha1.PodNetworkChaos{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: sourceKey.Name}}
+		if shared {
+			child.Spec.Iptables = []v1alpha1.RawIptables{{RawRuleSource: v1alpha1.RawRuleSource{Source: "test/other"}}}
+		}
+		remaining := child.Spec.Iptables
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		pod := &corev1.Pod{}
+		Expect(kube.Get(ctx, sourceKey, pod)).To(Succeed())
+		pod.Status.Phase = phase
+		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
+
+		records[0].Phase = v1alpha1.Injected
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(kube.Get(ctx, sourceKey, child)).To(Succeed())
+		Expect(child.Spec.IPSets).To(BeEmpty())
+		Expect(child.Spec.Iptables).To(ConsistOf(remaining))
+	},
+		Entry("succeeded", corev1.PodSucceeded, false),
+		Entry("failed", corev1.PodFailed, false),
+		Entry("succeeded with shared rules", corev1.PodSucceeded, true),
+		Entry("failed with shared rules", corev1.PodFailed, true),
+	)
+
+	DescribeTable("ignores stale daemon failures after the Pod exits", func(phase corev1.PodPhase) {
+		child := &v1alpha1.PodNetworkChaos{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: sourceKey.Name}}
+		child.Status.FailedMessage = "container is not running"
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		records[0].Phase = waitForRecoverSync
+		got, err := impl.Recover(ctx, 0, records, chaos)
+		Expect(got).To(Equal(waitForRecoverSync))
+		Expect(err).To(MatchError(child.Status.FailedMessage))
+
+		pod := &corev1.Pod{}
+		Expect(kube.Get(ctx, sourceKey, pod)).To(Succeed())
+		pod.Status.Phase = phase
+		Expect(kube.Status().Update(ctx, pod)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(kube.Delete(ctx, pod)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	},
+		Entry("succeeded", corev1.PodSucceeded),
+		Entry("failed", corev1.PodFailed),
+	)
 })

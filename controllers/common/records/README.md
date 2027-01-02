@@ -22,7 +22,7 @@ For every record, the reconciler compares `record.Phase` with `DesiredPhase` to 
 - `Run` drives the record toward `Injected`;
 - `Stop` drives the record toward `Not Injected`.
 
-Implementations may return intermediate phases prefixed by `Not Injected` or `Injected`. The records controller preserves the transition cycle and may call the opposite operation first when required to move safely through an intermediate state.
+Implementations may return intermediate phases prefixed by `Not Injected` or `Injected`. While `DesiredPhase` is `Run`, the records controller finishes any in-progress `Injected/*` recovery before calling `Apply` again. While `DesiredPhase` is `Stop`, any phase other than `Not Injected` calls `Recover` directly so an unconfirmed injection can be withdrawn without waiting for `Apply` to succeed.
 
 A chaos implementation should operate on one selected record. It must not select targets, iterate over the full target set, or persist the common records field; those responsibilities belong here.
 
@@ -35,7 +35,7 @@ When state changes, the step persists:
 - bounded per-record success/failure events, using `MAX_EVENTS`. A value of zero or less disables this history; and
 - implementation-specific custom status when the chaos type exposes it.
 
-Writes re-fetch the latest object inside `retry.RetryOnConflict` and persist results only for the original object UID. The implementation currently returns the legacy `Requeue: true` result when an apply/recover operation needs retry or a records write fails. `Requeue` is deprecated by controller-runtime; preserve behavior carefully when migrating these paths to returned errors or explicit polling.
+Writes re-fetch the latest object inside `retry.RetryOnConflict` and persist results only for the original object UID. Failed apply/recover calls and failed writes still return the legacy `Requeue: true` result (see [controllers/README.md](../../README.md#error-and-requeue-semantics)).
 
 ## Selector and implementation design
 

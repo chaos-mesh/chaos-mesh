@@ -146,6 +146,48 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 	})
 
+	DescribeTable("withdraws an unconfirmed rule on stop", func(failedMessage string, observed bool) {
+		records := []*v1alpha1.Record{record}
+		otherAction := v1alpha1.IOChaosAction{Source: "test/other"}
+		child := &v1alpha1.PodIOChaos{
+			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name, Generation: 1},
+			Spec:       v1alpha1.PodIOChaosSpec{Actions: []v1alpha1.IOChaosAction{otherAction}},
+		}
+		Expect(kube.Create(ctx, child)).To(Succeed())
+		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(waitForApplySync))
+		record.Phase = waitForApplySync
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		if observed {
+			child.Status = v1alpha1.PodIOChaosStatus{ObservedGeneration: child.Generation, FailedMessage: failedMessage}
+			Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		}
+
+		updateError = errors.New("cannot withdraw rule")
+		phase, err := impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError(updateError))
+		Expect(phase).To(Equal(waitForApplySync))
+
+		updateError = nil
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(waitForRecoverSync))
+		record.Phase = waitForRecoverSync
+		Expect(kube.Get(ctx, key, child)).To(Succeed())
+		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{otherAction}))
+		Expect(chaos.Status.Instances[target]).To(Equal(child.Generation))
+
+		child.Status = v1alpha1.PodIOChaosStatus{ObservedGeneration: child.Generation, FailedMessage: "recovery failed"}
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		phase, err = impl.Recover(ctx, 0, records, chaos)
+		Expect(err).To(MatchError("recovery failed"))
+		Expect(phase).To(Equal(waitForRecoverSync))
+		child.Status.FailedMessage = ""
+		Expect(kube.Status().Update(ctx, child)).To(Succeed())
+		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+	},
+		Entry("after injection failed", "injection failed", true),
+		Entry("while injection is pending", "", false),
+		Entry("while waiting for a process ID", "", true),
+	)
+
 	It("uses 100 percent when percent is omitted", func() {
 		chaos.Spec.Percent = nil
 		Expect(impl.Apply(ctx, 0, []*v1alpha1.Record{record}, chaos)).To(Equal(waitForApplySync))
@@ -175,6 +217,7 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
 		record.Phase = waitForApplySync
 		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(v1alpha1.NotInjected))
+		Expect(apierrors.IsNotFound(kube.Get(ctx, key, child))).To(BeTrue())
 	})
 
 	It("keeps the recorded generation when recovery cannot be persisted", func() {
@@ -272,15 +315,19 @@ var _ = Describe("IO chaos synchronization", func() {
 		Entry("on another container at the same mount path", "sidecar", "/data"),
 	)
 
-	DescribeTable("cleans up the old mount before completing a displaced apply", func(phase v1alpha1.Phase, desired v1alpha1.DesiredPhase) {
+	DescribeTable("cleans up the old mount before completing a displaced apply", func(phase v1alpha1.Phase, recoverOnStop bool) {
 		container := "sidecar"
 		child := &v1alpha1.PodIOChaos{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name},
 			Spec: v1alpha1.PodIOChaosSpec{Container: &container, VolumeMountPath: "/data",
 				Actions: []v1alpha1.IOChaosAction{{Source: source}, {Source: "test/other"}}}}
 		Expect(kube.Create(ctx, child)).To(Succeed())
-		record.Phase, chaos.Status.Experiment.DesiredPhase = phase, desired
+		record.Phase = phase
 		records := []*v1alpha1.Record{record}
-		Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(prepareLegacyRecovery))
+		if recoverOnStop {
+			Expect(impl.Recover(ctx, 0, records, chaos)).To(Equal(prepareLegacyRecovery))
+		} else {
+			Expect(impl.Apply(ctx, 0, records, chaos)).To(Equal(prepareLegacyRecovery))
+		}
 		Expect(kube.Get(ctx, key, child)).To(Succeed())
 		Expect(child.Spec.Actions).To(HaveLen(2))
 		record.Phase = prepareLegacyRecovery
@@ -288,8 +335,8 @@ var _ = Describe("IO chaos synchronization", func() {
 		Expect(kube.Get(ctx, key, child)).To(Succeed())
 		Expect(child.Spec.Actions).To(Equal([]v1alpha1.IOChaosAction{{Source: "test/other"}}))
 	},
-		Entry("on stop while waiting for a legacy apply", waitForApplySync, v1alpha1.StoppedPhase),
-		Entry("on applying the rule to its intended target again", v1alpha1.NotInjected, v1alpha1.RunningPhase),
+		Entry("on stop while waiting for a legacy apply", waitForApplySync, true),
+		Entry("on applying the rule to its intended target again", v1alpha1.NotInjected, false),
 	)
 
 	It("preserves the active default container's legacy rule when recovering another selected container", func() {

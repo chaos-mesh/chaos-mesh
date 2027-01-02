@@ -26,6 +26,36 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/genericwebhook"
 )
 
+func TestStressChaosRawArguments(t *testing.T) {
+	memory := &Stressors{MemoryStressor: &MemoryStressor{Stressor: Stressor{Workers: 1}}}
+	for _, tc := range []struct {
+		name      string
+		raw       string
+		stressors *Stressors
+		wantField string
+	}{
+		{"raw only", "--cpu 1", nil, ""},
+		{"raw takes precedence over memory", "--cpu 1", memory, ""},
+		{"blank without stressors", " \t\n", nil, "Spec"},
+		{"blank retains memory validation", " \t", memory, "Spec.stressors.memory.size"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := NewWithT(t)
+			obj := &StressChaos{Spec: StressChaosSpec{
+				ContainerSelector: ContainerSelector{PodSelector: PodSelector{Mode: AllMode}},
+				StressngStressors: tc.raw,
+				Stressors:         tc.stressors,
+			}}
+			errs := genericwebhook.Validate(obj)
+			if tc.wantField == "" {
+				g.Expect(errs).To(BeEmpty())
+			} else {
+				g.Expect(errs).To(ConsistOf(HaveField("Field", tc.wantField)))
+			}
+		})
+	}
+}
+
 func TestStressChaosMemorySize(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -83,146 +113,4 @@ var _ = Describe("stresschaos_webhook", func() {
 			Expect(stresschaos.Spec.Selector.Namespaces[0]).To(Equal(metav1.NamespaceDefault))
 		})
 	})
-	Context("webhook.Validator of stresschaos", func() {
-		It("Validate StressChaos", func() {
-
-			type TestCase struct {
-				name    string
-				chaos   StressChaos
-				execute func(chaos *StressChaos) error
-				expect  string
-			}
-			stressors := &Stressors{
-				MemoryStressor: &MemoryStressor{
-					Workers: 1,
-					Size:    "64MiB",
-				},
-			}
-			tcs := []TestCase{
-				{
-					name: "simple ValidateCreate",
-					chaos: StressChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo1",
-						},
-						Spec: StressChaosSpec{
-							Stressors: stressors,
-						},
-					},
-					execute: func(chaos *StressChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "simple ValidateUpdate",
-					chaos: StressChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo2",
-						},
-						Spec: StressChaosSpec{
-							Stressors: stressors,
-						},
-					},
-					execute: func(chaos *StressChaos) error {
-						_, err := chaos.ValidateUpdate(context.Background(), chaos, chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "simple ValidateDelete",
-					chaos: StressChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo3",
-						},
-						Spec: StressChaosSpec{
-							Stressors: stressors,
-						},
-					},
-					execute: func(chaos *StressChaos) error {
-						_, err := chaos.ValidateDelete(context.Background(), chaos)
-						return err
-					},
-					expect: "",
-				},
-				{
-					name: "missing stressors",
-					chaos: StressChaos{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: metav1.NamespaceDefault,
-							Name:      "foo5",
-						},
-					},
-					execute: func(chaos *StressChaos) error {
-						_, err := chaos.ValidateCreate(context.Background(), chaos)
-						return err
-					},
-					expect: "error",
-				},
-			}
-
-			for _, tc := range tcs {
-				err := tc.execute(&tc.chaos)
-				if tc.expect == "error" {
-					Expect(err).To(HaveOccurred())
-				} else {
-					Expect(err).NotTo(HaveOccurred())
-				}
-			}
-		})
-
-		//		It("Validate Stressors", func() {
-		//type TestCase struct {
-		//name     string
-		//stressor Validateable
-		//errs     int
-		//}
-		//tcs := []TestCase{
-		//{
-		//name:     "missing workers",
-		//stressor: &Stressor{},
-		//errs:     1,
-		//},
-		//{
-		//name: "default MemoryStressor",
-		//stressor: &MemoryStressor{
-		//Stressor: Stressor{Workers: 1},
-		//},
-		//errs: 0,
-		//},
-		//{
-		//name: "default CPUStressor",
-		//stressor: &CPUStressor{
-		//Stressor: Stressor{Workers: 1},
-		//},
-		//errs: 0,
-		//},
-		//}
-		//parent := field.NewPath("parent")
-		//for _, tc := range tcs {
-		//Expect(tc.stressor.Validate(parent)).To(HaveLen(tc.errs))
-		//}
-		//})
-
-		//It("Parse MemoryStressor fields", func() {
-		//vm := MemoryStressor{}
-		//incorrectBytes := []string{"-1", "-1%", "101%", "x%", "-1Kb"}
-		//for _, b := range incorrectBytes {
-		//vm.Size = b
-		//Expect(vm.tryParseBytes()).Should(HaveOccurred())
-		//}
-		//correctBytes := []string{"", "1%", "100KB", "100B"}
-		//for _, b := range correctBytes {
-		//vm.Size = b
-		//Expect(vm.tryParseBytes()).ShouldNot(HaveOccurred())
-		//}
-		//})
-
-	})
-
 })

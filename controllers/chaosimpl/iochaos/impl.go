@@ -17,7 +17,6 @@ package iochaos
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/go-logr/logr"
@@ -85,42 +84,7 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 
 		target := v1alpha1.PodIOTarget{Container: container, VolumeMountPath: iochaos.Spec.VolumePath}.Canonical()
-		if iochaos.Status.Experiment.DesiredPhase == v1alpha1.StoppedPhase && podiochaos.Spec.DefaultTarget() != target &&
-			slices.ContainsFunc(podiochaos.Spec.Actions, func(action v1alpha1.IOChaosAction) bool {
-				return action.Target == nil && action.Source == iochaos.Namespace+"/"+iochaos.Name
-			}) {
-			return prepareLegacyRecovery, nil
-		}
-		if err := targetError(podiochaos, target); err != nil {
-			return waitForApplySync, err
-		}
-		if podiochaos.Status.ObservedGeneration >= podiochaos.Generation && podiochaos.Status.ObservedGeneration >= iochaos.Status.Instances[record.Id] {
-			// The previous controller could overwrite the container of an outstanding record.
-			// Recreate a missing rule before reporting this record as injected.
-			for _, action := range podiochaos.Spec.Actions {
-				scope := podiochaos.Spec.DefaultTarget()
-				if action.Target != nil {
-					scope = action.Target.Canonical()
-				}
-				if action.Source == iochaos.Namespace+"/"+iochaos.Name && scope == target {
-					if action.Target == nil && len(podiochaos.Status.Targets) == 0 {
-						if podiochaos.Status.Pid != 0 {
-							return v1alpha1.Injected, nil
-						}
-						return waitForApplySync, nil
-					}
-					for _, state := range podiochaos.Status.Targets {
-						if state.PodIOTarget == target && state.Pid != 0 {
-							return v1alpha1.Injected, nil
-						}
-					}
-					return waitForApplySync, nil
-				}
-			}
-			return v1alpha1.NotInjected, nil
-		}
-
-		return waitForApplySync, nil
+		return applyStatus(podiochaos, target, iochaos.Namespace+"/"+iochaos.Name, iochaos.Status.Instances[record.Id])
 	}
 
 	podID, containerName, err := controller.ParseNamespacedNameContainer(records[index].Id)
@@ -168,9 +132,40 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	return waitForApplySync, nil
 }
 
-func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
+func applyStatus(podiochaos *v1alpha1.PodIOChaos, target v1alpha1.PodIOTarget, source string, generation int64) (v1alpha1.Phase, error) {
+	if err := targetError(podiochaos, target); err != nil {
+		return waitForApplySync, err
+	}
+	if podiochaos.Status.ObservedGeneration >= podiochaos.Generation && podiochaos.Status.ObservedGeneration >= generation {
+		// The previous controller could overwrite the container of an outstanding record.
+		// Recreate a missing rule before reporting this record as injected.
+		for _, action := range podiochaos.Spec.Actions {
+			scope := podiochaos.Spec.DefaultTarget()
+			if action.Target != nil {
+				scope = action.Target.Canonical()
+			}
+			if action.Source == source && scope == target {
+				if action.Target == nil && len(podiochaos.Status.Targets) == 0 {
+					if podiochaos.Status.Pid != 0 {
+						return v1alpha1.Injected, nil
+					}
+					return waitForApplySync, nil
+				}
+				for _, state := range podiochaos.Status.Targets {
+					if state.PodIOTarget == target && state.Pid != 0 {
+						return v1alpha1.Injected, nil
+					}
+				}
+				return waitForApplySync, nil
+			}
+		}
+		return v1alpha1.NotInjected, nil
+	}
 
+	return waitForApplySync, nil
+}
+
+func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
 	iochaos := obj.(*v1alpha1.IOChaos)
 	if iochaos.Status.Instances == nil {
 		iochaos.Status.Instances = make(map[string]int64)

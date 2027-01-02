@@ -27,7 +27,6 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
-	"github.com/stretchr/testify/mock"
 	"gorm.io/gorm"
 	authv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -40,12 +39,13 @@ import (
 
 // MockExperimentStore is a mock type for ExperimentStore
 type MockExperimentStore struct {
-	mock.Mock
+	core.ExperimentStore
+	experiment *core.Experiment
 }
 
 // MockScheduleStore is a mock type for ScheduleStore
 type MockScheduleStore struct {
-	mock.Mock
+	core.ScheduleStore
 }
 
 func TestEvent(t *testing.T) {
@@ -74,163 +74,14 @@ func (m *MockExperimentStore) ListMeta(_ context.Context, kind, _, _ string, _ b
 	return res, err
 }
 
-func (m *MockExperimentStore) FindByUID(_ context.Context, UID string) (*core.Experiment, error) {
-	var res *core.Experiment
-	var err error
-	switch UID {
-	case "testPodChaos":
-		chaos := v1alpha1.PodChaos{}
-		jsonStr, _ := json.Marshal(chaos)
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       v1alpha1.KindPodChaos,
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: string(jsonStr),
-		}
-	case "testIOChaos":
-		chaos := v1alpha1.IOChaos{}
-		jsonStr, _ := json.Marshal(chaos)
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       v1alpha1.KindIOChaos,
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: string(jsonStr),
-		}
-	case "testNetworkChaos":
-		chaos := v1alpha1.NetworkChaos{}
-		jsonStr, _ := json.Marshal(chaos)
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       v1alpha1.KindNetworkChaos,
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: string(jsonStr),
-		}
-	case "testTimeChaos":
-		chaos := v1alpha1.TimeChaos{}
-		jsonStr, _ := json.Marshal(chaos)
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       v1alpha1.KindTimeChaos,
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: string(jsonStr),
-		}
-	case "testKernelChaos":
-		chaos := v1alpha1.KernelChaos{}
-		jsonStr, _ := json.Marshal(chaos)
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       v1alpha1.KindKernelChaos,
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: string(jsonStr),
-		}
-	case "testStressChaos":
-		chaos := v1alpha1.StressChaos{}
-		jsonStr, _ := json.Marshal(chaos)
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       v1alpha1.KindStressChaos,
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: string(jsonStr),
-		}
-	case "testOtherChaos":
-		res = &core.Experiment{
-			UID:        UID,
-			Kind:       "OtherChaos",
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-			Experiment: "",
-		}
-	case "testErrRecordNotFound":
-		err = gorm.ErrRecordNotFound
-	default:
-		err = errors.New("test err")
+func (m *MockExperimentStore) FindByUID(_ context.Context, uid string) (*core.Experiment, error) {
+	if m.experiment != nil && uid == m.experiment.UID {
+		return m.experiment, nil
 	}
-	return res, err
-}
-
-func (m *MockExperimentStore) FindMetaByUID(_ context.Context, UID string) (*core.ExperimentMeta, error) {
-	var res *core.ExperimentMeta
-	var err error
-	switch UID {
-	case "tsetUID":
-		res = &core.ExperimentMeta{
-			UID:        "testUID",
-			Kind:       "testKind",
-			Name:       "testName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-		}
-	case "testErrRecordNotFound":
-		err = gorm.ErrRecordNotFound
-	default:
-		err = errors.New("test err")
+	if uid == "testErrRecordNotFound" {
+		return nil, gorm.ErrRecordNotFound
 	}
-	return res, err
-}
-
-func (m *MockExperimentStore) ListArchivedManagedByNamespaceName(_ context.Context, _, _ string) ([]*core.Experiment, error) {
-	panic("implement me")
-}
-
-func (m *MockExperimentStore) Save(context.Context, *core.Experiment) error {
-	panic("implement me")
-}
-
-func (m *MockExperimentStore) Archive(_ context.Context, _, _ string) error {
-	panic("implement me")
-}
-
-func (m *MockExperimentStore) Delete(context.Context, *core.Experiment) error {
-	panic("implement me")
-}
-
-func (m *MockExperimentStore) DeleteByFinishTime(context.Context, time.Duration) error {
-	panic("implement me")
-}
-
-func (m *MockExperimentStore) DeleteIncompleteExperiments(context.Context) error {
-	panic("implement me")
-}
-
-func (m *MockExperimentStore) DeleteByUIDs(context.Context, []string) error {
-	panic("implement me")
+	return nil, errors.New("test err")
 }
 
 func (m *MockScheduleStore) ListMeta(_ context.Context, _, name string, _ bool) ([]*core.ScheduleMeta, error) {
@@ -280,42 +131,16 @@ func (m *MockScheduleStore) FindByUID(_ context.Context, UID string) (*core.Sche
 	return res, err
 }
 
-func (m *MockScheduleStore) FindMetaByUID(context.Context, string) (*core.ScheduleMeta, error) {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) Save(context.Context, *core.Schedule) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) Archive(_ context.Context, _, _ string) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) Delete(context.Context, *core.Schedule) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) DeleteByFinishTime(context.Context, time.Duration) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) DeleteByUIDs(context.Context, []string) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) DeleteIncompleteSchedules(context.Context) error {
-	panic("implement me")
-}
-
 var _ = Describe("event", func() {
 	var router *gin.Engine
+	var mockExpStore *MockExperimentStore
+
 	BeforeEach(func() {
 		mockArchiveAuthorization(func(attrs authv1.ResourceAttributes) bool {
 			return attrs.Verb == "list" || attrs.Verb == "get"
 		})
 
-		mockExpStore := new(MockExperimentStore)
+		mockExpStore = new(MockExperimentStore)
 		mockSchStore := new(MockScheduleStore)
 
 		s := Service{
@@ -359,193 +184,47 @@ var _ = Describe("event", func() {
 	})
 
 	Context("Detail", func() {
-		It("testPodChaos", func() {
-			chaos := &v1alpha1.PodChaos{}
-			response := types.ArchiveDetail{
-				UID:       "testPodChaos",
-				Kind:      v1alpha1.KindPodChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
-				KubeObject: core.KubeObjectDesc{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "",
-						Kind:       "",
-					},
-					Meta: core.KubeObjectMeta{
-						Name:        "",
-						Namespace:   "",
-						Labels:      nil,
-						Annotations: nil,
-					},
-					Spec: chaos.Spec,
-				},
+		DescribeTable("returns the archived experiment and its spec", func(kind string, chaos, spec any) {
+			uid := "test" + kind
+			snapshot, err := json.Marshal(chaos)
+			Expect(err).NotTo(HaveOccurred())
+			mockExpStore.experiment = &core.Experiment{
+				UID:        uid,
+				Kind:       kind,
+				Name:       "testName",
+				Namespace:  "testNamespace",
+				Action:     "testAction",
+				FinishTime: &time.Time{},
+				Archived:   true,
+				Experiment: string(snapshot),
 			}
-			rr := httptest.NewRecorder()
-			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testPodChaos", nil)
-			router.ServeHTTP(rr, request)
-			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
-		})
 
-		It("testIOChaos", func() {
-			chaos := &v1alpha1.IOChaos{}
-			response := types.ArchiveDetail{
-				UID:       "testIOChaos",
-				Kind:      v1alpha1.KindIOChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
-				KubeObject: core.KubeObjectDesc{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "",
-						Kind:       "",
-					},
-					Meta: core.KubeObjectMeta{
-						Name:        "",
-						Namespace:   "",
-						Labels:      nil,
-						Annotations: nil,
-					},
-					Spec: chaos.Spec,
-				},
-			}
 			rr := httptest.NewRecorder()
-			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testIOChaos", nil)
-			router.ServeHTTP(rr, request)
-			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
-		})
-
-		It("testNetworkChaos", func() {
-			chaos := &v1alpha1.NetworkChaos{}
-			response := types.ArchiveDetail{
-				UID:       "testNetworkChaos",
-				Kind:      v1alpha1.KindNetworkChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
-				KubeObject: core.KubeObjectDesc{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "",
-						Kind:       "",
-					},
-					Meta: core.KubeObjectMeta{
-						Name:        "",
-						Namespace:   "",
-						Labels:      nil,
-						Annotations: nil,
-					},
-					Spec: chaos.Spec,
-				},
-			}
-			rr := httptest.NewRecorder()
-			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testNetworkChaos", nil)
-			router.ServeHTTP(rr, request)
-			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
-		})
-
-		It("testTimeChaos", func() {
-			chaos := &v1alpha1.TimeChaos{}
-			response := types.ArchiveDetail{
-				UID:       "testTimeChaos",
-				Kind:      v1alpha1.KindTimeChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
-				KubeObject: core.KubeObjectDesc{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "",
-						Kind:       "",
-					},
-					Meta: core.KubeObjectMeta{
-						Name:        "",
-						Namespace:   "",
-						Labels:      nil,
-						Annotations: nil,
-					},
-					Spec: chaos.Spec,
-				},
-			}
-			rr := httptest.NewRecorder()
-			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testTimeChaos", nil)
-			router.ServeHTTP(rr, request)
-			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
-		})
-
-		It("testKernelChaos", func() {
-			chaos := &v1alpha1.KernelChaos{}
-			response := types.ArchiveDetail{
-				UID:       "testKernelChaos",
-				Kind:      v1alpha1.KindKernelChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
-				KubeObject: core.KubeObjectDesc{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "",
-						Kind:       "",
-					},
-					Meta: core.KubeObjectMeta{
-						Name:        "",
-						Namespace:   "",
-						Labels:      nil,
-						Annotations: nil,
-					},
-					Spec: chaos.Spec,
-				},
-			}
-			rr := httptest.NewRecorder()
-			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testKernelChaos", nil)
-			router.ServeHTTP(rr, request)
-			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
-		})
-
-		It("testStressChaos", func() {
-			chaos := &v1alpha1.StressChaos{}
-			response := types.ArchiveDetail{
-				UID:       "testStressChaos",
-				Kind:      v1alpha1.KindStressChaos,
-				Namespace: "testNamespace",
-				Name:      "testName",
-				Created:   time.Time{}.Format(time.RFC3339),
-				KubeObject: core.KubeObjectDesc{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "",
-						Kind:       "",
-					},
-					Meta: core.KubeObjectMeta{
-						Name:        "",
-						Namespace:   "",
-						Labels:      nil,
-						Annotations: nil,
-					},
-					Spec: chaos.Spec,
-				},
-			}
-			rr := httptest.NewRecorder()
-			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testStressChaos", nil)
-			router.ServeHTTP(rr, request)
-			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
-		})
+			router.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/archives/"+uid, nil))
+			Expect(rr.Code).To(Equal(http.StatusOK))
+			expected, err := json.Marshal(types.ArchiveDetail{
+				UID:        uid,
+				Kind:       kind,
+				Namespace:  "testNamespace",
+				Name:       "testName",
+				Created:    time.Time{}.Format(time.RFC3339),
+				KubeObject: core.KubeObjectDesc{Spec: spec},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(rr.Body.Bytes()).To(MatchJSON(expected))
+		},
+			Entry("testPodChaos", v1alpha1.KindPodChaos, v1alpha1.PodChaos{}, v1alpha1.PodChaosSpec{}),
+			Entry("testIOChaos", v1alpha1.KindIOChaos, v1alpha1.IOChaos{}, v1alpha1.IOChaosSpec{}),
+			Entry("testNetworkChaos", v1alpha1.KindNetworkChaos, v1alpha1.NetworkChaos{}, v1alpha1.NetworkChaosSpec{}),
+			Entry("testTimeChaos", v1alpha1.KindTimeChaos, v1alpha1.TimeChaos{}, v1alpha1.TimeChaosSpec{}),
+			Entry("testKernelChaos", v1alpha1.KindKernelChaos, v1alpha1.KernelChaos{}, v1alpha1.KernelChaosSpec{}),
+			Entry("testStressChaos", v1alpha1.KindStressChaos, v1alpha1.StressChaos{}, v1alpha1.StressChaosSpec{}),
+		)
 
 		It("testOtherChaos", func() {
+			mockExpStore.experiment = &core.Experiment{
+				UID: "testOtherChaos", Kind: "OtherChaos", Name: "testName", Namespace: "testNamespace", Archived: true,
+			}
 			rr := httptest.NewRecorder()
 			request, _ := http.NewRequest(http.MethodGet, "/api/archives/testOtherChaos", nil)
 			router.ServeHTTP(rr, request)

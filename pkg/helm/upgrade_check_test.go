@@ -195,30 +195,12 @@ Schedule:
 		}
 	})
 
-	It("checks the current and requested namespaces when changing scope", func() {
+	It("checks only the configured target namespace in namespace-scoped upgrades", func() {
 		values = object{"clusterScoped": false, "controllerManager": object{"targetNamespace": "next"}}
-		list := lookup
-		lookup = func(version, kind, namespace, name string) (object, error) {
-			if kind != "Deployment" {
-				return list(version, kind, namespace, name)
-			}
-			Expect(namespace + "/" + name).To(Equal("cm/chaos-controller-manager"))
-			var deployment object
-			Expect(yaml.Unmarshal([]byte(`
-spec:
-  template:
-    spec:
-      containers:
-      - name: chaos-mesh
-        env:
-        - {name: CLUSTER_SCOPED, value: "false"}
-        - {name: TARGET_NAMESPACE, value: old}
-`), &deployment)).To(Succeed())
-			return deployment, nil
-		}
 		Expect(render()).To(Succeed())
-		Expect(queries).To(ContainElements("old/IOChaos", "next/IOChaos"))
+		Expect(queries).To(ContainElement("next/IOChaos"))
 		Expect(queries).NotTo(ContainElement("/IOChaos"))
+		Expect(queries).NotTo(ContainElement("cm/Deployment"))
 	})
 
 	It("rejects discovery responses when the CRD is missing", func() {

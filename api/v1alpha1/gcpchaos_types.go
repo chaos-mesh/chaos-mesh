@@ -87,6 +87,7 @@ type GCPSelector struct {
 	// Needed in disk-loss.
 	// +ui:form:when=action=='disk-loss'
 	// +optional
+	// +ui:form:required
 	DeviceNames []string `json:"deviceNames,omitempty" webhook:"GCPDeviceNames,nilable"`
 }
 

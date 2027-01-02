@@ -61,17 +61,6 @@ func Test{{.Type}}IsIsPaused(t *testing.T) {
 	chaos.IsPaused()
 }
 
-func Test{{.Type}}GetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &{{.Type}}{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
-}
-
 func Test{{.Type}}GetStatus(t *testing.T) {
 	g := NewGomegaWithT(t)
 

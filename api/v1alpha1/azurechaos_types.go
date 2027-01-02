@@ -83,11 +83,15 @@ type AzureSelector struct {
 	// DiskName indicates the name of the disk.
 	// Needed in disk-detach.
 	// +optional
+	// +ui:form:when=action=='disk-detach'
+	// +ui:form:required
 	DiskName *string `json:"diskName,omitempty" webhook:"DiskName,nilable"`
 
 	// LUN indicates the Logical Unit Number of the data disk.
 	// Needed in disk-detach.
 	// +optional
+	// +ui:form:when=action=='disk-detach'
+	// +ui:form:required
 	LUN *int `json:"lun,omitempty" webhook:"LUN,nilable"`
 
 	// SecretName defines the name of kubernetes secret. It is used for Azure credentials.

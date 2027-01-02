@@ -60,7 +60,7 @@ spec:
                 - mysql
                 type: string
               class:
-                description: Java class
+                description: Target class. Required for exception, latency and return.
                 type: string
               containerNames:
                 description: |-
@@ -96,7 +96,7 @@ spec:
                   is stress, the value can be 'stack' or 'heap'
                 type: string
               method:
-                description: the method in Java class
+                description: Target method. Required for exception, latency and return.
                 type: string
               mode:
                 description: |-

@@ -222,13 +222,7 @@ func TestStaleDeletionDoesNotRemoveFinalizer(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			ctx := context.Background()
 			c, obj := fixture(t)
-			obj.Finalizers = append(obj.Finalizers, remoteClusterControllerFinalizer)
-			if err := c.Update(ctx, obj); err != nil {
-				t.Fatal(err)
-			}
-			if err := c.Delete(ctx, obj); err != nil {
-				t.Fatal(err)
-			}
+			markDeleting(t, c, obj)
 			key := client.ObjectKeyFromObject(obj)
 			var changed *v1alpha1.RemoteCluster
 			r := Reconciler{Client: c, Log: logr.Discard(),
@@ -255,13 +249,7 @@ func TestStaleDeletionDoesNotRemoveFinalizer(t *testing.T) {
 func TestStaleDeletionDoesNotStopReplacement(t *testing.T) {
 	ctx := context.Background()
 	c, obj := fixture(t)
-	obj.Finalizers = append(obj.Finalizers, remoteClusterControllerFinalizer)
-	if err := c.Update(ctx, obj); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Delete(ctx, obj); err != nil {
-		t.Fatal(err)
-	}
+	markDeleting(t, c, obj)
 	gets, stops, uninstalls := 0, 0, 0
 	wrapped := interceptor.NewClient(c.(client.WithWatch), interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, object client.Object, opts ...client.GetOption) error {
@@ -295,13 +283,7 @@ func TestFinalizerConflictDoesNotChangeNewerObject(t *testing.T) {
 				ctx := context.Background()
 				c, obj := fixture(t)
 				if deleting {
-					obj.Finalizers = append(obj.Finalizers, remoteClusterControllerFinalizer)
-					if err := c.Update(ctx, obj); err != nil {
-						t.Fatal(err)
-					}
-					if err := c.Delete(ctx, obj); err != nil {
-						t.Fatal(err)
-					}
+					markDeleting(t, c, obj)
 				}
 				key := client.ObjectKeyFromObject(obj)
 				updates, setups := 0, 0

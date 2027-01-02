@@ -17,6 +17,7 @@ package podnetworkchaos
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
@@ -118,16 +119,35 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		})
 	}()
 
-	if !r.AllowHostNetworkTesting {
-		if pod.Spec.HostNetwork {
-			err = errors.Errorf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)
-			r.Log.Error(err, "fail to inject network chaos")
+	emptySpec := len(obj.Spec.IPSets) == 0 && len(obj.Spec.Iptables) == 0 && len(obj.Spec.TrafficControls) == 0
+
+	if (pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed) && emptySpec {
+		return ctrl.Result{}, nil
+	}
+
+	if !r.AllowHostNetworkTesting && pod.Spec.HostNetwork {
+		injectErr := fmt.Sprintf("It's dangerous to inject network chaos on a pod(%s/%s) with `hostNetwork`", pod.Namespace, pod.Name)
+		if emptySpec {
+			// Only acknowledge empty recovery without calling the daemon when no prior
+			// generation was applied successfully (never observed or rejected on injection).
+			if obj.Status.ObservedGeneration == 0 || obj.Status.FailedMessage == injectErr {
+				return ctrl.Result{}, nil
+			}
+			err = errors.Errorf("cannot recover network chaos on a pod(%s/%s) with `hostNetwork` while allowHostNetworkTesting is disabled", pod.Namespace, pod.Name)
+			r.Log.Error(err, "fail to recover network chaos")
 			r.Recorder.Event(obj, recorder.Failed{
-				Activity: "inject network chaos",
+				Activity: "recover network chaos",
 				Err:      err.Error(),
 			})
 			return ctrl.Result{}, nil
 		}
+		err = errors.New(injectErr)
+		r.Log.Error(err, "fail to inject network chaos")
+		r.Recorder.Event(obj, recorder.Failed{
+			Activity: "inject network chaos",
+			Err:      err.Error(),
+		})
+		return ctrl.Result{}, nil
 	}
 
 	pbClient, err := r.ChaosDaemonClientBuilder.Build(ctx, pod, &types.NamespacedName{

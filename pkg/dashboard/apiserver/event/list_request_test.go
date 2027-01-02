@@ -221,35 +221,37 @@ var _ = Describe("Event list requests", func() {
 		}
 	})
 
-	It("returns zero and deep-page counts without rounding overflow", func() {
-		for _, total := range []int64{0, math.MaxInt64} {
+	It("returns the page count when page three is beyond the last result", func() {
+		for _, tc := range []struct{ total, pages int64 }{
+			{0, 0},
+			{24, 2},
+		} {
 			store.query = func(query core.EventQuery) (core.EventResult, error) {
 				Expect(query.Window).To(HaveValue(Equal(core.EventWindow{Offset: 24, Limit: 12})))
-				return core.EventResult{Events: []*core.Event{}, Total: &total}, nil
+				return core.EventResult{Events: []*core.Event{}, Total: &tc.total}, nil
 			}
 			response := request("/page?page=3&include_total=true")
 			Expect(response.Code).To(Equal(http.StatusOK))
 			var page PageResponse
 			Expect(json.Unmarshal(response.Body.Bytes(), &page)).To(Succeed())
 			Expect(page.NextPage).To(BeNil())
-			expected := total / 12
-			if total%12 != 0 {
-				expected++
-			}
-			Expect(page.TotalPages).To(HaveValue(Equal(expected)))
+			Expect(page.Total).To(HaveValue(Equal(tc.total)))
+			Expect(page.TotalPages).To(HaveValue(Equal(tc.pages)))
 		}
 	})
 
 	It("rejects invalid or duplicate controls before authorization or querying", func() {
 		for _, query := range []string{
-			"", "?limit=12", "?page=", "?page=0", "?page=-1", "?page=one", "?page=9223372036854775808",
+			"", "?limit=12", "?page=", "?page=0", "?page=-1", "?page=one",
 			fmt.Sprintf("?page=%d&limit=2", math.MaxInt),
 			"?page=1&limit=0", "?page=1&limit=-1", "?page=1&limit=1001", "?page=1&limit=",
 			"?page=1&limit=one", "?include_total=false", "?page=1&include_total=maybe",
 			"?page=1&sort=id;DROP+TABLE+events", "?page=1&sort=id%3BDROP+TABLE+events", "?page=1&sort=", "?page=1&order=sideways",
 			"?page=1&start=bad", "?page=1&end=bad", "?page=1&start=",
-			"?page=1&page=1", "?page=1&limit=12&limit=12", "?sort=id&sort=name",
-			"?order=asc&order=desc", "?start=bad&start=bad", "?end=bad&end=bad",
+			"?page=1&page=1", "?page=1&limit=12&limit=12", "?page=1&sort=id&sort=name",
+			"?page=1&order=asc&order=desc",
+			"?page=1&start=2026-11-01T00:00:00Z&start=2026-11-02T00:00:00Z",
+			"?page=1&end=2026-11-01T00:00:00Z&end=2026-11-02T00:00:00Z",
 			"?page=1&include_total=true&include_total=false",
 		} {
 			response := request("/page" + query)

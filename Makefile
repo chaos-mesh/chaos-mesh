@@ -296,7 +296,9 @@ test: generate test-utils ## Run unit tests
 		CGO_ENABLED=1 $(GOTEST) -p 1 "$${selected[@]}"; \
 	else \
 		cover_packages=$$(IFS=,; echo "$${packages[*]}"); \
-		CGO_ENABLED=1 $(GOTEST) -p 1 -coverpkg "$$cover_packages" -coverprofile cover.out.tmp -covermode=atomic "$${packages[@]}"; \
+		(set -o pipefail; \
+			CGO_ENABLED=1 $(GOTEST) -p 1 -coverpkg "$$cover_packages" -coverprofile cover.out.tmp -covermode=atomic "$${packages[@]}" | \
+			sed -u -E '/^ok[[:space:]]/s/(coverage: [0-9.]+% of statements) in [^[:space:]]+(, [^[:space:]]+)*/\1/'); \
 		awk 'NR == 1 { print; next } \
 			$$1 !~ /_generated\.deepcopy\.go:/ { \
 				block = $$1 " " $$2; \

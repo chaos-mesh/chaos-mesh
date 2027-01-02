@@ -120,6 +120,17 @@ export const resetAPIAuthentication = () => http.interceptors.request.eject(toke
 export const isNamespacedRequest = (url: string) =>
   /^\/(archives|events|experiments|schedules|workflows)(\/|$)/.test(url)
 
+const needsDefaultNamespace = (method: string | undefined, url: string) => {
+  if (!isNamespacedRequest(url)) return false
+  if (method !== 'get' && !url.startsWith('/archives')) return false
+  // Event lists supply repeated namespace parameters through their query hooks.
+  if (url === '/events' || url === '/events/page') return false
+  // Single experiment archives (and schedule/workflow archive reads) are authorized by their stored UID namespace.
+  if (/^\/archives\/[^/]+$/.test(url) && url !== '/archives/schedules' && url !== '/archives/workflows') return false
+  if (method === 'get' && /^\/archives\/(workflows|schedules)\/[^/]+$/.test(url)) return false
+  return true
+}
+
 let nsInterceptorId: number
 
 export const applyNSParam = (ns: string) => {
@@ -131,19 +142,7 @@ export const applyNSParam = (ns: string) => {
 
   nsInterceptorId = http.interceptors.request.use((config) => {
     const url = config.url ?? ''
-    // Single experiment archives are authorized in the namespace stored with the UID.
-    const experimentArchive =
-      /^\/archives\/[^/]+$/.test(url) && url !== '/archives/schedules' && url !== '/archives/workflows'
-    // Event lists supply repeated namespace parameters through their query hooks.
-    if (
-      isNamespacedRequest(url) &&
-      !experimentArchive &&
-      !(config.method === 'get' && /^\/archives\/(workflows|schedules)\/[^/]+$/.test(url)) &&
-      url !== '/events' &&
-      url !== '/events/page' &&
-      (config.method === 'get' || url.startsWith('/archives')) &&
-      config.params?.namespace == null
-    ) {
+    if (needsDefaultNamespace(config.method, url) && config.params?.namespace == null) {
       config.params = { ...config.params, namespace: ns }
     }
 

@@ -19,12 +19,12 @@ Chaos Mesh is a cloud-native chaos engineering platform for Kubernetes. Its main
 - `ui/`: pnpm workspace containing the React/TypeScript/Vite dashboard and the OpenAPI code generator.
 - `build/`, `hack/`, and `images/`: containerized build tooling, helper scripts, and image definitions.
 
-The repository currently has four Go modules: the root module, `api/`, `e2e-test/`, and `e2e-test/cmd/e2e_helper/`. All declare Go 1.27.3. CI uses Node.js 24 and pnpm 12 for the UI. Treat the checked-in `go.mod`, UI package manifests, and CI workflows as the source of truth if these versions change.
+The repository has four Go modules: the root module, `api/`, `e2e-test/`, and `e2e-test/cmd/e2e_helper/`. All declare Go 1.27.5. CI uses Node.js 24 and pnpm 12 for the UI.
 
 ## Working safely in this repository
 
 - Inspect `git status --short` before editing and preserve unrelated user changes. Do not discard generated or formatted changes without establishing where they came from.
-- Prefer the narrowest relevant test while iterating. Run the full repository checks only after the focused checks pass and when their Docker/time cost is appropriate for the task.
+- Prefer the narrowest relevant test while iterating; reserve `make test` and `make check` for final validation or broad changes.
 - Most top-level Make targets use the containerized dev or build environment and may build Docker images on first use. Host-only binary targets are explicitly prefixed with `local/`.
 - `make check`, `make test`, and `make generate` are not read-only: they can rewrite generated code, manifests, module files, formatted Go files, or test artifacts. Review the resulting diff and keep only task-related changes.
 - Do not run e2e tests unless the task requires them and a disposable Kubernetes cluster is available. The suite installs resources and injects real faults.
@@ -67,9 +67,7 @@ make test
 
 ### Verification
 
-During normal development, do not default to `make check` after every edit. Use focused package tests, builds, and the change-specific checks below while iterating. Run only the relevant standalone check when the change has a limited scope.
-
-Reserve the aggregate check for final validation, broad cross-cutting changes, or when explicitly requested:
+Use focused package tests, builds, and the change-specific checks below while iterating. Reserve `make check` for final validation, broad cross-cutting changes, or explicit requests:
 
 ```bash
 make check
@@ -126,7 +124,7 @@ pnpm -F @ui/app lint
 VITE_API_BASE_URL=http://localhost:2333 pnpm start
 ```
 
-Do not add or maintain automated tests for `ui/app` at this time. Validate UI app changes with lint, a production build, and browser checks as needed. Keep the OpenAPI generator tests in `ui/packages/openapi`. Run them with `pnpm test` from `ui/` or `pnpm -F @ui/openapi test`. Keep the Go backend and cluster E2E test requirements.
+Do not add or maintain automated tests for `ui/app` at this time. Validate UI app changes with lint, a production build, and browser checks as needed. Keep the OpenAPI generator tests in `ui/packages/openapi` and run them with `pnpm test` from `ui/` or `pnpm -F @ui/openapi test`.
 
 The Vite development server listens on port 3000 and proxies `/api` to `VITE_API_BASE_URL`. For a non-interactive/CI install, set `HUSKY=0` if Git hook installation is unwanted.
 
@@ -143,7 +141,7 @@ Follow `controllers/README.md` when changing reconcilers:
 1. A field must be owned by at most one controller. Do not introduce competing writers for the same desired state.
 2. A controller must have understandable standalone behavior and must not rely on undocumented ordering between independent controllers.
 3. Keep controller behavior small and document it; if it cannot be summarized clearly, reconsider the resource or controller boundary.
-4. For a retriable condition that should use the workqueue's rate limiter, the repository convention is `ctrl.Result{Requeue: true}, nil`. Preserve the surrounding controller's established error semantics rather than applying this mechanically to every error.
+4. `ctrl.Result.Requeue` is deprecated in controller-runtime v0.25. Return an error for retryable failures or `RequeueAfter` for expected waits; preserve existing `Requeue: true` paths until they are deliberately migrated.
 
 Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status transitions in controllers, and privileged node operations behind the Chaos Daemon APIs. Reuse the common action/pipeline, selector, recorder, and daemon client abstractions instead of bypassing them from an individual chaos type.
 
@@ -155,23 +153,30 @@ Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status tran
 - **Dashboard Go API:** run focused `pkg/dashboard/...` tests and regenerate Swagger/OpenAPI-dependent artifacts when the API surface changes.
 - **UI app:** run `pnpm -F @ui/app lint` and `pnpm build` from `ui/`. Check affected behavior in the browser as needed.
 - **OpenAPI generator:** run `pnpm test` or `pnpm -F @ui/openapi test` from `ui/`.
-- **Helm values/chart:** regenerate `helm/chaos-mesh/values.schema.json` with `make helm-values-schema` and run relevant `pkg/helm/...` tests.
+- **Helm values/chart:** run `make helm-check` (regenerates `helm/chaos-mesh/values.schema.json`, lints, and templates the chart) and run relevant `pkg/helm/...` tests.
 - **Generated build inventory:** change `cmd/generate-makefile/`, run `make generate-makefile`, and inspect all three generated Makefiles.
 
 ## Changelog
 
-- Add an entry to the appropriate section under `[Unreleased]` in `CHANGELOG.md` for every user-visible change. This includes changes to APIs, UI, configuration defaults, rendered Helm manifests, and upgrade requirements.
-- Skip the entry only for internal optimizations or other changes with no user-visible effect. Use the `no-need-update-changelog` label only for those changes.
-- End each entry with a link to the PR that makes the change, using the existing `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` format. If the PR number is unavailable when drafting the entry, add the link after opening the PR and before merging it.
+- Add an entry under the matching `[Unreleased]` section in `CHANGELOG.md` for every user-visible change (APIs, UI, config defaults, rendered Helm manifests, upgrade requirements). Leave released sections unchanged.
+- Skip the entry—and apply `no-need-update-changelog`—only for internal changes with no user-visible effect.
+- Lead with the user-visible change in one sentence (target 10–15 words; trim repetition or implementation details past 20). Make breaking changes, new defaults, and upgrade steps explicit, adding a short second sentence when user action is needed.
+- Group related changes by outcome and split unrelated fixes; keep all relevant PR links when combining entries, and summarize repeated dependency upgrades once with the final version and main effects.
+- End each entry with `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` links in descending order. Sort each `[Unreleased]` section by highest PR number first, preserving order on ties.
+- To avoid running CI twice on PRs that need a changelog entry: include `[skip ci]` in the HEAD commit message before opening the PR, then add the PR link to `CHANGELOG.md`, amend to remove `[skip ci]` (keeping `--signoff`), and push with `--force-with-lease`. Never leave `[skip ci]` on the final commit, or required checks stay pending.
 
 ## Pull requests
 
-Keep PR descriptions focused on the problem solved, final changes, and brief necessary validation. Add technical details only when needed to explain complex changes. Omit debug information, investigation history, temporary checks, and local paths.
+Keep PR descriptions focused on the problem solved, final changes, and brief necessary validation. Add technical details only when needed to explain complex changes. Omit debug information, investigation history, temporary checks, local test commands, local paths, and logs.
 
 Prepare the PR description as follows:
 
 1. Read `.github/pull_request_template.md` and use its structure for the PR description. Follow the TIP instructions to write each section and replace its TIP block with that content.
 2. Check the template's task boxes according to the actual changes and validation performed.
-3. Remove the entire opening `> [!IMPORTANT]` block and its contributor instructions from the PR description. Keep the template file unchanged.
+3. Remove the opening and closing `>` contributor-instruction quotes from the PR description. Keep the template file unchanged.
+
+## Commits
+
+Summarize the main change in a short commit subject. Omit the body unless the reason needs explanation.
 
 If creating commits, use `git commit --signoff` for DCO compliance. Do not create commits unless the task explicitly asks for them.

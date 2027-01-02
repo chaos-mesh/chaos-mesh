@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	. "github.com/onsi/gomega"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -27,133 +26,37 @@ import (
 
 func TestStatusRecordEventsChangePredicateEventsChange(t *testing.T) {
 	g := NewWithT(t)
-	// should skip event, if we Only the object.status.experiment.records[].events
-	// notice: ResourceVersion and Generation will be changed by k8s itself
-	newObj := &v1alpha1.HTTPChaos{
-		TypeMeta:        metav1.TypeMeta{},
-		ResourceVersion: "1",
-		Generation:      1,
-		Spec:            v1alpha1.HTTPChaosSpec{},
-		Status: v1alpha1.HTTPChaosStatus{
-			ChaosStatus: v1alpha1.ChaosStatus{
-				Conditions: nil,
-				Experiment: v1alpha1.ExperimentStatus{
-					DesiredPhase: "",
-					Records: []*v1alpha1.Record{
-						{
-							Id:             "",
-							SelectorKey:    "",
-							Phase:          "",
-							InjectedCount:  0,
-							RecoveredCount: 0,
-							Events: []v1alpha1.RecordEvent{
-								{
-									Type:      v1alpha1.TypeFailed,
-									Operation: v1alpha1.Apply,
-									Message:   "apply failed",
-									Timestamp: nil,
-								},
-							},
-						},
-					},
-				},
-			},
-			Instances: nil,
-		},
-	}
-	oldObj := &v1alpha1.HTTPChaos{
-		TypeMeta:        metav1.TypeMeta{},
-		ResourceVersion: "0",
-		Generation:      0,
-		Spec:            v1alpha1.HTTPChaosSpec{},
-		Status: v1alpha1.HTTPChaosStatus{
-			ChaosStatus: v1alpha1.ChaosStatus{
-				Conditions: nil,
-				Experiment: v1alpha1.ExperimentStatus{
-					DesiredPhase: "",
-					Records: []*v1alpha1.Record{
-						{
-							Id:             "",
-							SelectorKey:    "",
-							Phase:          "",
-							InjectedCount:  0,
-							RecoveredCount: 0,
-							Events:         nil,
-						},
-					},
-				},
-			},
-			Instances: nil,
-		},
-	}
+	oldObj := &v1alpha1.HTTPChaos{ResourceVersion: "0"}
+	oldObj.Status.Experiment.Records = []*v1alpha1.Record{{}}
+	newObj := oldObj.DeepCopy()
+	newObj.ResourceVersion = "1"
+	newObj.Generation++
+	newObj.Status.Experiment.Records[0].Events = []v1alpha1.RecordEvent{{
+		Type:      v1alpha1.TypeFailed,
+		Operation: v1alpha1.Apply,
+		Message:   "apply failed",
+	}}
 
 	predicate := StatusRecordEventsChangePredicate{}
-	updateEvent := event.UpdateEvent{ObjectOld: oldObj, ObjectNew: newObj}
-	pick := predicate.Update(updateEvent)
-	g.Expect(pick).Should(Equal(false))
+	g.Expect(predicate.Update(event.UpdateEvent{ObjectOld: oldObj, ObjectNew: newObj})).To(BeFalse())
 }
 
 func TestStatusRecordEventsChangePredicatePhaseChange(t *testing.T) {
 	g := NewWithT(t)
-
-	newObj := &v1alpha1.HTTPChaos{
-		TypeMeta:        metav1.TypeMeta{},
-		ResourceVersion: "1",
-		Generation:      1,
-		Spec:            v1alpha1.HTTPChaosSpec{},
-		Status: v1alpha1.HTTPChaosStatus{
-			ChaosStatus: v1alpha1.ChaosStatus{
-				Conditions: nil,
-				Experiment: v1alpha1.ExperimentStatus{
-					DesiredPhase: v1alpha1.StoppedPhase,
-					Records:      nil,
-				},
-			},
-			Instances: nil,
-		},
-	}
-	oldObj := &v1alpha1.HTTPChaos{
-		TypeMeta:        metav1.TypeMeta{},
-		ResourceVersion: "0",
-		Generation:      0,
-		Spec:            v1alpha1.HTTPChaosSpec{},
-		Status: v1alpha1.HTTPChaosStatus{
-			ChaosStatus: v1alpha1.ChaosStatus{
-				Conditions: nil,
-				Experiment: v1alpha1.ExperimentStatus{
-					DesiredPhase: v1alpha1.RunningPhase,
-					Records:      nil,
-				},
-			},
-			Instances: nil,
-		},
-	}
+	oldObj := &v1alpha1.HTTPChaos{ResourceVersion: "0"}
+	oldObj.Status.Experiment.DesiredPhase = v1alpha1.RunningPhase
+	newObj := oldObj.DeepCopy()
+	newObj.ResourceVersion = "1"
+	newObj.Generation++
+	newObj.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
 
 	predicate := StatusRecordEventsChangePredicate{}
-	updateEvent := event.UpdateEvent{ObjectOld: oldObj, ObjectNew: newObj}
-	pick := predicate.Update(updateEvent)
-	g.Expect(pick).Should(Equal(true))
+	g.Expect(predicate.Update(event.UpdateEvent{ObjectOld: oldObj, ObjectNew: newObj})).To(BeTrue())
 }
 
 func TestStatusRecordEventsChangePredicateChildCRDs(t *testing.T) {
 	g := NewWithT(t)
-
-	// should allow the event about "Update" on certain Chaos Resource, v1alpha1.StatefulObject
-	newObj := &v1alpha1.PodIOChaos{
-		TypeMeta:   metav1.TypeMeta{},
-		ObjectMeta: metav1.ObjectMeta{},
-		Spec:       v1alpha1.PodIOChaosSpec{},
-		Status:     v1alpha1.PodIOChaosStatus{},
-	}
-	oldObj := &v1alpha1.PodIOChaos{
-		TypeMeta:   metav1.TypeMeta{},
-		ObjectMeta: metav1.ObjectMeta{},
-		Spec:       v1alpha1.PodIOChaosSpec{},
-		Status:     v1alpha1.PodIOChaosStatus{},
-	}
-
+	oldObj := &v1alpha1.PodIOChaos{}
 	predicate := StatusRecordEventsChangePredicate{}
-	updateEvent := event.UpdateEvent{ObjectOld: oldObj, ObjectNew: newObj}
-	pick := predicate.Update(updateEvent)
-	g.Expect(pick).Should(Equal(false))
+	g.Expect(predicate.Update(event.UpdateEvent{ObjectOld: oldObj, ObjectNew: oldObj.DeepCopy()})).To(BeFalse())
 }

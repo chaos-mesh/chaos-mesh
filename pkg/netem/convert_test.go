@@ -68,73 +68,27 @@ func TestFromDelay_WithReorder(t *testing.T) {
 	}
 }
 
-func TestFromDelay_InvalidLatency(t *testing.T) {
-	in := &v1alpha1.DelaySpec{
-		Latency:     "notaduration",
-		Jitter:      "0ms",
-		Correlation: "0",
+func TestFromDelay_Invalid(t *testing.T) {
+	tests := []struct {
+		field string
+		in    v1alpha1.DelaySpec
+	}{
+		{"latency", v1alpha1.DelaySpec{Latency: "notaduration", Jitter: "0ms", Correlation: "0"}},
+		{"jitter", v1alpha1.DelaySpec{Latency: "100ms", Jitter: "notaduration", Correlation: "0"}},
+		{"correlation", v1alpha1.DelaySpec{Latency: "100ms", Jitter: "0ms", Correlation: "abc"}},
+		{"reorder percentage", v1alpha1.DelaySpec{
+			Latency: "100ms", Jitter: "0ms", Correlation: "0",
+			Reorder: &v1alpha1.ReorderSpec{Reorder: "abc", Correlation: "0", Gap: 1},
+		}},
+		{"reorder correlation", v1alpha1.DelaySpec{
+			Latency: "100ms", Jitter: "0ms", Correlation: "0",
+			Reorder: &v1alpha1.ReorderSpec{Reorder: "10", Correlation: "abc", Gap: 1},
+		}},
 	}
-	_, err := FromDelay(in)
-	if err == nil {
-		t.Error("expected error for invalid latency, got nil")
-	}
-}
-
-func TestFromDelay_InvalidJitter(t *testing.T) {
-	in := &v1alpha1.DelaySpec{
-		Latency:     "100ms",
-		Jitter:      "notaduration",
-		Correlation: "0",
-	}
-	_, err := FromDelay(in)
-	if err == nil {
-		t.Error("expected error for invalid jitter, got nil")
-	}
-}
-
-func TestFromDelay_InvalidCorrelation(t *testing.T) {
-	in := &v1alpha1.DelaySpec{
-		Latency:     "100ms",
-		Jitter:      "0ms",
-		Correlation: "abc",
-	}
-	_, err := FromDelay(in)
-	if err == nil {
-		t.Error("expected error for invalid correlation, got nil")
-	}
-}
-
-func TestFromDelay_InvalidReorderPercentage(t *testing.T) {
-	in := &v1alpha1.DelaySpec{
-		Latency:     "100ms",
-		Jitter:      "0ms",
-		Correlation: "0",
-		Reorder: &v1alpha1.ReorderSpec{
-			Reorder:     "abc",
-			Correlation: "0",
-			Gap:         1,
-		},
-	}
-	_, err := FromDelay(in)
-	if err == nil {
-		t.Error("expected error for invalid reorder percentage, got nil")
-	}
-}
-
-func TestFromDelay_InvalidReorderCorrelation(t *testing.T) {
-	in := &v1alpha1.DelaySpec{
-		Latency:     "100ms",
-		Jitter:      "0ms",
-		Correlation: "0",
-		Reorder: &v1alpha1.ReorderSpec{
-			Reorder:     "10",
-			Correlation: "abc",
-			Gap:         1,
-		},
-	}
-	_, err := FromDelay(in)
-	if err == nil {
-		t.Error("expected error for invalid reorder correlation, got nil")
+	for _, tt := range tests {
+		if _, err := FromDelay(&tt.in); err == nil {
+			t.Errorf("expected error for invalid %s", tt.field)
+		}
 	}
 }
 
@@ -155,25 +109,14 @@ func TestFromLoss_Valid(t *testing.T) {
 	}
 }
 
-func TestFromLoss_InvalidLoss(t *testing.T) {
-	in := &v1alpha1.LossSpec{
-		Loss:        "abc",
-		Correlation: "0",
-	}
-	_, err := FromLoss(in)
-	if err == nil {
-		t.Error("expected error for invalid loss, got nil")
-	}
-}
-
-func TestFromLoss_InvalidCorrelation(t *testing.T) {
-	in := &v1alpha1.LossSpec{
-		Loss:        "50",
-		Correlation: "abc",
-	}
-	_, err := FromLoss(in)
-	if err == nil {
-		t.Error("expected error for invalid correlation, got nil")
+func TestFromLoss_Invalid(t *testing.T) {
+	for _, in := range []v1alpha1.LossSpec{
+		{Loss: "abc", Correlation: "0"},
+		{Loss: "50", Correlation: "abc"},
+	} {
+		if _, err := FromLoss(&in); err == nil {
+			t.Errorf("FromLoss(%+v) succeeded, want error", in)
+		}
 	}
 }
 
@@ -194,25 +137,14 @@ func TestFromDuplicate_Valid(t *testing.T) {
 	}
 }
 
-func TestFromDuplicate_InvalidDuplicate(t *testing.T) {
-	in := &v1alpha1.DuplicateSpec{
-		Duplicate:   "abc",
-		Correlation: "0",
-	}
-	_, err := FromDuplicate(in)
-	if err == nil {
-		t.Error("expected error for invalid duplicate, got nil")
-	}
-}
-
-func TestFromDuplicate_InvalidCorrelation(t *testing.T) {
-	in := &v1alpha1.DuplicateSpec{
-		Duplicate:   "30",
-		Correlation: "abc",
-	}
-	_, err := FromDuplicate(in)
-	if err == nil {
-		t.Error("expected error for invalid correlation, got nil")
+func TestFromDuplicate_Invalid(t *testing.T) {
+	for _, in := range []v1alpha1.DuplicateSpec{
+		{Duplicate: "abc", Correlation: "0"},
+		{Duplicate: "30", Correlation: "abc"},
+	} {
+		if _, err := FromDuplicate(&in); err == nil {
+			t.Errorf("FromDuplicate(%+v) succeeded, want error", in)
+		}
 	}
 }
 
@@ -233,25 +165,14 @@ func TestFromCorrupt_Valid(t *testing.T) {
 	}
 }
 
-func TestFromCorrupt_InvalidCorrupt(t *testing.T) {
-	in := &v1alpha1.CorruptSpec{
-		Corrupt:     "abc",
-		Correlation: "0",
-	}
-	_, err := FromCorrupt(in)
-	if err == nil {
-		t.Error("expected error for invalid corrupt, got nil")
-	}
-}
-
-func TestFromCorrupt_InvalidCorrelation(t *testing.T) {
-	in := &v1alpha1.CorruptSpec{
-		Corrupt:     "20",
-		Correlation: "abc",
-	}
-	_, err := FromCorrupt(in)
-	if err == nil {
-		t.Error("expected error for invalid correlation, got nil")
+func TestFromCorrupt_Invalid(t *testing.T) {
+	for _, in := range []v1alpha1.CorruptSpec{
+		{Corrupt: "abc", Correlation: "0"},
+		{Corrupt: "20", Correlation: "abc"},
+	} {
+		if _, err := FromCorrupt(&in); err == nil {
+			t.Errorf("FromCorrupt(%+v) succeeded, want error", in)
+		}
 	}
 }
 

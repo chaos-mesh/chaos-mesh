@@ -609,6 +609,8 @@ spec:
                             description: Type represents the patch type, only support
                               `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396)
                               currently.
+                            enum:
+                            - JSON
                             type: string
                           value:
                             description: Value is the patch contents.
@@ -1153,7 +1155,8 @@ spec:
                     - mysql
                     type: string
                   class:
-                    description: Java class
+                    description: Target class. Required for exception, latency and
+                      return.
                     type: string
                   containerNames:
                     description: |-
@@ -1189,7 +1192,8 @@ spec:
                       action is stress, the value can be 'stack' or 'heap'
                     type: string
                   method:
-                    description: the method in Java class
+                    description: Target method. Required for exception, latency and
+                      return.
                     type: string
                   mode:
                     description: |-
@@ -2080,6 +2084,7 @@ spec:
                           the identifier of the particular clock on which to act.
                           More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
                           Muti clock ids should be split with ","
+                        minLength: 1
                         type: string
                       pid:
                         description: the pid of target program.
@@ -2097,10 +2102,11 @@ spec:
                         description: |-
                           By default, disk-read-payload reads from the root filesystem device.
                           The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                        minLength: 1
                         type: string
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   disk-read-payload:
@@ -2109,6 +2115,7 @@ spec:
                         description: |-
                           By default, disk-read-payload reads from the root filesystem device.
                           The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                        minLength: 1
                         type: string
                       payload-process-num:
                         description: Number of concurrent read or write processes.
@@ -2116,7 +2123,7 @@ spec:
                         type: integer
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   disk-write-payload:
@@ -2125,6 +2132,7 @@ spec:
                         description: |-
                           By default, disk-read-payload reads from the root filesystem device.
                           The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                        minLength: 1
                         type: string
                       payload-process-num:
                         description: Number of concurrent read or write processes.
@@ -2132,16 +2140,18 @@ spec:
                         type: integer
                       size:
                         description: Amount of data to read, write, or allocate, for
-                          example 1MiB or 512kB.
+                          example 1MiB or 512kB. Bare integers are MiB.
                         type: string
                     type: object
                   duration:
-                    description: Duration represents the duration of the chaos action
+                    description: Optional experiment duration. If set, use a positive
+                      duration such as 30s.
                     type: string
                   file-append:
                     properties:
                       count:
                         description: Count is the number of times to append the data.
+                        minimum: 1
                         type: integer
                       data:
                         description: Data is the data for append.
@@ -2155,20 +2165,24 @@ spec:
                     properties:
                       dir-name:
                         description: DirName is the directory name to create or delete.
+                        minLength: 1
                         type: string
                       file-name:
                         description: FileName is the name of the file to be created,
                           modified, deleted, renamed, or appended.
+                        minLength: 1
                         type: string
                     type: object
                   file-delete:
                     properties:
                       dir-name:
                         description: DirName is the directory name to create or delete.
+                        minLength: 1
                         type: string
                       file-name:
                         description: FileName is the name of the file to be created,
                           modified, deleted, renamed, or appended.
+                        minLength: 1
                         type: string
                     type: object
                   file-modify:
@@ -2212,17 +2226,22 @@ spec:
                       code:
                         description: Code is a rule to select target by http status
                           code in response
+                        minLength: 1
                         type: string
                       method:
                         description: HTTP method
+                        minLength: 1
                         type: string
                       path:
                         description: Match path of Uri with wildcard matches
+                        minLength: 1
                         type: string
                       port:
                         description: The TCP port that the target service listens
                           on
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                       proxy_ports:
                         description: Composed with one of the port of HTTP connection,
@@ -2248,20 +2267,25 @@ spec:
                       code:
                         description: Code is a rule to select target by http status
                           code in response
+                        minLength: 1
                         type: string
                       delay:
                         description: Delay represents the delay of the target request/response
                         type: string
                       method:
                         description: HTTP method
+                        minLength: 1
                         type: string
                       path:
                         description: Match path of Uri with wildcard matches
+                        minLength: 1
                         type: string
                       port:
                         description: The TCP port that the target service listens
                           on
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                       proxy_ports:
                         description: Composed with one of the port of HTTP connection,
@@ -2294,21 +2318,26 @@ spec:
                   jvm-exception:
                     properties:
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       exception:
                         description: the exception which needs to throw for action
                           `exception`
                         type: string
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       pid:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                     type: object
                   jvm-gc:
@@ -2317,28 +2346,36 @@ spec:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                     type: object
                   jvm-latency:
                     properties:
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       latency:
                         description: the latency duration for action 'latency', unit
                           ms
                         type: integer
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       pid:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                     type: object
                   jvm-mysql:
@@ -2366,8 +2403,11 @@ spec:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                       sqlType:
                         description: |-
@@ -2384,17 +2424,22 @@ spec:
                   jvm-return:
                     properties:
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       pid:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                       value:
                         description: the return value for action 'return'
@@ -2406,8 +2451,11 @@ spec:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                       rule-data:
                         description: RuleData used to save the rule file's data, will
@@ -2428,8 +2476,11 @@ spec:
                         description: the pid of Java process which needs to attach
                         type: integer
                       port:
-                        description: the port of agent server, default 9277
+                        description: The agent server port. If omitted, chaosd uses
+                          9288.
                         format: int32
+                        maximum: 65535
+                        minimum: 1
                         type: integer
                     type: object
                   kafka-fill:
@@ -2537,6 +2588,7 @@ spec:
                   network-bandwidth:
                     properties:
                       buffer:
+                        description: Burst size in bytes.
                         format: int32
                         minimum: 1
                         type: integer
@@ -2547,16 +2599,22 @@ spec:
                       ip-address:
                         type: string
                       limit:
+                        description: Queue limit in bytes.
                         format: int32
                         minimum: 1
                         type: integer
                       minburst:
+                        description: Peak burst size in bytes. Requires peakrate.
                         format: int32
+                        minimum: 1
                         type: integer
                       peakrate:
+                        description: Peak rate in bits/s. Requires minburst.
                         format: int64
+                        minimum: 1
                         type: integer
                       rate:
+                        description: Byte rate limit, e.g. 10mbps.
                         type: string
                     required:
                     - buffer
@@ -2567,14 +2625,14 @@ spec:
                     properties:
                       correlation:
                         description: correlation is percentage (10 is 10%)
+                        minLength: 1
                         type: string
                       device:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2590,9 +2648,8 @@ spec:
                         description: percentage of packets to corrupt (10 is 10%)
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-delay:
@@ -2603,14 +2660,14 @@ spec:
                         type: string
                       correlation:
                         description: correlation is percentage (10 is 10%)
+                        minLength: 1
                         type: string
                       device:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2625,28 +2682,31 @@ spec:
                       jitter:
                         description: 'jitter time, time units: ns, us (or µs), ms,
                           s, m, h.'
+                        minLength: 1
                         type: string
                       latency:
                         description: 'delay egress time, time units: ns, us (or µs),
                           ms, s, m, h.'
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-dns:
                     properties:
                       dns-domain-name:
                         description: map this host to specified IP
+                        minLength: 1
                         type: string
                       dns-ip:
                         description: map specified host to this IP address
+                        minLength: 1
                         type: string
                       dns-server:
                         description: update the DNS server in /etc/resolv.conf with
                           this value
+                        minLength: 1
                         type: string
                     type: object
                   network-down:
@@ -2655,22 +2715,25 @@ spec:
                         description: The network interface to impact
                         type: string
                       duration:
-                        description: 'NIC down time, time units: ns, us (or µs), ms,
-                          s, m, h.'
+                        description: Time until automatic recovery. Use a positive
+                          duration or seconds, e.g. 30s or 30.
                         type: string
+                    required:
+                    - device
+                    - duration
                     type: object
                   network-duplicate:
                     properties:
                       correlation:
                         description: correlation is percentage (10 is 10%)
+                        minLength: 1
                         type: string
                       device:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2686,30 +2749,30 @@ spec:
                         description: percentage of packets to duplicate (10 is 10%)
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-flood:
                     properties:
                       duration:
-                        description: The number of seconds to run the iperf test
+                        description: Traffic duration, at least 10ms. A bare number
+                          means seconds.
                         type: string
                       ip-address:
                         description: Generate traffic to this IP address
                         type: string
                       parallel:
-                        description: The number of iperf parallel client threads to
-                          run
+                        description: Parallel iperf streams. Defaults to 1.
                         format: int32
+                        minimum: 1
                         type: integer
                       port:
                         description: Generate traffic to this port on the IP address
                         type: string
                       rate:
-                        description: The speed of network traffic, allows bps, kbps,
-                          mbps, gbps, tbps unit. bps means bytes per second
+                        description: Positive iperf rate, e.g. 1m for 1 Mbit/s or
+                          1000pps for packets per second.
                         type: string
                     required:
                     - duration
@@ -2719,14 +2782,14 @@ spec:
                     properties:
                       correlation:
                         description: correlation is percentage (10 is 10%)
+                        minLength: 1
                         type: string
                       device:
                         description: the network interface to impact
                         type: string
                       egress-port:
-                        description: |-
-                          only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Destination ports, e.g. 80,8001:8010. Requires
+                          TCP or UDP.
                         type: string
                       hostname:
                         description: only impact traffic to these hostnames
@@ -2742,9 +2805,8 @@ spec:
                         description: percentage of packets to loss (10 is 10%)
                         type: string
                       source-port:
-                        description: |-
-                          only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                          it can only be used in conjunction with -p tcp or -p udp
+                        description: Source ports, e.g. 80,8001:8010. Requires TCP
+                          or UDP.
                         type: string
                     type: object
                   network-partition:
@@ -2758,16 +2820,14 @@ spec:
                         description: the network interface to impact
                         type: string
                       direction:
-                        description: |-
-                          specifies the partition direction, values can be 'from', 'to'.
-                          'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                          'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                        description: Block incoming (from), outgoing (to), or both
+                          directions.
                         type: string
                       hostname:
-                        description: only impact traffic to these hostnames
+                        description: Hostnames to isolate.
                         type: string
                       ip-address:
-                        description: only impact egress traffic to these IP addresses
+                        description: IP addresses or CIDRs to isolate.
                         type: string
                       ip-protocol:
                         description: Protocol affected by the partition. Supported
@@ -2792,7 +2852,9 @@ spec:
                         description: The adress of Redis server
                         type: string
                       cacheSize:
-                        description: The size of `maxmemory`
+                        description: Redis maxmemory in bytes or with a unit, e.g.
+                          100mb. Use 0 to remove the limit.
+                        minLength: 1
                         type: string
                       password:
                         description: The password of Redis server
@@ -2800,6 +2862,7 @@ spec:
                       percent:
                         description: Specifies maxmemory as a percentage of the original
                           value
+                        minLength: 1
                         type: string
                     type: object
                   redis-expiration:
@@ -2841,8 +2904,8 @@ spec:
                         description: The path of Sentinel conf
                         type: string
                       flushConfig:
-                        description: The control flag determines whether to flush
-                          config
+                        description: Save the Sentinel configuration before shutdown.
+                          Defaults to true in chaosd.
                         type: boolean
                       password:
                         description: The password of Redis server
@@ -2861,8 +2924,8 @@ spec:
                         description: The path of Sentinel conf
                         type: string
                       flushConfig:
-                        description: The control flag determines whether to flush
-                          config
+                        description: Save the Sentinel configuration before shutdown.
+                          Defaults to true in chaosd.
                         type: boolean
                       password:
                         description: The password of Redis server
@@ -2970,18 +3033,29 @@ spec:
                   stress-mem:
                     properties:
                       options:
-                        description: Additional arguments for memStress.
+                        description: 'Deprecated: rejected at admission. Use size,
+                          workers and time instead.'
                         items:
                           type: string
                         type: array
                       size:
-                        description: |-
-                          Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                          Percentages are not supported.
+                        description: Total memory across all workers. Use a fixed
+                          size such as 100MiB. Bare numbers are bytes.
                         type: string
+                      time:
+                        description: Time to reach the target allocation, such as
+                          5s. Defaults to 0s (allocate immediately).
+                        minLength: 1
+                        type: string
+                      workers:
+                        description: Number of workers sharing the total allocation.
+                          Defaults to 1.
+                        minimum: 1
+                        type: integer
                     type: object
                   uid:
-                    description: the experiment ID
+                    description: Experiment UUID. Omit in Workflow and Schedule templates.
+                    minLength: 1
                     type: string
                   user_defined:
                     properties:
@@ -3047,9 +3121,9 @@ spec:
                 - message: process is required
                   rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                     && size(self.process.process) > 0)
-                - message: signal is required
+                - message: signal must be positive
                   rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                    && self.process.signal != 0)
+                    && self.process.signal > 0)
                 - message: attack command not provided
                   rule: self.action != 'user_defined' || !has(self.user_defined) ||
                     (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -3780,6 +3854,8 @@ spec:
                                 description: Type represents the patch type, only
                                   support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396)
                                   currently.
+                                enum:
+                                - JSON
                                 type: string
                               value:
                                 description: Value is the patch contents.
@@ -4328,7 +4404,8 @@ spec:
                         - mysql
                         type: string
                       class:
-                        description: Java class
+                        description: Target class. Required for exception, latency
+                          and return.
                         type: string
                       containerNames:
                         description: |-
@@ -4365,7 +4442,8 @@ spec:
                           when action is stress, the value can be 'stack' or 'heap'
                         type: string
                       method:
-                        description: the method in Java class
+                        description: Target method. Required for exception, latency
+                          and return.
                         type: string
                       mode:
                         description: |-
@@ -5263,6 +5341,7 @@ spec:
                               the identifier of the particular clock on which to act.
                               More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
                               Muti clock ids should be split with ","
+                            minLength: 1
                             type: string
                           pid:
                             description: the pid of target program.
@@ -5280,10 +5359,11 @@ spec:
                             description: |-
                               By default, disk-read-payload reads from the root filesystem device.
                               The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                            minLength: 1
                             type: string
                           size:
                             description: Amount of data to read, write, or allocate,
-                              for example 1MiB or 512kB.
+                              for example 1MiB or 512kB. Bare integers are MiB.
                             type: string
                         type: object
                       disk-read-payload:
@@ -5292,6 +5372,7 @@ spec:
                             description: |-
                               By default, disk-read-payload reads from the root filesystem device.
                               The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                            minLength: 1
                             type: string
                           payload-process-num:
                             description: Number of concurrent read or write processes.
@@ -5299,7 +5380,7 @@ spec:
                             type: integer
                           size:
                             description: Amount of data to read, write, or allocate,
-                              for example 1MiB or 512kB.
+                              for example 1MiB or 512kB. Bare integers are MiB.
                             type: string
                         type: object
                       disk-write-payload:
@@ -5308,6 +5389,7 @@ spec:
                             description: |-
                               By default, disk-read-payload reads from the root filesystem device.
                               The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                            minLength: 1
                             type: string
                           payload-process-num:
                             description: Number of concurrent read or write processes.
@@ -5315,18 +5397,19 @@ spec:
                             type: integer
                           size:
                             description: Amount of data to read, write, or allocate,
-                              for example 1MiB or 512kB.
+                              for example 1MiB or 512kB. Bare integers are MiB.
                             type: string
                         type: object
                       duration:
-                        description: Duration represents the duration of the chaos
-                          action
+                        description: Optional experiment duration. If set, use a positive
+                          duration such as 30s.
                         type: string
                       file-append:
                         properties:
                           count:
                             description: Count is the number of times to append the
                               data.
+                            minimum: 1
                             type: integer
                           data:
                             description: Data is the data for append.
@@ -5341,10 +5424,12 @@ spec:
                           dir-name:
                             description: DirName is the directory name to create or
                               delete.
+                            minLength: 1
                             type: string
                           file-name:
                             description: FileName is the name of the file to be created,
                               modified, deleted, renamed, or appended.
+                            minLength: 1
                             type: string
                         type: object
                       file-delete:
@@ -5352,10 +5437,12 @@ spec:
                           dir-name:
                             description: DirName is the directory name to create or
                               delete.
+                            minLength: 1
                             type: string
                           file-name:
                             description: FileName is the name of the file to be created,
                               modified, deleted, renamed, or appended.
+                            minLength: 1
                             type: string
                         type: object
                       file-modify:
@@ -5401,17 +5488,22 @@ spec:
                           code:
                             description: Code is a rule to select target by http status
                               code in response
+                            minLength: 1
                             type: string
                           method:
                             description: HTTP method
+                            minLength: 1
                             type: string
                           path:
                             description: Match path of Uri with wildcard matches
+                            minLength: 1
                             type: string
                           port:
                             description: The TCP port that the target service listens
                               on
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                           proxy_ports:
                             description: Composed with one of the port of HTTP connection,
@@ -5438,6 +5530,7 @@ spec:
                           code:
                             description: Code is a rule to select target by http status
                               code in response
+                            minLength: 1
                             type: string
                           delay:
                             description: Delay represents the delay of the target
@@ -5445,14 +5538,18 @@ spec:
                             type: string
                           method:
                             description: HTTP method
+                            minLength: 1
                             type: string
                           path:
                             description: Match path of Uri with wildcard matches
+                            minLength: 1
                             type: string
                           port:
                             description: The TCP port that the target service listens
                               on
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                           proxy_ports:
                             description: Composed with one of the port of HTTP connection,
@@ -5486,21 +5583,26 @@ spec:
                       jvm-exception:
                         properties:
                           class:
-                            description: Java class
+                            description: Target class. Required for exception, latency
+                              and return.
                             type: string
                           exception:
                             description: the exception which needs to throw for action
                               `exception`
                             type: string
                           method:
-                            description: the method in Java class
+                            description: Target method. Required for exception, latency
+                              and return.
                             type: string
                           pid:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                         type: object
                       jvm-gc:
@@ -5509,28 +5611,36 @@ spec:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                         type: object
                       jvm-latency:
                         properties:
                           class:
-                            description: Java class
+                            description: Target class. Required for exception, latency
+                              and return.
                             type: string
                           latency:
                             description: the latency duration for action 'latency',
                               unit ms
                             type: integer
                           method:
-                            description: the method in Java class
+                            description: Target method. Required for exception, latency
+                              and return.
                             type: string
                           pid:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                         type: object
                       jvm-mysql:
@@ -5558,8 +5668,11 @@ spec:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                           sqlType:
                             description: |-
@@ -5576,17 +5689,22 @@ spec:
                       jvm-return:
                         properties:
                           class:
-                            description: Java class
+                            description: Target class. Required for exception, latency
+                              and return.
                             type: string
                           method:
-                            description: the method in Java class
+                            description: Target method. Required for exception, latency
+                              and return.
                             type: string
                           pid:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                           value:
                             description: the return value for action 'return'
@@ -5598,8 +5716,11 @@ spec:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                           rule-data:
                             description: RuleData used to save the rule file's data,
@@ -5621,8 +5742,11 @@ spec:
                             description: the pid of Java process which needs to attach
                             type: integer
                           port:
-                            description: the port of agent server, default 9277
+                            description: The agent server port. If omitted, chaosd
+                              uses 9288.
                             format: int32
+                            maximum: 65535
+                            minimum: 1
                             type: integer
                         type: object
                       kafka-fill:
@@ -5730,6 +5854,7 @@ spec:
                       network-bandwidth:
                         properties:
                           buffer:
+                            description: Burst size in bytes.
                             format: int32
                             minimum: 1
                             type: integer
@@ -5740,16 +5865,22 @@ spec:
                           ip-address:
                             type: string
                           limit:
+                            description: Queue limit in bytes.
                             format: int32
                             minimum: 1
                             type: integer
                           minburst:
+                            description: Peak burst size in bytes. Requires peakrate.
                             format: int32
+                            minimum: 1
                             type: integer
                           peakrate:
+                            description: Peak rate in bits/s. Requires minburst.
                             format: int64
+                            minimum: 1
                             type: integer
                           rate:
+                            description: Byte rate limit, e.g. 10mbps.
                             type: string
                         required:
                         - buffer
@@ -5760,14 +5891,14 @@ spec:
                         properties:
                           correlation:
                             description: correlation is percentage (10 is 10%)
+                            minLength: 1
                             type: string
                           device:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5783,9 +5914,8 @@ spec:
                             description: percentage of packets to corrupt (10 is 10%)
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-delay:
@@ -5796,14 +5926,14 @@ spec:
                             type: string
                           correlation:
                             description: correlation is percentage (10 is 10%)
+                            minLength: 1
                             type: string
                           device:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5818,28 +5948,31 @@ spec:
                           jitter:
                             description: 'jitter time, time units: ns, us (or µs),
                               ms, s, m, h.'
+                            minLength: 1
                             type: string
                           latency:
                             description: 'delay egress time, time units: ns, us (or
                               µs), ms, s, m, h.'
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-dns:
                         properties:
                           dns-domain-name:
                             description: map this host to specified IP
+                            minLength: 1
                             type: string
                           dns-ip:
                             description: map specified host to this IP address
+                            minLength: 1
                             type: string
                           dns-server:
                             description: update the DNS server in /etc/resolv.conf
                               with this value
+                            minLength: 1
                             type: string
                         type: object
                       network-down:
@@ -5848,22 +5981,25 @@ spec:
                             description: The network interface to impact
                             type: string
                           duration:
-                            description: 'NIC down time, time units: ns, us (or µs),
-                              ms, s, m, h.'
+                            description: Time until automatic recovery. Use a positive
+                              duration or seconds, e.g. 30s or 30.
                             type: string
+                        required:
+                        - device
+                        - duration
                         type: object
                       network-duplicate:
                         properties:
                           correlation:
                             description: correlation is percentage (10 is 10%)
+                            minLength: 1
                             type: string
                           device:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5880,30 +6016,30 @@ spec:
                               10%)
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-flood:
                         properties:
                           duration:
-                            description: The number of seconds to run the iperf test
+                            description: Traffic duration, at least 10ms. A bare number
+                              means seconds.
                             type: string
                           ip-address:
                             description: Generate traffic to this IP address
                             type: string
                           parallel:
-                            description: The number of iperf parallel client threads
-                              to run
+                            description: Parallel iperf streams. Defaults to 1.
                             format: int32
+                            minimum: 1
                             type: integer
                           port:
                             description: Generate traffic to this port on the IP address
                             type: string
                           rate:
-                            description: The speed of network traffic, allows bps,
-                              kbps, mbps, gbps, tbps unit. bps means bytes per second
+                            description: Positive iperf rate, e.g. 1m for 1 Mbit/s
+                              or 1000pps for packets per second.
                             type: string
                         required:
                         - duration
@@ -5913,14 +6049,14 @@ spec:
                         properties:
                           correlation:
                             description: correlation is percentage (10 is 10%)
+                            minLength: 1
                             type: string
                           device:
                             description: the network interface to impact
                             type: string
                           egress-port:
-                            description: |-
-                              only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Destination ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                           hostname:
                             description: only impact traffic to these hostnames
@@ -5936,9 +6072,8 @@ spec:
                             description: percentage of packets to loss (10 is 10%)
                             type: string
                           source-port:
-                            description: |-
-                              only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                              it can only be used in conjunction with -p tcp or -p udp
+                            description: Source ports, e.g. 80,8001:8010. Requires
+                              TCP or UDP.
                             type: string
                         type: object
                       network-partition:
@@ -5952,16 +6087,14 @@ spec:
                             description: the network interface to impact
                             type: string
                           direction:
-                            description: |-
-                              specifies the partition direction, values can be 'from', 'to'.
-                              'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                              'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                            description: Block incoming (from), outgoing (to), or
+                              both directions.
                             type: string
                           hostname:
-                            description: only impact traffic to these hostnames
+                            description: Hostnames to isolate.
                             type: string
                           ip-address:
-                            description: only impact egress traffic to these IP addresses
+                            description: IP addresses or CIDRs to isolate.
                             type: string
                           ip-protocol:
                             description: Protocol affected by the partition. Supported
@@ -5986,7 +6119,9 @@ spec:
                             description: The adress of Redis server
                             type: string
                           cacheSize:
-                            description: The size of `maxmemory`
+                            description: Redis maxmemory in bytes or with a unit,
+                              e.g. 100mb. Use 0 to remove the limit.
+                            minLength: 1
                             type: string
                           password:
                             description: The password of Redis server
@@ -5994,6 +6129,7 @@ spec:
                           percent:
                             description: Specifies maxmemory as a percentage of the
                               original value
+                            minLength: 1
                             type: string
                         type: object
                       redis-expiration:
@@ -6035,8 +6171,8 @@ spec:
                             description: The path of Sentinel conf
                             type: string
                           flushConfig:
-                            description: The control flag determines whether to flush
-                              config
+                            description: Save the Sentinel configuration before shutdown.
+                              Defaults to true in chaosd.
                             type: boolean
                           password:
                             description: The password of Redis server
@@ -6055,8 +6191,8 @@ spec:
                             description: The path of Sentinel conf
                             type: string
                           flushConfig:
-                            description: The control flag determines whether to flush
-                              config
+                            description: Save the Sentinel configuration before shutdown.
+                              Defaults to true in chaosd.
                             type: boolean
                           password:
                             description: The password of Redis server
@@ -6164,18 +6300,30 @@ spec:
                       stress-mem:
                         properties:
                           options:
-                            description: Additional arguments for memStress.
+                            description: 'Deprecated: rejected at admission. Use size,
+                              workers and time instead.'
                             items:
                               type: string
                             type: array
                           size:
-                            description: |-
-                              Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                              Percentages are not supported.
+                            description: Total memory across all workers. Use a fixed
+                              size such as 100MiB. Bare numbers are bytes.
                             type: string
+                          time:
+                            description: Time to reach the target allocation, such
+                              as 5s. Defaults to 0s (allocate immediately).
+                            minLength: 1
+                            type: string
+                          workers:
+                            description: Number of workers sharing the total allocation.
+                              Defaults to 1.
+                            minimum: 1
+                            type: integer
                         type: object
                       uid:
-                        description: the experiment ID
+                        description: Experiment UUID. Omit in Workflow and Schedule
+                          templates.
+                        minLength: 1
                         type: string
                       user_defined:
                         properties:
@@ -6241,9 +6389,9 @@ spec:
                     - message: process is required
                       rule: self.action != 'process' || !has(self.process) || (has(self.process.process)
                         && size(self.process.process) > 0)
-                    - message: signal is required
+                    - message: signal must be positive
                       rule: self.action != 'process' || !has(self.process) || (has(self.process.signal)
-                        && self.process.signal != 0)
+                        && self.process.signal > 0)
                     - message: attack command not provided
                       rule: self.action != 'user_defined' || !has(self.user_defined)
                         || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -7406,6 +7554,8 @@ spec:
                                           description: Type represents the patch type,
                                             only support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396)
                                             currently.
+                                          enum:
+                                          - JSON
                                           type: string
                                         value:
                                           description: Value is the patch contents.
@@ -7958,7 +8108,8 @@ spec:
                                   - mysql
                                   type: string
                                 class:
-                                  description: Java class
+                                  description: Target class. Required for exception,
+                                    latency and return.
                                   type: string
                                 containerNames:
                                   description: |-
@@ -7996,7 +8147,8 @@ spec:
                                     'stack' or 'heap'
                                   type: string
                                 method:
-                                  description: the method in Java class
+                                  description: Target method. Required for exception,
+                                    latency and return.
                                   type: string
                                 mode:
                                   description: |-
@@ -8915,6 +9067,7 @@ spec:
                                         the identifier of the particular clock on which to act.
                                         More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
                                         Muti clock ids should be split with ","
+                                      minLength: 1
                                       type: string
                                     pid:
                                       description: the pid of target program.
@@ -8932,10 +9085,12 @@ spec:
                                       description: |-
                                         By default, disk-read-payload reads from the root filesystem device.
                                         The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                                      minLength: 1
                                       type: string
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 disk-read-payload:
@@ -8944,6 +9099,7 @@ spec:
                                       description: |-
                                         By default, disk-read-payload reads from the root filesystem device.
                                         The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                                      minLength: 1
                                       type: string
                                     payload-process-num:
                                       description: Number of concurrent read or write
@@ -8951,7 +9107,8 @@ spec:
                                       type: integer
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 disk-write-payload:
@@ -8960,6 +9117,7 @@ spec:
                                       description: |-
                                         By default, disk-read-payload reads from the root filesystem device.
                                         The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                                      minLength: 1
                                       type: string
                                     payload-process-num:
                                       description: Number of concurrent read or write
@@ -8967,18 +9125,20 @@ spec:
                                       type: integer
                                     size:
                                       description: Amount of data to read, write,
-                                        or allocate, for example 1MiB or 512kB.
+                                        or allocate, for example 1MiB or 512kB. Bare
+                                        integers are MiB.
                                       type: string
                                   type: object
                                 duration:
-                                  description: Duration represents the duration of
-                                    the chaos action
+                                  description: Optional experiment duration. If set,
+                                    use a positive duration such as 30s.
                                   type: string
                                 file-append:
                                   properties:
                                     count:
                                       description: Count is the number of times to
                                         append the data.
+                                      minimum: 1
                                       type: integer
                                     data:
                                       description: Data is the data for append.
@@ -8994,11 +9154,13 @@ spec:
                                     dir-name:
                                       description: DirName is the directory name to
                                         create or delete.
+                                      minLength: 1
                                       type: string
                                     file-name:
                                       description: FileName is the name of the file
                                         to be created, modified, deleted, renamed,
                                         or appended.
+                                      minLength: 1
                                       type: string
                                   type: object
                                 file-delete:
@@ -9006,11 +9168,13 @@ spec:
                                     dir-name:
                                       description: DirName is the directory name to
                                         create or delete.
+                                      minLength: 1
                                       type: string
                                     file-name:
                                       description: FileName is the name of the file
                                         to be created, modified, deleted, renamed,
                                         or appended.
+                                      minLength: 1
                                       type: string
                                   type: object
                                 file-modify:
@@ -9061,18 +9225,23 @@ spec:
                                     code:
                                       description: Code is a rule to select target
                                         by http status code in response
+                                      minLength: 1
                                       type: string
                                     method:
                                       description: HTTP method
+                                      minLength: 1
                                       type: string
                                     path:
                                       description: Match path of Uri with wildcard
                                         matches
+                                      minLength: 1
                                       type: string
                                     port:
                                       description: The TCP port that the target service
                                         listens on
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                     proxy_ports:
                                       description: Composed with one of the port of
@@ -9099,6 +9268,7 @@ spec:
                                     code:
                                       description: Code is a rule to select target
                                         by http status code in response
+                                      minLength: 1
                                       type: string
                                     delay:
                                       description: Delay represents the delay of the
@@ -9106,15 +9276,19 @@ spec:
                                       type: string
                                     method:
                                       description: HTTP method
+                                      minLength: 1
                                       type: string
                                     path:
                                       description: Match path of Uri with wildcard
                                         matches
+                                      minLength: 1
                                       type: string
                                     port:
                                       description: The TCP port that the target service
                                         listens on
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                     proxy_ports:
                                       description: Composed with one of the port of
@@ -9148,23 +9322,27 @@ spec:
                                 jvm-exception:
                                   properties:
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     exception:
                                       description: the exception which needs to throw
                                         for action `exception`
                                       type: string
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     pid:
                                       description: the pid of Java process which needs
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                   type: object
                                 jvm-gc:
@@ -9174,31 +9352,37 @@ spec:
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                   type: object
                                 jvm-latency:
                                   properties:
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     latency:
                                       description: the latency duration for action
                                         'latency', unit ms
                                       type: integer
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     pid:
                                       description: the pid of Java process which needs
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                   type: object
                                 jvm-mysql:
@@ -9228,9 +9412,11 @@ spec:
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                     sqlType:
                                       description: |-
@@ -9247,19 +9433,23 @@ spec:
                                 jvm-return:
                                   properties:
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     pid:
                                       description: the pid of Java process which needs
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                     value:
                                       description: the return value for action 'return'
@@ -9272,9 +9462,11 @@ spec:
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                     rule-data:
                                       description: RuleData used to save the rule
@@ -9297,9 +9489,11 @@ spec:
                                         to attach
                                       type: integer
                                     port:
-                                      description: the port of agent server, default
-                                        9277
+                                      description: The agent server port. If omitted,
+                                        chaosd uses 9288.
                                       format: int32
+                                      maximum: 65535
+                                      minimum: 1
                                       type: integer
                                   type: object
                                 kafka-fill:
@@ -9410,6 +9604,7 @@ spec:
                                 network-bandwidth:
                                   properties:
                                     buffer:
+                                      description: Burst size in bytes.
                                       format: int32
                                       minimum: 1
                                       type: integer
@@ -9420,16 +9615,23 @@ spec:
                                     ip-address:
                                       type: string
                                     limit:
+                                      description: Queue limit in bytes.
                                       format: int32
                                       minimum: 1
                                       type: integer
                                     minburst:
+                                      description: Peak burst size in bytes. Requires
+                                        peakrate.
                                       format: int32
+                                      minimum: 1
                                       type: integer
                                     peakrate:
+                                      description: Peak rate in bits/s. Requires minburst.
                                       format: int64
+                                      minimum: 1
                                       type: integer
                                     rate:
+                                      description: Byte rate limit, e.g. 10mbps.
                                       type: string
                                   required:
                                   - buffer
@@ -9441,14 +9643,14 @@ spec:
                                     correlation:
                                       description: correlation is percentage (10 is
                                         10%)
+                                      minLength: 1
                                       type: string
                                     device:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9466,9 +9668,8 @@ spec:
                                         (10 is 10%)
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-delay:
@@ -9481,14 +9682,14 @@ spec:
                                     correlation:
                                       description: correlation is percentage (10 is
                                         10%)
+                                      minLength: 1
                                       type: string
                                     device:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9504,28 +9705,31 @@ spec:
                                     jitter:
                                       description: 'jitter time, time units: ns, us
                                         (or µs), ms, s, m, h.'
+                                      minLength: 1
                                       type: string
                                     latency:
                                       description: 'delay egress time, time units:
                                         ns, us (or µs), ms, s, m, h.'
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-dns:
                                   properties:
                                     dns-domain-name:
                                       description: map this host to specified IP
+                                      minLength: 1
                                       type: string
                                     dns-ip:
                                       description: map specified host to this IP address
+                                      minLength: 1
                                       type: string
                                     dns-server:
                                       description: update the DNS server in /etc/resolv.conf
                                         with this value
+                                      minLength: 1
                                       type: string
                                   type: object
                                 network-down:
@@ -9534,23 +9738,27 @@ spec:
                                       description: The network interface to impact
                                       type: string
                                     duration:
-                                      description: 'NIC down time, time units: ns,
-                                        us (or µs), ms, s, m, h.'
+                                      description: Time until automatic recovery.
+                                        Use a positive duration or seconds, e.g. 30s
+                                        or 30.
                                       type: string
+                                  required:
+                                  - device
+                                  - duration
                                   type: object
                                 network-duplicate:
                                   properties:
                                     correlation:
                                       description: correlation is percentage (10 is
                                         10%)
+                                      minLength: 1
                                       type: string
                                     device:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9568,33 +9776,32 @@ spec:
                                         (10 is 10%)
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-flood:
                                   properties:
                                     duration:
-                                      description: The number of seconds to run the
-                                        iperf test
+                                      description: Traffic duration, at least 10ms.
+                                        A bare number means seconds.
                                       type: string
                                     ip-address:
                                       description: Generate traffic to this IP address
                                       type: string
                                     parallel:
-                                      description: The number of iperf parallel client
-                                        threads to run
+                                      description: Parallel iperf streams. Defaults
+                                        to 1.
                                       format: int32
+                                      minimum: 1
                                       type: integer
                                     port:
                                       description: Generate traffic to this port on
                                         the IP address
                                       type: string
                                     rate:
-                                      description: The speed of network traffic, allows
-                                        bps, kbps, mbps, gbps, tbps unit. bps means
-                                        bytes per second
+                                      description: Positive iperf rate, e.g. 1m for
+                                        1 Mbit/s or 1000pps for packets per second.
                                       type: string
                                   required:
                                   - duration
@@ -9605,14 +9812,14 @@ spec:
                                     correlation:
                                       description: correlation is percentage (10 is
                                         10%)
+                                      minLength: 1
                                       type: string
                                     device:
                                       description: the network interface to impact
                                       type: string
                                     egress-port:
-                                      description: |-
-                                        only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Destination ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                     hostname:
                                       description: only impact traffic to these hostnames
@@ -9630,9 +9837,8 @@ spec:
                                         is 10%)
                                       type: string
                                     source-port:
-                                      description: |-
-                                        only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                        it can only be used in conjunction with -p tcp or -p udp
+                                      description: Source ports, e.g. 80,8001:8010.
+                                        Requires TCP or UDP.
                                       type: string
                                   type: object
                                 network-partition:
@@ -9646,17 +9852,14 @@ spec:
                                       description: the network interface to impact
                                       type: string
                                     direction:
-                                      description: |-
-                                        specifies the partition direction, values can be 'from', 'to'.
-                                        'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                                        'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                                      description: Block incoming (from), outgoing
+                                        (to), or both directions.
                                       type: string
                                     hostname:
-                                      description: only impact traffic to these hostnames
+                                      description: Hostnames to isolate.
                                       type: string
                                     ip-address:
-                                      description: only impact egress traffic to these
-                                        IP addresses
+                                      description: IP addresses or CIDRs to isolate.
                                       type: string
                                     ip-protocol:
                                       description: Protocol affected by the partition.
@@ -9683,7 +9886,9 @@ spec:
                                       description: The adress of Redis server
                                       type: string
                                     cacheSize:
-                                      description: The size of `maxmemory`
+                                      description: Redis maxmemory in bytes or with
+                                        a unit, e.g. 100mb. Use 0 to remove the limit.
+                                      minLength: 1
                                       type: string
                                     password:
                                       description: The password of Redis server
@@ -9691,6 +9896,7 @@ spec:
                                     percent:
                                       description: Specifies maxmemory as a percentage
                                         of the original value
+                                      minLength: 1
                                       type: string
                                   type: object
                                 redis-expiration:
@@ -9732,8 +9938,8 @@ spec:
                                       description: The path of Sentinel conf
                                       type: string
                                     flushConfig:
-                                      description: The control flag determines whether
-                                        to flush config
+                                      description: Save the Sentinel configuration
+                                        before shutdown. Defaults to true in chaosd.
                                       type: boolean
                                     password:
                                       description: The password of Redis server
@@ -9752,8 +9958,8 @@ spec:
                                       description: The path of Sentinel conf
                                       type: string
                                     flushConfig:
-                                      description: The control flag determines whether
-                                        to flush config
+                                      description: Save the Sentinel configuration
+                                        before shutdown. Defaults to true in chaosd.
                                       type: boolean
                                     password:
                                       description: The password of Redis server
@@ -9862,18 +10068,31 @@ spec:
                                 stress-mem:
                                   properties:
                                     options:
-                                      description: Additional arguments for memStress.
+                                      description: 'Deprecated: rejected at admission.
+                                        Use size, workers and time instead.'
                                       items:
                                         type: string
                                       type: array
                                     size:
-                                      description: |-
-                                        Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                                        Percentages are not supported.
+                                      description: Total memory across all workers.
+                                        Use a fixed size such as 100MiB. Bare numbers
+                                        are bytes.
                                       type: string
+                                    time:
+                                      description: Time to reach the target allocation,
+                                        such as 5s. Defaults to 0s (allocate immediately).
+                                      minLength: 1
+                                      type: string
+                                    workers:
+                                      description: Number of workers sharing the total
+                                        allocation. Defaults to 1.
+                                      minimum: 1
+                                      type: integer
                                   type: object
                                 uid:
-                                  description: the experiment ID
+                                  description: Experiment UUID. Omit in Workflow and
+                                    Schedule templates.
+                                  minLength: 1
                                   type: string
                                 user_defined:
                                   properties:
@@ -9944,10 +10163,10 @@ spec:
                                 rule: self.action != 'process' || !has(self.process)
                                   || (has(self.process.process) && size(self.process.process)
                                   > 0)
-                              - message: signal is required
+                              - message: signal must be positive
                                 rule: self.action != 'process' || !has(self.process)
                                   || (has(self.process.signal) && self.process.signal
-                                  != 0)
+                                  > 0)
                               - message: attack command not provided
                                 rule: self.action != 'user_defined' || !has(self.user_defined)
                                   || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -10411,6 +10630,7 @@ spec:
                                   - message: delay should be set on delay action
                                     rule: self.action != 'delay' || has(self.delay)
                                 concurrencyPolicy:
+                                  default: Forbid
                                   enum:
                                   - Forbid
                                   - Allow
@@ -10699,6 +10919,8 @@ spec:
                                                 type, only support `JSON` as [merge
                                                 patch json](https://tools.ietf.org/html/rfc7396)
                                                 currently.
+                                              enum:
+                                              - JSON
                                               type: string
                                             value:
                                               description: Value is the patch contents.
@@ -11255,7 +11477,8 @@ spec:
                                       - mysql
                                       type: string
                                     class:
-                                      description: Java class
+                                      description: Target class. Required for exception,
+                                        latency and return.
                                       type: string
                                     containerNames:
                                       description: |-
@@ -11293,7 +11516,8 @@ spec:
                                         can be 'stack' or 'heap'
                                       type: string
                                     method:
-                                      description: the method in Java class
+                                      description: Target method. Required for exception,
+                                        latency and return.
                                       type: string
                                     mode:
                                       description: |-
@@ -12222,6 +12446,7 @@ spec:
                                             the identifier of the particular clock on which to act.
                                             More clock description in linux kernel can be found in man page of clock_getres, clock_gettime, clock_settime.
                                             Muti clock ids should be split with ","
+                                          minLength: 1
                                           type: string
                                         pid:
                                           description: the pid of target program.
@@ -12240,10 +12465,12 @@ spec:
                                           description: |-
                                             By default, disk-read-payload reads from the root filesystem device.
                                             The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                                          minLength: 1
                                           type: string
                                         size:
                                           description: Amount of data to read, write,
                                             or allocate, for example 1MiB or 512kB.
+                                            Bare integers are MiB.
                                           type: string
                                       type: object
                                     disk-read-payload:
@@ -12252,6 +12479,7 @@ spec:
                                           description: |-
                                             By default, disk-read-payload reads from the root filesystem device.
                                             The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                                          minLength: 1
                                           type: string
                                         payload-process-num:
                                           description: Number of concurrent read or
@@ -12261,6 +12489,7 @@ spec:
                                         size:
                                           description: Amount of data to read, write,
                                             or allocate, for example 1MiB or 512kB.
+                                            Bare integers are MiB.
                                           type: string
                                       type: object
                                     disk-write-payload:
@@ -12269,6 +12498,7 @@ spec:
                                           description: |-
                                             By default, disk-read-payload reads from the root filesystem device.
                                             The disk-write-payload and disk-fill actions default to a temporary file in the chaosd working directory.
+                                          minLength: 1
                                           type: string
                                         payload-process-num:
                                           description: Number of concurrent read or
@@ -12278,17 +12508,19 @@ spec:
                                         size:
                                           description: Amount of data to read, write,
                                             or allocate, for example 1MiB or 512kB.
+                                            Bare integers are MiB.
                                           type: string
                                       type: object
                                     duration:
-                                      description: Duration represents the duration
-                                        of the chaos action
+                                      description: Optional experiment duration. If
+                                        set, use a positive duration such as 30s.
                                       type: string
                                     file-append:
                                       properties:
                                         count:
                                           description: Count is the number of times
                                             to append the data.
+                                          minimum: 1
                                           type: integer
                                         data:
                                           description: Data is the data for append.
@@ -12304,11 +12536,13 @@ spec:
                                         dir-name:
                                           description: DirName is the directory name
                                             to create or delete.
+                                          minLength: 1
                                           type: string
                                         file-name:
                                           description: FileName is the name of the
                                             file to be created, modified, deleted,
                                             renamed, or appended.
+                                          minLength: 1
                                           type: string
                                       type: object
                                     file-delete:
@@ -12316,11 +12550,13 @@ spec:
                                         dir-name:
                                           description: DirName is the directory name
                                             to create or delete.
+                                          minLength: 1
                                           type: string
                                         file-name:
                                           description: FileName is the name of the
                                             file to be created, modified, deleted,
                                             renamed, or appended.
+                                          minLength: 1
                                           type: string
                                       type: object
                                     file-modify:
@@ -12372,18 +12608,23 @@ spec:
                                         code:
                                           description: Code is a rule to select target
                                             by http status code in response
+                                          minLength: 1
                                           type: string
                                         method:
                                           description: HTTP method
+                                          minLength: 1
                                           type: string
                                         path:
                                           description: Match path of Uri with wildcard
                                             matches
+                                          minLength: 1
                                           type: string
                                         port:
                                           description: The TCP port that the target
                                             service listens on
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                         proxy_ports:
                                           description: Composed with one of the port
@@ -12410,6 +12651,7 @@ spec:
                                         code:
                                           description: Code is a rule to select target
                                             by http status code in response
+                                          minLength: 1
                                           type: string
                                         delay:
                                           description: Delay represents the delay
@@ -12417,15 +12659,19 @@ spec:
                                           type: string
                                         method:
                                           description: HTTP method
+                                          minLength: 1
                                           type: string
                                         path:
                                           description: Match path of Uri with wildcard
                                             matches
+                                          minLength: 1
                                           type: string
                                         port:
                                           description: The TCP port that the target
                                             service listens on
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                         proxy_ports:
                                           description: Composed with one of the port
@@ -12459,23 +12705,27 @@ spec:
                                     jvm-exception:
                                       properties:
                                         class:
-                                          description: Java class
+                                          description: Target class. Required for
+                                            exception, latency and return.
                                           type: string
                                         exception:
                                           description: the exception which needs to
                                             throw for action `exception`
                                           type: string
                                         method:
-                                          description: the method in Java class
+                                          description: Target method. Required for
+                                            exception, latency and return.
                                           type: string
                                         pid:
                                           description: the pid of Java process which
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                       type: object
                                     jvm-gc:
@@ -12485,31 +12735,37 @@ spec:
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                       type: object
                                     jvm-latency:
                                       properties:
                                         class:
-                                          description: Java class
+                                          description: Target class. Required for
+                                            exception, latency and return.
                                           type: string
                                         latency:
                                           description: the latency duration for action
                                             'latency', unit ms
                                           type: integer
                                         method:
-                                          description: the method in Java class
+                                          description: Target method. Required for
+                                            exception, latency and return.
                                           type: string
                                         pid:
                                           description: the pid of Java process which
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                       type: object
                                     jvm-mysql:
@@ -12539,9 +12795,11 @@ spec:
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                         sqlType:
                                           description: |-
@@ -12558,19 +12816,23 @@ spec:
                                     jvm-return:
                                       properties:
                                         class:
-                                          description: Java class
+                                          description: Target class. Required for
+                                            exception, latency and return.
                                           type: string
                                         method:
-                                          description: the method in Java class
+                                          description: Target method. Required for
+                                            exception, latency and return.
                                           type: string
                                         pid:
                                           description: the pid of Java process which
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                         value:
                                           description: the return value for action
@@ -12584,9 +12846,11 @@ spec:
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                         rule-data:
                                           description: RuleData used to save the rule
@@ -12609,9 +12873,11 @@ spec:
                                             needs to attach
                                           type: integer
                                         port:
-                                          description: the port of agent server, default
-                                            9277
+                                          description: The agent server port. If omitted,
+                                            chaosd uses 9288.
                                           format: int32
+                                          maximum: 65535
+                                          minimum: 1
                                           type: integer
                                       type: object
                                     kafka-fill:
@@ -12723,6 +12989,7 @@ spec:
                                     network-bandwidth:
                                       properties:
                                         buffer:
+                                          description: Burst size in bytes.
                                           format: int32
                                           minimum: 1
                                           type: integer
@@ -12733,16 +13000,24 @@ spec:
                                         ip-address:
                                           type: string
                                         limit:
+                                          description: Queue limit in bytes.
                                           format: int32
                                           minimum: 1
                                           type: integer
                                         minburst:
+                                          description: Peak burst size in bytes. Requires
+                                            peakrate.
                                           format: int32
+                                          minimum: 1
                                           type: integer
                                         peakrate:
+                                          description: Peak rate in bits/s. Requires
+                                            minburst.
                                           format: int64
+                                          minimum: 1
                                           type: integer
                                         rate:
+                                          description: Byte rate limit, e.g. 10mbps.
                                           type: string
                                       required:
                                       - buffer
@@ -12754,14 +13029,14 @@ spec:
                                         correlation:
                                           description: correlation is percentage (10
                                             is 10%)
+                                          minLength: 1
                                           type: string
                                         device:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -12781,9 +13056,8 @@ spec:
                                             (10 is 10%)
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-delay:
@@ -12796,14 +13070,14 @@ spec:
                                         correlation:
                                           description: correlation is percentage (10
                                             is 10%)
+                                          minLength: 1
                                           type: string
                                         device:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -12821,15 +13095,15 @@ spec:
                                         jitter:
                                           description: 'jitter time, time units: ns,
                                             us (or µs), ms, s, m, h.'
+                                          minLength: 1
                                           type: string
                                         latency:
                                           description: 'delay egress time, time units:
                                             ns, us (or µs), ms, s, m, h.'
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-dns:
@@ -12837,14 +13111,17 @@ spec:
                                         dns-domain-name:
                                           description: map this host to specified
                                             IP
+                                          minLength: 1
                                           type: string
                                         dns-ip:
                                           description: map specified host to this
                                             IP address
+                                          minLength: 1
                                           type: string
                                         dns-server:
                                           description: update the DNS server in /etc/resolv.conf
                                             with this value
+                                          minLength: 1
                                           type: string
                                       type: object
                                     network-down:
@@ -12853,23 +13130,27 @@ spec:
                                           description: The network interface to impact
                                           type: string
                                         duration:
-                                          description: 'NIC down time, time units:
-                                            ns, us (or µs), ms, s, m, h.'
+                                          description: Time until automatic recovery.
+                                            Use a positive duration or seconds, e.g.
+                                            30s or 30.
                                           type: string
+                                      required:
+                                      - device
+                                      - duration
                                       type: object
                                     network-duplicate:
                                       properties:
                                         correlation:
                                           description: correlation is percentage (10
                                             is 10%)
+                                          minLength: 1
                                           type: string
                                         device:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -12889,34 +13170,34 @@ spec:
                                             (10 is 10%)
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-flood:
                                       properties:
                                         duration:
-                                          description: The number of seconds to run
-                                            the iperf test
+                                          description: Traffic duration, at least
+                                            10ms. A bare number means seconds.
                                           type: string
                                         ip-address:
                                           description: Generate traffic to this IP
                                             address
                                           type: string
                                         parallel:
-                                          description: The number of iperf parallel
-                                            client threads to run
+                                          description: Parallel iperf streams. Defaults
+                                            to 1.
                                           format: int32
+                                          minimum: 1
                                           type: integer
                                         port:
                                           description: Generate traffic to this port
                                             on the IP address
                                           type: string
                                         rate:
-                                          description: The speed of network traffic,
-                                            allows bps, kbps, mbps, gbps, tbps unit.
-                                            bps means bytes per second
+                                          description: Positive iperf rate, e.g. 1m
+                                            for 1 Mbit/s or 1000pps for packets per
+                                            second.
                                           type: string
                                       required:
                                       - duration
@@ -12927,14 +13208,14 @@ spec:
                                         correlation:
                                           description: correlation is percentage (10
                                             is 10%)
+                                          minLength: 1
                                           type: string
                                         device:
                                           description: the network interface to impact
                                           type: string
                                         egress-port:
-                                          description: |-
-                                            only impact egress traffic to these destination ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Destination ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                         hostname:
                                           description: only impact traffic to these
@@ -12954,9 +13235,8 @@ spec:
                                             (10 is 10%)
                                           type: string
                                         source-port:
-                                          description: |-
-                                            only impact egress traffic from these source ports, use a ',' to separate or to indicate the range, such as 80, 8001:8010.
-                                            it can only be used in conjunction with -p tcp or -p udp
+                                          description: Source ports, e.g. 80,8001:8010.
+                                            Requires TCP or UDP.
                                           type: string
                                       type: object
                                     network-partition:
@@ -12970,18 +13250,14 @@ spec:
                                           description: the network interface to impact
                                           type: string
                                         direction:
-                                          description: |-
-                                            specifies the partition direction, values can be 'from', 'to'.
-                                            'from' means packets coming from the 'IPAddress' or 'Hostname' and going to your server,
-                                            'to' means packets originating from your server and going to the 'IPAddress' or 'Hostname'.
+                                          description: Block incoming (from), outgoing
+                                            (to), or both directions.
                                           type: string
                                         hostname:
-                                          description: only impact traffic to these
-                                            hostnames
+                                          description: Hostnames to isolate.
                                           type: string
                                         ip-address:
-                                          description: only impact egress traffic
-                                            to these IP addresses
+                                          description: IP addresses or CIDRs to isolate.
                                           type: string
                                         ip-protocol:
                                           description: Protocol affected by the partition.
@@ -13009,7 +13285,10 @@ spec:
                                           description: The adress of Redis server
                                           type: string
                                         cacheSize:
-                                          description: The size of `maxmemory`
+                                          description: Redis maxmemory in bytes or
+                                            with a unit, e.g. 100mb. Use 0 to remove
+                                            the limit.
+                                          minLength: 1
                                           type: string
                                         password:
                                           description: The password of Redis server
@@ -13017,6 +13296,7 @@ spec:
                                         percent:
                                           description: Specifies maxmemory as a percentage
                                             of the original value
+                                          minLength: 1
                                           type: string
                                       type: object
                                     redis-expiration:
@@ -13059,8 +13339,8 @@ spec:
                                           description: The path of Sentinel conf
                                           type: string
                                         flushConfig:
-                                          description: The control flag determines
-                                            whether to flush config
+                                          description: Save the Sentinel configuration
+                                            before shutdown. Defaults to true in chaosd.
                                           type: boolean
                                         password:
                                           description: The password of Redis server
@@ -13080,8 +13360,8 @@ spec:
                                           description: The path of Sentinel conf
                                           type: string
                                         flushConfig:
-                                          description: The control flag determines
-                                            whether to flush config
+                                          description: Save the Sentinel configuration
+                                            before shutdown. Defaults to true in chaosd.
                                           type: boolean
                                         password:
                                           description: The password of Redis server
@@ -13191,18 +13471,31 @@ spec:
                                     stress-mem:
                                       properties:
                                         options:
-                                          description: Additional arguments for memStress.
+                                          description: 'Deprecated: rejected at admission.
+                                            Use size, workers and time instead.'
                                           items:
                                             type: string
                                           type: array
                                         size:
-                                          description: |-
-                                            Total memory to allocate across all workers. Use an absolute size such as 100MiB.
-                                            Percentages are not supported.
+                                          description: Total memory across all workers.
+                                            Use a fixed size such as 100MiB. Bare
+                                            numbers are bytes.
                                           type: string
+                                        time:
+                                          description: Time to reach the target allocation,
+                                            such as 5s. Defaults to 0s (allocate immediately).
+                                          minLength: 1
+                                          type: string
+                                        workers:
+                                          description: Number of workers sharing the
+                                            total allocation. Defaults to 1.
+                                          minimum: 1
+                                          type: integer
                                       type: object
                                     uid:
-                                      description: the experiment ID
+                                      description: Experiment UUID. Omit in Workflow
+                                        and Schedule templates.
+                                      minLength: 1
                                       type: string
                                     user_defined:
                                       properties:
@@ -13273,10 +13566,10 @@ spec:
                                     rule: self.action != 'process' || !has(self.process)
                                       || (has(self.process.process) && size(self.process.process)
                                       > 0)
-                                  - message: signal is required
+                                  - message: signal must be positive
                                     rule: self.action != 'process' || !has(self.process)
                                       || (has(self.process.signal) && self.process.signal
-                                      != 0)
+                                      > 0)
                                   - message: attack command not provided
                                     rule: self.action != 'user_defined' || !has(self.user_defined)
                                       || (has(self.user_defined.attackCmd) && size(self.user_defined.attackCmd)
@@ -13454,6 +13747,7 @@ spec:
                                 schedule:
                                   type: string
                                 startingDeadlineSeconds:
+                                  exclusiveMinimum: true
                                   format: int64
                                   minimum: 0
                                   nullable: true

@@ -172,8 +172,6 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
-
 	networkchaos := obj.(*v1alpha1.NetworkChaos)
 	if networkchaos.Status.Instances == nil {
 		networkchaos.Status.Instances = make(map[string]int64)
@@ -199,6 +197,16 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		}
 
 		if podnetworkchaos.Status.FailedMessage != "" {
+			var pod v1.Pod
+			if err := impl.Client.Get(ctx, namespacedName, &pod); err != nil {
+				if k8sError.IsNotFound(err) {
+					return v1alpha1.NotInjected, nil
+				}
+				return waitForRecoverSync, err
+			}
+			if pod.Status.Phase == v1.PodSucceeded || pod.Status.Phase == v1.PodFailed {
+				return v1alpha1.NotInjected, nil
+			}
 			return waitForRecoverSync, errors.New(podnetworkchaos.Status.FailedMessage)
 		}
 
@@ -213,7 +221,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	namespacedName, err := controller.ParseNamespacedName(record.Id)
 	if err != nil {
 		// This error is not expected to exist
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 	err = impl.Client.Get(ctx, namespacedName, &pod)
 	if err != nil {
@@ -227,7 +235,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := networkchaos.Namespace + "/" + networkchaos.Name
@@ -241,7 +249,15 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		if err == podnetworkchaosmanager.ErrPodNotFound || err == podnetworkchaosmanager.ErrPodNotRunning {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		if k8sError.IsForbidden(err) && strings.Contains(err.Error(), "because it is being terminated") {
+			return v1alpha1.NotInjected, nil
+		}
+		return phase, err
+	}
+
+	// Other experiments may still have rules, but the Pod's network namespace is gone.
+	if pod.Status.Phase == v1.PodSucceeded || pod.Status.Phase == v1.PodFailed {
+		return v1alpha1.NotInjected, nil
 	}
 
 	// Now modify the custom status and phase

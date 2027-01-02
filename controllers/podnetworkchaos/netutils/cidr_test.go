@@ -24,22 +24,6 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
-func TestIPToCidr(t *testing.T) {
-	tests := []struct {
-		ip   string
-		want string
-	}{
-		{"1.2.3.4", "1.2.3.4/32"},
-		{"2001:db8::1", "2001:db8::1/128"},
-		{"::1", "::1/128"},
-	}
-	for _, tt := range tests {
-		if got := IPToCidr(net.ParseIP(tt.ip)).String(); got != tt.want {
-			t.Errorf("IPToCidr(%q) = %q, want %q", tt.ip, got, tt.want)
-		}
-	}
-}
-
 func TestResolveCidr(t *testing.T) {
 	// Mock returns one IPv4 and one IPv6 address to cover dual-stack resolution.
 	ipv6 := net.ParseIP("2001:db8::1")

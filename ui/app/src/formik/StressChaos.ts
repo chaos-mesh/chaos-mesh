@@ -36,9 +36,11 @@ export const actions = [],
             {
               field: 'number',
               label: 'load',
-              value: 0,
+              value: '',
               helperText:
                 'Optional. Load specifies P percent loading per CPU worker. 0 is effectively a sleep (no load) and 100 is full loading.',
+              minimum: 0,
+              maximum: 100,
             },
             {
               field: 'label',
@@ -49,9 +51,11 @@ export const actions = [],
             {
               field: 'number',
               label: 'workers',
-              value: 0,
+              value: '',
               helperText:
                 'Workers specifies N workers to apply the stressor. Maximum 8192 workers can run by stress-ng',
+              required: true,
+              maximum: 8192,
             },
           ],
         },
@@ -62,9 +66,12 @@ export const actions = [],
             {
               field: 'number',
               label: 'oomScoreAdj',
-              value: 0,
+              value: '',
               helperText:
                 'Optional. OOMScoreAdj adjusts how likely the Linux out-of-memory (OOM) killer is to select the memStress process. Higher values make memStress more likely to be killed, and lower values make it less likely. The default value of 0 uses the inherited adjustment. See https://docs.kernel.org/filesystems/proc.html#proc-pid-oom-adj-proc-pid-oom-score-adj-adjust-the-oom-killer-score for details.',
+              minimum: -1000,
+              maximum: 1000,
+              serverDefault: 0,
             },
             {
               field: 'label',
@@ -81,11 +88,20 @@ export const actions = [],
                 'Optional. Size specifies N bytes consumed per vm worker, default is the total available memory. One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB.',
             },
             {
+              field: 'text',
+              label: 'time',
+              value: '',
+              helperText:
+                "Optional. Time specifies how long it takes for the workers' total memory usage to grow linearly to Size. The workers then hold that memory until the experiment ends. Duration controls how long the experiment runs. By default, memory is allocated immediately.",
+            },
+            {
               field: 'number',
               label: 'workers',
-              value: 0,
+              value: '',
               helperText:
                 'Workers specifies N workers to apply the stressor. Maximum 8192 workers can run by stress-ng',
+              required: true,
+              maximum: 8192,
             },
           ],
         },

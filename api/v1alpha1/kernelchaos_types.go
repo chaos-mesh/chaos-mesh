@@ -67,6 +67,8 @@ type FailKernRequest struct {
 	// to learn more
 	// +kubebuilder:validation:Maximum=2
 	// +kubebuilder:validation:Minimum=0
+	// +ui:form:enum=0;1;2
+	// +ui:form:default=0
 	FailType int32 `json:"failtype"`
 
 	// Headers indicates the appropriate kernel headers you need.

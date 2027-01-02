@@ -45,12 +45,13 @@ ui
 │   │   ├── @types
 │   │   ├── api
 │   │   ├── components
+│   │   ├── formik - generated form data
 │   │   ├── i18n
 │   │   ├── images
 │   │   ├── lib
-│   │   ├── pages - place all landing pages
-│   │   ├── formik - generated form data
+│   │   ├── mui-extends
 │   │   ├── openapi - generated API client and schemas
+│   │   ├── pages - place all landing pages
 │   │   ├── zustand - shared UI state
 ├── packages
 ```
@@ -61,37 +62,26 @@ One is **app**, which describe the whole UI interface, and the other is **packag
 
 #### Prepare
 
-CI uses Node.js 24 and pnpm 12. Go is needed only if you run the dashboard API server from source.
-
-And we use [pnpm](https://pnpm.io/) as the dependency management. Please also install it.
+CI uses Node.js 24 and [pnpm](https://pnpm.io/) 12. Go is needed only if you run the dashboard API server from source.
 
 #### Install deps
 
-Into the `ui` folder, run:
+In the `ui` folder, run:
 
 ```sh
 pnpm install --frozen-lockfile
 ```
 
-This command will install all deps the UI needed.
+Set `VITE_API_BASE_URL` to the dashboard API server origin, such as `http://localhost:2333`. Vite proxies `/api` requests to this server (preserving the original `Host` header, so a host-based Ingress requires port-forwarding or `changeOrigin: true` in `app/vite.config.ts`). You can point it to:
 
-Set `VITE_API_BASE_URL` to the dashboard API server origin, such as `http://localhost:2333`. Vite proxies `/api` requests to this server. You can use one of the following servers:
-
-- **From a remote deployed Chaos Mesh Dashboard**
-
-  Use a dashboard service endpoint that does not route by the HTTP `Host` header. For a dashboard behind a host-based Ingress, use the Service port-forward command below with your remote cluster's kubeconfig.
-
-- **From a local deployed Chaos Mesh Dashboard**
-
-  When the cluster is local (E.g., [kind](https://kind.sigs.k8s.io/) or [minikube](https://minikube.sigs.k8s.io/)), you can use [Port Forwarding](https://kubernetes.io/docs/tasks/access-application-cluster/port-forward-access-application-cluster/) to access it:
+- **A remote Chaos Mesh Dashboard** — use a Service endpoint that does not route by `Host`, or port-forward as below with your remote kubeconfig.
+- **A local cluster Dashboard** (e.g., [kind](https://kind.sigs.k8s.io/) or [minikube](https://minikube.sigs.k8s.io/)) — use [Port Forwarding](https://kubernetes.io/docs/tasks/access-application-cluster/port-forward-access-application-cluster/):
 
   ```sh
   kubectl port-forward -n chaos-mesh svc/chaos-dashboard 2333:2333
   ```
 
-- **From local dashboard server**
-
-  Use a kubeconfig for a cluster with Chaos Mesh CRDs and the required RBAC permissions. The local server stores its SQLite database in the current directory by default. From the repository root, run:
+- **A local dashboard server** — requires a kubeconfig with Chaos Mesh CRDs and RBAC permissions (stores SQLite in the current directory by default). From the repository root:
 
   ```sh
   go run ./cmd/chaos-dashboard
@@ -99,21 +89,13 @@ Set `VITE_API_BASE_URL` to the dashboard API server origin, such as `http://loca
 
 #### Start
 
-From `ui/`, start Vite with the local dashboard API server:
+From `ui/`, start Vite against the dashboard API server:
 
 ```sh
 VITE_API_BASE_URL=http://localhost:2333 pnpm start
 ```
 
-For another dashboard service endpoint without host-based routing, replace the URL:
-
-```sh
-VITE_API_BASE_URL=http://DASHBOARD_IP:2333 pnpm start
-```
-
-The Vite proxy preserves the original HTTP `Host` header. A hostname-based Ingress therefore needs Service port-forwarding or a proxy configured with `changeOrigin: true` in `app/vite.config.ts`.
-
-Then open <http://localhost:3000> to view it in the browser.
+Then open <http://localhost:3000> in the browser.
 
 ### Packages
 

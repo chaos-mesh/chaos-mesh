@@ -39,6 +39,7 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tasks"
 	grpcUtils "github.com/chaos-mesh/chaos-mesh/pkg/grpc"
@@ -87,7 +88,7 @@ type DaemonServer struct {
 	backgroundProcessManager *bpm.BackgroundProcessManager
 	rootLogger               logr.Logger
 
-	// tproxyLocker is a set of tproxy processes to lock stdin/stdout/stderr
+	// tproxyLocker serializes Pod lifecycle changes and per-process stdio exchanges.
 	tproxyLocker *sync.Map
 
 	IPSetLocker     *locker.Locker
@@ -101,6 +102,31 @@ type DaemonServer struct {
 	// containerRootOpener opens a target container's root filesystem.
 	// Nil defaults to containerfs.OpenForTarget; tests may override per instance.
 	containerRootOpener func(pid uint32, enterNS bool) (*containerfs.Root, error)
+}
+
+func isContainerGone(err error) bool {
+	return errors.Is(err, crerrors.ErrContainerNotRunning) || errors.Is(err, crerrors.ErrContainerNotFound)
+}
+
+func (s *DaemonServer) resolveNetworkNS(ctx context.Context, log logr.Logger, containerID, podUID string) (string, error) {
+	pid, err := s.crClient.GetPidFromContainerID(ctx, containerID)
+	if err == nil {
+		return bpm.GetNsPath(pid, bpm.NetNS), nil
+	}
+	if podUID == "" {
+		return "", err
+	}
+	log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
+	pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, podUID)
+	if err == nil {
+		return bpm.GetNsPath(pid, bpm.NetNS), nil
+	}
+	if errors.Is(err, crerrors.ErrNotSupported) {
+		if client, ok := s.crClient.(crclients.SandboxNetNSClient); ok {
+			return client.GetSandboxNetNSFromPodUID(ctx, podUID)
+		}
+	}
+	return "", err
 }
 
 func (s *DaemonServer) openContainerRoot(pid uint32, enterNS bool) (*containerfs.Root, error) {

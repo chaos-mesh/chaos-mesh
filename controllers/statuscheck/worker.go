@@ -50,9 +50,6 @@ type worker struct {
 	// Describes the status check configuration (read-only)
 	statusCheck v1alpha1.StatusCheck
 	executor    Executor
-
-	lastResult      bool
-	sameResultCount int
 }
 
 func newWorker(logger logr.Logger, eventRecorder recorder.ChaosRecorder,
@@ -110,28 +107,19 @@ func (w *worker) execute() bool {
 		return true
 	}
 
-	if w.lastResult == result {
-		w.sameResultCount++
-	} else {
-		w.lastResult = result
-		w.sameResultCount = 1
-	}
-
 	key := types.NamespacedName{Namespace: w.statusCheck.Namespace, Name: w.statusCheck.Name}
 	if result {
 		w.logger.V(1).Info("status check execution succeed", "msg", output)
 		w.eventRecorder.Event(&w.statusCheck, recorder.StatusCheckExecutionSucceed{ExecutorType: w.executor.Type()})
-		w.manager.results.append(key, v1alpha1.StatusCheckRecord{
+		cached := w.manager.results.append(key, v1alpha1.StatusCheckRecord{
 			StartTime: &metav1.Time{Time: startTime},
 			Outcome:   v1alpha1.StatusCheckOutcomeSuccess,
 		})
 
-		// check if the success threshold is exceeded
-		// Notice: the function `setSuccessThresholdExceedCondition` in `controllers/statuscheck/conditions.go`
-		// also checks the success threshold, so if you want to modify the logic here, don't forget to modify that
-		// function as well.
+		// check if the success threshold is exceeded, the same way
+		// `setSuccessThresholdExceedCondition` in `conditions.go` does
 		if w.statusCheck.Spec.Mode == v1alpha1.StatusCheckSynchronous &&
-			w.sameResultCount >= w.statusCheck.Spec.SuccessThreshold {
+			cached.thresholdExceeded(v1alpha1.StatusCheckOutcomeSuccess, w.statusCheck.Spec.SuccessThreshold) {
 			w.logger.Info("exceed the success threshold")
 			// if status check mode is Synchronous, and it exceeds the SuccessThreshold,
 			// then stop the worker
@@ -140,16 +128,14 @@ func (w *worker) execute() bool {
 	} else {
 		w.logger.Info("status check execution failed", "msg", output)
 		w.eventRecorder.Event(&w.statusCheck, recorder.StatusCheckExecutionFailed{ExecutorType: w.executor.Type(), Msg: output})
-		w.manager.results.append(key, v1alpha1.StatusCheckRecord{
+		cached := w.manager.results.append(key, v1alpha1.StatusCheckRecord{
 			StartTime: &metav1.Time{Time: startTime},
 			Outcome:   v1alpha1.StatusCheckOutcomeFailure,
 		})
 
-		// check if the failure threshold is exceeded
-		// Notice: the function `setFailureThresholdExceedCondition` in `controllers/statuscheck/conditions.go`
-		// also checks the failure threshold, so if you want to modify the logic here, don't forget to modify that
-		// function as well.
-		if w.sameResultCount >= w.statusCheck.Spec.FailureThreshold {
+		// check if the failure threshold is exceeded, the same way
+		// `setFailureThresholdExceedCondition` in `conditions.go` does
+		if cached.thresholdExceeded(v1alpha1.StatusCheckOutcomeFailure, w.statusCheck.Spec.FailureThreshold) {
 			w.logger.Info("exceed the failure threshold")
 			// if it exceeds the FailureThreshold, stop the worker
 			return false

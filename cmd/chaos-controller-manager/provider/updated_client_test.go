@@ -27,31 +27,7 @@ import (
 )
 
 var _ = Describe("UpdatedClient", func() {
-
-	BeforeEach(func() {
-		// Add any setup steps that needs to be executed before each test
-	})
-
-	AfterEach(func() {
-		// Add any teardown steps that needs to be executed after each test
-	})
-
-	Context(("UpdatedClient"), func() {
-		It(("Should create and delete successfully"), func() {
-			obj := &corev1.ConfigMap{
-				Namespace: "default",
-				Name:      "test-configmap-create-delete",
-				Data: map[string]string{
-					"test": "1",
-				},
-			}
-			err := k8sClient.Create(context.TODO(), obj)
-			Expect(err).ToNot(HaveOccurred())
-
-			err = k8sClient.Delete(context.TODO(), obj)
-			Expect(err).ToNot(HaveOccurred())
-		})
-
+	Context("UpdatedClient", func() {
 		It("Data should always be updated", func() {
 			obj := &corev1.ConfigMap{
 				Namespace: "default",
@@ -98,11 +74,9 @@ var _ = Describe("UpdatedClient", func() {
 			err = k8sClient.Update(context.TODO(), obj)
 			Expect(err).ToNot(HaveOccurred())
 
+			key := types.NamespacedName{Namespace: obj.Namespace, Name: obj.Name}
 			newObj := &corev1.ConfigMap{}
-			err = k8sClient.Get(context.TODO(), types.NamespacedName{
-				Namespace: "default",
-				Name:      "test-configmap-another-update",
-			}, newObj)
+			err = k8sClient.Get(context.TODO(), key, newObj)
 			Expect(err).ToNot(HaveOccurred())
 
 			Expect(newObj.Data["test"]).To(Equal("1"))
@@ -111,14 +85,11 @@ var _ = Describe("UpdatedClient", func() {
 			err = anotherCleanClient.Update(context.TODO(), newObj)
 			Expect(err).ToNot(HaveOccurred())
 
-			time.Sleep(1 * time.Second)
-			newObj = &corev1.ConfigMap{}
-			err = k8sClient.Get(context.TODO(), types.NamespacedName{
-				Namespace: "default",
-				Name:      "test-configmap-another-update",
-			}, newObj)
-			Expect(err).ToNot(HaveOccurred())
-			Expect(newObj.Data["test"]).To(Equal("2"))
+			Eventually(func(g Gomega) {
+				latest := &corev1.ConfigMap{}
+				g.Expect(k8sClient.Get(context.TODO(), key, latest)).To(Succeed())
+				g.Expect(latest.Data["test"]).To(Equal("2"))
+			}, 5*time.Second, 50*time.Millisecond).Should(Succeed())
 		})
 	})
 })

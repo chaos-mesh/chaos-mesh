@@ -37,34 +37,26 @@ func (it *workflowTestCodeGenerator) AppendTypes(typeName string) {
 }
 
 func (it *workflowTestCodeGenerator) Render() string {
-	imports := `import (
-	. "github.com/onsi/gomega"
-	"testing"
-)
-`
-	var testMethods strings.Builder
+	imports := `import "testing"`
+	var entries strings.Builder
 	for _, typeName := range it.chaosTypes {
-		testMethods.WriteString(generateTestTemplateEntry(typeName))
+		entries.WriteString(generateTestTemplateEntry(typeName))
 	}
 	return fmt.Sprintf(`%s
-// this file tests the coupling with all kinds map and each TemplateType
 %s
-%s
-`,
-		boilerplate,
-		imports,
-		testMethods.String(),
-	)
+
+func TestChaosKindMap(t *testing.T) {
+	for _, kind := range []TemplateType{
+%s	} {
+		if _, ok := all.kinds[string(kind)]; !ok {
+			t.Errorf("all.kinds is missing %%s", kind)
+		}
+	}
+}
+`, boilerplate, imports, entries.String())
 }
 
-const testEntryTemplate = `func TestChaosKindMapShouldContains{{.Type}}(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = Type{{.Type}}
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
+const testEntryTemplate = `		Type{{.Type}},
 `
 
 func generateTestTemplateEntry(typeName string) string {

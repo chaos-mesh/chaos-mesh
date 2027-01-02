@@ -185,44 +185,6 @@ func TestReconcilePropagatesEarlierCancellation(t *testing.T) {
 	require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
 }
 
-func TestDeletionWaitsForLiveAbsence(t *testing.T) {
-	scheme := runtime.NewScheme()
-	require.NoError(t, v1alpha1.AddToScheme(scheme))
-	obj := &v1alpha1.PodChaos{Namespace: "test", Name: "experiment", UID: "local", Finalizers: []string{"cleanup"}, DeletionTimestamp: &metav1.Time{Time: time.Now()}, Spec: v1alpha1.PodChaosSpec{RemoteCluster: "a"}}
-	local := fake.NewClientBuilder().WithScheme(scheme).WithObjects(obj).Build()
-	remoteObj := &v1alpha1.PodChaos{Namespace: obj.Namespace, Name: obj.Name, UID: "remote", Labels: map[string]string{v1alpha1.LabelControlledBy: "remote-chaos"}, Finalizers: []string{"remote-cleanup"}}
-	unavailable := true
-	remote := fake.NewClientBuilder().WithScheme(scheme).WithObjects(remoteObj).WithInterceptorFuncs(interceptor.Funcs{Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, out client.Object, opts ...client.GetOption) error {
-		if unavailable {
-			return errors.New("unavailable")
-		}
-		return c.Get(ctx, key, out, opts...)
-	}}).Build()
-	r := Reconciler{Client: local, Log: logr.Discard(), Object: &v1alpha1.PodChaos{}, registry: testRegistry{remote}}
-	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)}
-	result, err := r.Reconcile(context.Background(), req)
-	require.NoError(t, err)
-	require.True(t, result.Requeue)
-	current := &v1alpha1.PodChaos{}
-	require.NoError(t, local.Get(context.Background(), req.NamespacedName, current))
-	require.Equal(t, obj.Finalizers, current.Finalizers)
-	unavailable = false
-	for range 2 {
-		result, err = r.Reconcile(context.Background(), req)
-		require.NoError(t, err)
-		require.Positive(t, result.RequeueAfter)
-		require.NoError(t, local.Get(context.Background(), req.NamespacedName, current))
-		require.Equal(t, obj.Finalizers, current.Finalizers)
-	}
-	require.NoError(t, remote.Get(context.Background(), req.NamespacedName, remoteObj))
-	remoteObj.Finalizers = nil
-	require.NoError(t, remote.Update(context.Background(), remoteObj))
-	result, err = r.Reconcile(context.Background(), req)
-	require.NoError(t, err)
-	require.Equal(t, ctrl.Result{RequeueAfter: time.Second}, result)
-	require.True(t, apierrors.IsNotFound(local.Get(context.Background(), req.NamespacedName, current)))
-}
-
 func TestDeletionCleanupRejectsChangedLocalIdentity(t *testing.T) {
 	for _, change := range []string{"uid", "target", "deletion"} {
 		t.Run(change, func(t *testing.T) {

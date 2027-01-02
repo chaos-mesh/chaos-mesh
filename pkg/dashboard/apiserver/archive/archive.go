@@ -25,7 +25,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -66,7 +65,7 @@ func Register(r *gin.RouterGroup, s *Service) {
 	archives := r.Group("/archives")
 	authenticate := u.AuthenticateRecordRead(s.conf)
 	archives.GET("/:uid", authenticate, s.get)
-	archives.DELETE("/:uid", s.delete)
+	archives.DELETE("/:uid", authenticate, s.delete)
 
 	deletes := archives.Group("", func(c *gin.Context) {
 		u.AuthMiddleware(c, s.conf)
@@ -151,37 +150,16 @@ func (s *Service) experimentForDelete(c *gin.Context) *core.Experiment {
 		return nil
 	}
 	ctx := c.Request.Context()
-	// A successful review authenticates the token even if the caller lacks
-	// cluster-wide access. Reuse the decision only for the exact namespace.
-	ns := c.Query("namespace")
-	if ns == "" && !s.conf.ClusterScoped {
-		ns = s.conf.TargetNamespace
-	}
-	var allowed bool
-	if s.conf.SecurityMode {
-		allowed, err = u.ReviewNamespaceAccess(ctx, client, ns, "patch")
-		if apierrors.IsUnauthorized(err) {
-			u.SetAPIError(c, u.ErrBadRequest.New("invalid token"))
-			return nil
-		}
-		if err != nil {
-			u.SetAPImachineryError(c, err)
-			return nil
-		}
-	}
-
 	exp, err := s.experimentStore.FindByUID(ctx, c.Param("uid"))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return nil
 	}
 	if err == nil && s.inExperimentScope(c, exp) {
-		if !s.conf.SecurityMode || ns != exp.Namespace {
-			allowed, err = u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "patch")
-			if err != nil {
-				u.SetAPImachineryError(c, err)
-				return nil
-			}
+		allowed, err := u.ReviewNamespaceAccess(ctx, client, exp.Namespace, "patch")
+		if err != nil {
+			u.SetAPImachineryError(c, err)
+			return nil
 		}
 		if allowed {
 			return exp
@@ -406,10 +384,7 @@ func (s *Service) detailSchedule(c *gin.Context) {
 		return
 	}
 
-	if !u.CanGetRecord(c, s.conf, exp.Namespace, v1alpha1.KindSchedule, exp.Name) {
-		if !c.IsAborted() {
-			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
-		}
+	if !u.AuthorizeRecordRead(c, s.conf, exp.Namespace, v1alpha1.KindSchedule, exp.Name, "the archived schedule is not found") {
 		return
 	}
 	sch := &v1alpha1.Schedule{}
@@ -599,10 +574,7 @@ func (s *Service) detailWorkflow(c *gin.Context) {
 		return
 	}
 
-	if !u.CanGetRecord(c, s.conf, meta.Namespace, v1alpha1.KindWorkflow, meta.Name) {
-		if !c.IsAborted() {
-			u.SetAPIError(c, u.ErrNotFound.New("the archived workflow is not found"))
-		}
+	if !u.AuthorizeRecordRead(c, s.conf, meta.Namespace, v1alpha1.KindWorkflow, meta.Name, "the archived workflow is not found") {
 		return
 	}
 	workflow := &v1alpha1.Workflow{}

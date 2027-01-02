@@ -12,28 +12,38 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
         {
           field: 'number',
           label: 'buffer',
-          value: 0,
+          value: '',
           helperText: 'Buffer is the maximum amount of bytes that tokens can be available for instantaneously.',
+          required: true,
+          minimum: 1,
+          format: 'int32',
         },
         {
           field: 'number',
           label: 'limit',
-          value: 0,
+          value: '',
           helperText: 'Limit is the number of bytes that can be queued waiting for tokens to become available.',
+          required: true,
+          minimum: 1,
+          format: 'int32',
         },
         {
           field: 'number',
           label: 'minburst',
-          value: 0,
+          value: '',
           helperText:
             'Optional. Minburst specifies the size of the peakrate bucket. For perfect accuracy, should be set to the MTU of the interface.  If a peakrate is needed, but some burstiness is acceptable, this size can be raised. A 3000 byte minburst allows around 3mbit/s of peakrate, given 1000 byte packets.',
+          minimum: 0,
+          format: 'int32',
         },
         {
           field: 'number',
           label: 'peakrate',
-          value: 0,
+          value: '',
           helperText:
             'Optional. Peakrate is the maximum depletion rate of the bucket. The peakrate does not need to be set, it is only necessary if perfect millisecond timescale shaping is required.',
+          minimum: 0,
+          format: 'int64',
         },
         {
           field: 'text',
@@ -41,6 +51,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
           value: '',
           helperText:
             'Rate is the speed knob. Allows bit, kbit, mbit, gbit, tbit, bps, kbps, mbps, gbps, tbps unit. bps means bytes per second.',
+          required: true,
         },
       ],
       when: "action=='bandwidth'",
@@ -60,6 +71,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
           label: 'corrupt',
           value: '',
           helperText: '',
+          required: true,
         },
       ],
       when: "action=='corrupt'",
@@ -79,12 +91,15 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
           label: 'jitter',
           value: '',
           helperText: 'Optional.',
+          pattern: '^[0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h)$',
         },
         {
           field: 'text',
           label: 'latency',
           value: '',
           helperText: '',
+          required: true,
+          pattern: '^[0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h)$',
         },
         {
           field: 'ref',
@@ -99,14 +114,16 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
             {
               field: 'number',
               label: 'gap',
-              value: 0,
+              value: '',
               helperText: '',
+              required: true,
             },
             {
               field: 'text',
               label: 'reorder',
               value: '',
               helperText: '',
+              required: true,
             },
           ],
         },
@@ -122,9 +139,10 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
     {
       field: 'select',
       label: 'direction',
-      value: '',
+      value: 'to',
       items: ['to', 'from', 'both'],
       helperText: 'Optional. Direction represents the direction, this applies on netem and network partition action',
+      serverDefault: 'to',
     },
     {
       field: 'ref',
@@ -141,6 +159,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
           label: 'duplicate',
           value: '',
           helperText: '',
+          required: true,
         },
       ],
       when: "action=='duplicate'",
@@ -166,6 +185,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
           label: 'loss',
           value: '',
           helperText: '',
+          required: true,
         },
       ],
       when: "action=='loss'",
@@ -178,6 +198,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
       helperText:
         'Optional. PartitionBehavior defines how matched packets are handled for the partition action. "drop" silently discards packets, while "reject" resets TCP connections and rejects remaining traffic with the platform-default response.',
       when: "action=='partition'",
+      serverDefault: 'drop',
     },
     {
       field: 'text',
@@ -196,6 +217,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
           items: ['one', 'all', 'fixed', 'fixed-percent', 'random-max-percent'],
           helperText:
             'Mode defines the mode to run chaos action. Supported mode: one / all / fixed / fixed-percent / random-max-percent',
+          required: true,
         },
         {
           field: 'ref',
@@ -256,6 +278,7 @@ export const actions = ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'parti
                 'Optional. Pods is a map of string keys and a set values that used to select pods. The key defines the namespace which pods belong, and the each values is a set of pod names.',
             },
           ],
+          required: true,
         },
         {
           field: 'text',

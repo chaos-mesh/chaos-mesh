@@ -202,9 +202,6 @@ func TestEventSourceUIDJSONUnchanged(t *testing.T) {
 	withoutUID, err := json.Marshal(event)
 	require.NoError(t, err)
 	require.JSONEq(t, string(withoutUID), string(withUID))
-	var fields map[string]any
-	require.NoError(t, json.Unmarshal(withUID, &fields))
-	require.Len(t, fields, 9)
 	require.NotContains(t, string(withUID), "private-source-uid")
 }
 

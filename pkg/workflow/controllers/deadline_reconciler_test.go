@@ -17,10 +17,11 @@ package controllers
 
 import (
 	"context"
-	"fmt"
 	"strings"
+	"testing"
 	"time"
 
+	"github.com/go-logr/logr"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
@@ -29,35 +30,109 @@ import (
 	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/pointer"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 )
+
+func TestDeadlineReconcilerCorrectsPrematureDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		reason     string
+		wantStatus corev1.ConditionStatus
+		wantReason string
+	}{
+		{v1alpha1.NodeDeadlineExceed, corev1.ConditionFalse, v1alpha1.NodeDeadlineNotExceed},
+		{v1alpha1.ParentNodeDeadlineExceed, corev1.ConditionTrue, v1alpha1.ParentNodeDeadlineExceed},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			g := NewWithT(t)
+			ctx := t.Context()
+			deadline := metav1.NewTime(time.Now().Add(time.Hour))
+			node := &v1alpha1.WorkflowNode{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "pod-chaos"},
+				Spec:       v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypePodChaos, Deadline: &deadline},
+			}
+			SetCondition(&node.Status, v1alpha1.WorkflowNodeCondition{
+				Type: v1alpha1.ConditionDeadlineExceed, Status: corev1.ConditionTrue, Reason: tc.reason,
+			})
+			kube := workflowUnitClient(t, node)
+
+			// #2120: the deadline condition becomes visible only on the re-read before the status update.
+			firstRead := true
+			c := interceptor.NewClient(kube, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if err := c.Get(ctx, key, obj, opts...); err != nil {
+						return err
+					}
+					if firstRead {
+						firstRead = false
+						obj.(*v1alpha1.WorkflowNode).Status.Conditions = nil
+					}
+					return nil
+				},
+			})
+			r := NewDeadlineReconciler(c, recorder.NewDebugRecorder(), logr.Discard())
+			req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(node)}
+			result, err := r.Reconcile(ctx, req)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(result.RequeueAfter).To(BeNumerically(">", 0))
+			g.Expect(kube.Get(ctx, req.NamespacedName, node)).To(Succeed())
+			g.Expect(GetCondition(node.Status, v1alpha1.ConditionDeadlineExceed)).To(Equal(&v1alpha1.WorkflowNodeCondition{
+				Type: v1alpha1.ConditionDeadlineExceed, Status: tc.wantStatus, Reason: tc.wantReason,
+			}))
+
+			// Move the deadline into the past to exercise the next reconciliation without sleeping.
+			past := metav1.NewTime(time.Now().Add(-time.Hour))
+			node.Spec.Deadline = &past
+			g.Expect(kube.Update(ctx, node)).To(Succeed())
+			_, err = r.Reconcile(ctx, req)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(kube.Get(ctx, req.NamespacedName, node)).To(Succeed())
+			g.Expect(GetCondition(node.Status, v1alpha1.ConditionDeadlineExceed)).To(Equal(&v1alpha1.WorkflowNodeCondition{
+				Type: v1alpha1.ConditionDeadlineExceed, Status: corev1.ConditionTrue, Reason: tc.reason,
+			}))
+		})
+	}
+}
+
+func waitForWorkflowNode(ctx context.Context, ns, prefix string, timeout time.Duration) client.ObjectKey {
+	GinkgoHelper()
+	var key client.ObjectKey
+	Eventually(func(g Gomega) {
+		var nodes v1alpha1.WorkflowNodeList
+		g.Expect(kubeClient.List(ctx, &nodes, client.InNamespace(ns))).To(Succeed())
+		for _, node := range nodes.Items {
+			if strings.HasPrefix(node.Name, prefix) {
+				key = client.ObjectKeyFromObject(&node)
+				break
+			}
+		}
+		g.Expect(key.Name).NotTo(BeEmpty())
+	}, timeout, 200*time.Millisecond).Should(Succeed(), "waiting for node %s in %s", prefix, ns)
+	return key
+}
+
+func waitForDeadlineExceeded(ctx context.Context, key client.ObjectKey, reason string, timeout time.Duration) *v1alpha1.WorkflowNode {
+	GinkgoHelper()
+	var node v1alpha1.WorkflowNode
+	Eventually(func(g Gomega) {
+		g.Expect(kubeClient.Get(ctx, key, &node)).To(Succeed())
+		condition := GetCondition(node.Status, v1alpha1.ConditionDeadlineExceed)
+		g.Expect(condition).NotTo(BeNil())
+		g.Expect(condition.Status).To(Equal(corev1.ConditionTrue))
+		g.Expect(condition.Reason).To(Equal(reason))
+	}, timeout, 200*time.Millisecond).Should(Succeed(), "waiting for deadline on %s", key)
+	return &node
+}
 
 // integration tests
 var _ = Describe("Workflow", func() {
-	var ns string
-	BeforeEach(func() {
-		ctx := context.TODO()
-		newNs := corev1.Namespace{
-			GenerateName: "chaos-mesh-",
-			Spec:         corev1.NamespaceSpec{},
-		}
-		Expect(kubeClient.Create(ctx, &newNs)).To(Succeed())
-		ns = newNs.Name
-		By(fmt.Sprintf("create new namespace %s", ns))
-	})
-
-	AfterEach(func() {
-		ctx := context.TODO()
-		nsToDelete := corev1.Namespace{}
-		Expect(kubeClient.Get(ctx, types.NamespacedName{Name: ns}, &nsToDelete)).To(Succeed())
-		Expect(kubeClient.Delete(ctx, &nsToDelete)).To(Succeed())
-		By(fmt.Sprintf("cleanup namespace %s", ns))
-	})
-
 	Context("with deadline", func() {
 		Context("on suspend", func() {
 			It("should do nothing except waiting", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				now := time.Now()
 				duration := 5 * time.Second
@@ -97,6 +172,7 @@ var _ = Describe("Workflow", func() {
 
 		Context("on chaos node with chaos", func() {
 			It("should delete chaos as soon as deadline exceed", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				now := time.Now()
 				duration := 5 * time.Second
@@ -107,7 +183,7 @@ var _ = Describe("Workflow", func() {
 				deadline := metav1.NewTime(now.Add(duration))
 				node := v1alpha1.WorkflowNode{
 					Namespace:    ns,
-					GenerateName: "pod-chaos-",
+					GenerateName: "chaos-node-with-chaos-",
 					Spec: v1alpha1.WorkflowNodeSpec{
 						WorkflowName: "",
 						Type:         v1alpha1.TypePodChaos,
@@ -133,21 +209,21 @@ var _ = Describe("Workflow", func() {
 				Expect(kubeClient.Create(ctx, &node)).To(Succeed())
 
 				By("assert that pod chaos CR is created")
-				Eventually(func() bool {
-					updatedNode := v1alpha1.WorkflowNode{}
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: node.Name}, &updatedNode)).To(Succeed())
-					if !ConditionEqualsTo(updatedNode.Status, v1alpha1.ConditionChaosInjected, corev1.ConditionTrue) {
-						return false
-					}
-					chaos := v1alpha1.PodChaos{}
-					err := kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: updatedNode.Status.ChaosResource.Name}, &chaos)
-					return err == nil
-				}, toleratedJitter, time.Second).Should(BeTrue())
+				Eventually(func(g Gomega) {
+					var updatedNode v1alpha1.WorkflowNode
+					g.Expect(kubeClient.Get(ctx, client.ObjectKeyFromObject(&node), &updatedNode)).To(Succeed())
+					g.Expect(ConditionEqualsTo(updatedNode.Status, v1alpha1.ConditionChaosInjected, corev1.ConditionTrue)).To(BeTrue())
+					g.Expect(updatedNode.Status.ChaosResource).NotTo(BeNil())
+					var chaos v1alpha1.PodChaos
+					key := client.ObjectKey{Namespace: ns, Name: updatedNode.Status.ChaosResource.Name}
+					g.Expect(kubeClient.Get(ctx, key, &chaos)).To(Succeed())
+					g.Expect(chaos.Name).To(HavePrefix(node.GenerateName))
+				}, toleratedJitter, time.Second).Should(Succeed())
 
 				By("assert that pod chaos should be purged")
 				Eventually(func() bool {
 					podChaosList := v1alpha1.PodChaosList{}
-					Expect(kubeClient.List(ctx, &podChaosList, &client.ListOptions{Namespace: ns})).To(Succeed())
+					Expect(kubeClient.List(ctx, &podChaosList, client.InNamespace(ns))).To(Succeed())
 					return len(podChaosList.Items) == 0
 				}, duration+toleratedJitter, time.Second).Should(BeTrue())
 			})
@@ -155,17 +231,18 @@ var _ = Describe("Workflow", func() {
 
 		Context("on chaos node with schedule", func() {
 			It("should delete schedule as soon as deadline exceed", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				now := time.Now()
 				duration := 5 * time.Second
 				toleratedJitter := 3 * time.Second
 
-				By("create simple chaos node with pod chaos")
+				By("create simple chaos node with schedule")
 				startTime := metav1.NewTime(now)
 				deadline := metav1.NewTime(now.Add(duration))
 				node := v1alpha1.WorkflowNode{
 					Namespace:    ns,
-					GenerateName: "pod-chaos-",
+					GenerateName: "chaos-node-schedule-",
 					Spec: v1alpha1.WorkflowNodeSpec{
 						WorkflowName: "",
 						Type:         v1alpha1.TypeSchedule,
@@ -196,21 +273,21 @@ var _ = Describe("Workflow", func() {
 				Expect(kubeClient.Create(ctx, &node)).To(Succeed())
 
 				By("assert that schedule CR is created")
-				Eventually(func() bool {
-					updatedNode := v1alpha1.WorkflowNode{}
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: node.Name}, &updatedNode)).To(Succeed())
-					if !ConditionEqualsTo(updatedNode.Status, v1alpha1.ConditionChaosInjected, corev1.ConditionTrue) {
-						return false
-					}
-					schedule := v1alpha1.Schedule{}
-					err := kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: updatedNode.Status.ChaosResource.Name}, &schedule)
-					return err == nil
-				}, toleratedJitter, time.Second).Should(BeTrue())
+				Eventually(func(g Gomega) {
+					var updatedNode v1alpha1.WorkflowNode
+					g.Expect(kubeClient.Get(ctx, client.ObjectKeyFromObject(&node), &updatedNode)).To(Succeed())
+					g.Expect(ConditionEqualsTo(updatedNode.Status, v1alpha1.ConditionChaosInjected, corev1.ConditionTrue)).To(BeTrue())
+					g.Expect(updatedNode.Status.ChaosResource).NotTo(BeNil())
+					var schedule v1alpha1.Schedule
+					key := client.ObjectKey{Namespace: ns, Name: updatedNode.Status.ChaosResource.Name}
+					g.Expect(kubeClient.Get(ctx, key, &schedule)).To(Succeed())
+					g.Expect(schedule.Name).To(HavePrefix(node.GenerateName))
+				}, toleratedJitter, time.Second).Should(Succeed())
 
 				By("assert that schedule should be purged")
 				Eventually(func() bool {
 					scheduleList := v1alpha1.ScheduleList{}
-					Expect(kubeClient.List(ctx, &scheduleList, &client.ListOptions{Namespace: ns})).To(Succeed())
+					Expect(kubeClient.List(ctx, &scheduleList, client.InNamespace(ns))).To(Succeed())
 					return len(scheduleList.Items) == 0
 				}, duration+toleratedJitter, time.Second).Should(BeTrue())
 			})
@@ -218,6 +295,7 @@ var _ = Describe("Workflow", func() {
 
 		Context("on serial", func() {
 			It("should shutdown all children of serial", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				serialDuration := 3 * time.Second
 				durationOfSubTask1 := time.Second
@@ -262,69 +340,16 @@ var _ = Describe("Workflow", func() {
 				Expect(kubeClient.Create(ctx, &workflow)).To(Succeed())
 
 				By("task 1 should be created")
-				task1Name := ""
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "serial-task-1") {
-							task1Name = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-
-				Expect(task1Name).NotTo(BeEmpty())
+				task1 := waitForWorkflowNode(ctx, ns, "serial-task-1", toleratedJitter)
 
 				By("task 1 will be DeadlineExceed by itself")
-				Eventually(func() bool {
-					taskNode1 := v1alpha1.WorkflowNode{}
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: task1Name}, &taskNode1)).To(Succeed())
-					condition := GetCondition(taskNode1.Status, v1alpha1.ConditionDeadlineExceed)
-					if condition == nil {
-						return false
-					}
-					if condition.Status != corev1.ConditionTrue {
-						return false
-					}
-					if condition.Reason != v1alpha1.NodeDeadlineExceed {
-						return false
-					}
-					return true
-				}, durationOfSubTask1+toleratedJitter, 200*time.Millisecond).Should(BeTrue())
+				waitForDeadlineExceeded(ctx, task1, v1alpha1.NodeDeadlineExceed, durationOfSubTask1+toleratedJitter)
 
 				By("task 2 should be created")
-				task2Name := ""
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "serial-task-2") {
-							task2Name = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-				Expect(task2Name).NotTo(BeEmpty())
+				task2 := waitForWorkflowNode(ctx, ns, "serial-task-2", toleratedJitter)
 
 				By("task 2 should be DeadlineExceed by parent")
-				taskNode2 := v1alpha1.WorkflowNode{}
-				Eventually(func() bool {
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: task2Name}, &taskNode2)).To(Succeed())
-					condition := GetCondition(taskNode2.Status, v1alpha1.ConditionDeadlineExceed)
-					if condition == nil {
-						return false
-					}
-					if condition.Status != corev1.ConditionTrue {
-						return false
-					}
-					if condition.Reason != v1alpha1.ParentNodeDeadlineExceed {
-						return false
-					}
-					return true
-				}, durationOfSubTask1+toleratedJitter, 200*time.Millisecond).Should(BeTrue())
+				taskNode2 := waitForDeadlineExceeded(ctx, task2, v1alpha1.ParentNodeDeadlineExceed, durationOfSubTask1+toleratedJitter)
 
 				By("entry serial should also be DeadlineExceed by itself")
 				entryNode := v1alpha1.WorkflowNode{}
@@ -340,7 +365,7 @@ var _ = Describe("Workflow", func() {
 				Consistently(
 					func() bool {
 						workflowNodes := v1alpha1.WorkflowNodeList{}
-						Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
+						Expect(kubeClient.List(ctx, &workflowNodes, client.InNamespace(ns))).To(Succeed())
 						for _, item := range workflowNodes.Items {
 							if strings.HasPrefix(item.Name, "serial-task-3") {
 								return false
@@ -354,6 +379,7 @@ var _ = Describe("Workflow", func() {
 
 		Context("on parallel", func() {
 			It("should shutdown all children of parallel", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				parallelDuration := 3 * time.Second
 				durationOfSubTask1 := time.Second
@@ -395,83 +421,19 @@ var _ = Describe("Workflow", func() {
 				By("create workflow with parallel entry")
 				Expect(kubeClient.Create(ctx, &workflow)).To(Succeed())
 
-				By("task 1,task 2,task 3 should be created")
-				task1Name := ""
-				task2Name := ""
-				task3Name := ""
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "parallel-task-1") {
-							task1Name = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "parallel-task-2") {
-							task2Name = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "parallel-task-3") {
-							task3Name = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-
-				Expect(task1Name).NotTo(BeEmpty())
-				Expect(task2Name).NotTo(BeEmpty())
-				Expect(task3Name).NotTo(BeEmpty())
+				By("all three tasks should be created")
+				task1 := waitForWorkflowNode(ctx, ns, "parallel-task-1", toleratedJitter)
+				task2 := waitForWorkflowNode(ctx, ns, "parallel-task-2", toleratedJitter)
+				task3 := waitForWorkflowNode(ctx, ns, "parallel-task-3", toleratedJitter)
 
 				By("task 1 should be DeadlineExceed by itself")
-				Eventually(func() bool {
-					taskNode := v1alpha1.WorkflowNode{}
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: task1Name}, &taskNode)).To(Succeed())
-					condition := GetCondition(taskNode.Status, v1alpha1.ConditionDeadlineExceed)
-					if condition == nil {
-						return false
-					}
-					if condition.Status != corev1.ConditionTrue {
-						return false
-					}
-					if condition.Reason != v1alpha1.NodeDeadlineExceed {
-						return false
-					}
-					return true
-				}, durationOfSubTask1+toleratedJitter, 200*time.Millisecond).Should(BeTrue())
+				waitForDeadlineExceeded(ctx, task1, v1alpha1.NodeDeadlineExceed, durationOfSubTask1+toleratedJitter)
 
 				By("task 2 and task 3 should be DeadlineExceed by parent")
-				for _, nodeName := range []string{task2Name, task3Name} {
-					Eventually(func() bool {
-						taskNode := v1alpha1.WorkflowNode{}
-						Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: nodeName}, &taskNode)).To(Succeed())
-						condition := GetCondition(taskNode.Status, v1alpha1.ConditionDeadlineExceed)
-						if condition == nil {
-							return false
-						}
-						if condition.Status != corev1.ConditionTrue {
-							return false
-						}
-						if condition.Reason != v1alpha1.ParentNodeDeadlineExceed {
-							return false
-						}
-						return true
-					}, parallelDuration+toleratedJitter, 200*time.Millisecond).Should(BeTrue())
+				for _, task := range []client.ObjectKey{task2, task3} {
+					waitForDeadlineExceeded(ctx, task, v1alpha1.ParentNodeDeadlineExceed, parallelDuration+toleratedJitter)
 				}
+
 				By("entry parallel should also be DeadlineExceed by itself")
 				updateWorkflow := v1alpha1.Workflow{}
 				Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: workflow.Name}, &updateWorkflow)).To(Succeed())
@@ -489,6 +451,7 @@ var _ = Describe("Workflow", func() {
 
 		Context("nested serial or parallel", func() {
 			It("should shutdown children recursively", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				parallelDuration := 3 * time.Second
 				durationOfSuspend := 10 * time.Second
@@ -530,65 +493,14 @@ var _ = Describe("Workflow", func() {
 				By("create workflow with parallel entry")
 				Expect(kubeClient.Create(ctx, &workflow)).To(Succeed())
 
-				By("all the node should be created")
-				parallelLevel1NodeName := ""
-				parallelLevel2NodeName := ""
-				suspendTaskNodeName := ""
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "parallel-level-1") {
-							parallelLevel1NodeName = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "parallel-level-2") {
-							parallelLevel2NodeName = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-				Eventually(func() bool {
-					workflowNodes := v1alpha1.WorkflowNodeList{}
-					Expect(kubeClient.List(ctx, &workflowNodes)).To(Succeed())
-					for _, item := range workflowNodes.Items {
-						if strings.HasPrefix(item.Name, "suspend-task") {
-							suspendTaskNodeName = item.Name
-							return true
-						}
-					}
-					return false
-				}, toleratedJitter, 200*time.Millisecond).Should(BeTrue())
-
-				Expect(parallelLevel1NodeName).NotTo(BeEmpty())
-				Expect(parallelLevel2NodeName).NotTo(BeEmpty())
-				Expect(suspendTaskNodeName).NotTo(BeEmpty())
+				By("all the nodes should be created")
+				level1 := waitForWorkflowNode(ctx, ns, "parallel-level-1", toleratedJitter)
+				level2 := waitForWorkflowNode(ctx, ns, "parallel-level-2", toleratedJitter)
+				suspend := waitForWorkflowNode(ctx, ns, "suspend-task", toleratedJitter)
 
 				By("parallel level 1, parallel level 2 and suspend task should be DeadlineExceed by parent")
-				for _, nodeName := range []string{parallelLevel1NodeName, parallelLevel2NodeName, suspendTaskNodeName} {
-					Eventually(func() bool {
-						taskNode := v1alpha1.WorkflowNode{}
-						Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: nodeName}, &taskNode)).To(Succeed())
-						condition := GetCondition(taskNode.Status, v1alpha1.ConditionDeadlineExceed)
-						if condition == nil {
-							return false
-						}
-						if condition.Status != corev1.ConditionTrue {
-							return false
-						}
-						if condition.Reason != v1alpha1.ParentNodeDeadlineExceed {
-							return false
-						}
-						return true
-					}, parallelDuration+toleratedJitter, 200*time.Millisecond).Should(BeTrue())
+				for _, task := range []client.ObjectKey{level1, level2, suspend} {
+					waitForDeadlineExceeded(ctx, task, v1alpha1.ParentNodeDeadlineExceed, parallelDuration+toleratedJitter)
 				}
 
 				By("entry parallel should also be DeadlineExceed by itself")
@@ -609,6 +521,7 @@ var _ = Describe("Workflow", func() {
 
 		Context("if this node is already in DeadlineExceed because of ParentNodeDeadlineExceed", func() {
 			It("should omit the next coming deadline", func() {
+				ns := newWorkflowNamespace()
 				ctx := context.TODO()
 				now := time.Now()
 				duration := 5 * time.Second
@@ -680,94 +593,6 @@ var _ = Describe("Workflow", func() {
 						return false
 					}
 					if condition.Reason != v1alpha1.ParentNodeDeadlineExceed {
-						return false
-					}
-					return true
-				},
-					duration+toleratedJitter, time.Second,
-				).Should(BeTrue())
-			})
-
-			It("should NOT omit the next coming deadline otherwise", func() {
-				ctx := context.TODO()
-				now := time.Now()
-				duration := 5 * time.Second
-				toleratedJitter := 3 * time.Second
-
-				startTime := metav1.NewTime(now)
-				deadline := metav1.NewTime(now.Add(duration))
-
-				By("create one empty podchaos workflow node, with deadline: 3s")
-				node := v1alpha1.WorkflowNode{
-					Namespace:    ns,
-					GenerateName: "pod-chaos-",
-					Spec: v1alpha1.WorkflowNodeSpec{
-						WorkflowName: "",
-						Type:         v1alpha1.TypePodChaos,
-						StartTime:    &startTime,
-						Deadline:     &deadline,
-						EmbedChaos: &v1alpha1.EmbedChaos{
-							PodChaos: &v1alpha1.PodChaosSpec{
-								Selector: v1alpha1.PodSelectorSpec{
-									GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-										Namespaces: []string{ns},
-										LabelSelectors: map[string]string{
-											"app": "not-actually-exist",
-										},
-									},
-								},
-								Mode:           v1alpha1.AllMode,
-								ContainerNames: nil,
-								Action:         v1alpha1.PodKillAction,
-							},
-						},
-					},
-					Status: v1alpha1.WorkflowNodeStatus{},
-				}
-				Expect(kubeClient.Create(ctx, &node)).To(Succeed())
-				By("manually set condition ConditionDeadlineExceed to true, but NOT caused by v1alpha1.ParentNodeDeadlineExceed")
-				updateError := retry.RetryOnConflict(retry.DefaultRetry, func() error {
-					deadlineExceedNode := v1alpha1.WorkflowNode{}
-
-					err := kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: node.Name}, &deadlineExceedNode)
-					if err != nil {
-						return err
-					}
-					deadlineExceedNode.Status.Conditions = []v1alpha1.WorkflowNodeCondition{
-						{
-							Type:   v1alpha1.ConditionDeadlineExceed,
-							Status: corev1.ConditionTrue,
-							Reason: v1alpha1.NodeDeadlineExceed,
-						},
-					}
-					err = kubeClient.Status().Update(ctx, &deadlineExceedNode)
-					if err != nil {
-						return err
-					}
-					return nil
-				})
-				Expect(updateError).To(BeNil())
-				By("condition ConditionDeadlineExceed should be corrected soon")
-				Eventually(func() bool {
-					updatedNode := v1alpha1.WorkflowNode{}
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: node.Name}, &updatedNode)).To(Succeed())
-					return ConditionEqualsTo(updatedNode.Status, v1alpha1.ConditionDeadlineExceed, corev1.ConditionFalse)
-				},
-					toleratedJitter,
-					time.Second)
-				By("after 5 seconds, the condition ConditionDeadlineExceed should not be modified, caused by NodeDeadlineExceed itself")
-				Eventually(func() bool {
-					updatedNode := v1alpha1.WorkflowNode{}
-					Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: node.Name}, &updatedNode)).To(Succeed())
-
-					condition := GetCondition(updatedNode.Status, v1alpha1.ConditionDeadlineExceed)
-					if condition == nil {
-						return false
-					}
-					if condition.Status != corev1.ConditionTrue {
-						return false
-					}
-					if condition.Reason != v1alpha1.NodeDeadlineExceed {
 						return false
 					}
 					return true

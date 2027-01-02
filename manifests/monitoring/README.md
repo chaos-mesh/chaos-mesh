@@ -1,18 +1,19 @@
 # Monitoring Chaos Mesh
 
-Most of Chaos Mesh components has some built-in metrics collectors/exporters for monitoring with [Prometheus](https://prometheus.io/).
+Chaos Mesh components expose built-in metrics for monitoring with [Prometheus](https://prometheus.io/).
 
 ## Configure with Prometheus Operator
 
-With Prometheus Operator, we could easily monitoring Kubernetes Concepts like Service, Pod, etc with CRD.
+With Prometheus Operator, you can monitor Chaos Mesh components using `ServiceMonitor` CRDs.
 
-We provide several `ServiceMonitor` examples under directory `prometheus-operator`, you could build your own monitoring rules with them as references.
+If you install Chaos Mesh with Helm, you can enable built-in `ServiceMonitor` rendering directly via `serviceMonitor.enabled=true` (see [helm/chaos-mesh/README.md](../../helm/chaos-mesh/README.md#prometheus-operator-servicemonitors)). For standalone manifests, reference examples are provided under `prometheus-operator/`.
 
 ## Configure with Prometheus Kubernetes Service Discovery
 
-There are several commonly used annotations, such as `prometheus.io/scrape` and `prometheus.io/path`, that you can add to Chaos Mesh components to configure Prometheus Kubernetes service discovery.
+Chaos Mesh Services include `prometheus.io/scrape` annotations for annotation-based Prometheus Kubernetes service discovery.
 
-We provide a configuration example under directory `prometheus-kubernetes-service-discovery`.
+A configuration example is provided under `prometheus-kubernetes-service-discovery/`.
+
 ## Setup Grafana Dashboard
 
 There are several Grafana Dashboards available for monitoring Chaos Mesh components:

@@ -16,34 +16,22 @@
 package podnetworkchaos
 
 import (
-	"context"
 	"testing"
 
 	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/types"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/cmd/chaos-controller-manager/provider"
-	"github.com/chaos-mesh/chaos-mesh/controllers/test"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
-	"github.com/chaos-mesh/chaos-mesh/pkg/testutils"
 )
-
-func setHostNetwork(objs []runtime.Object) {
-	for _, obj := range objs {
-		if pod, ok := obj.(*v1.Pod); ok {
-			pod.Spec.HostNetwork = true
-		}
-	}
-}
 
 func TestBuildIptablesChain(t *testing.T) {
 	tests := []struct {
@@ -139,87 +127,105 @@ func TestBuildIptablesChain(t *testing.T) {
 }
 
 func TestHostNetworkOption(t *testing.T) {
-	defer mock.With("MockChaosDaemonClient", &test.MockChaosDaemonClient{})()
-	RegisterTestingT(t)
-
-	testCases := []struct {
-		name                     string
-		enableHostNetworkTesting bool
-		errorEvaluation          func(err string)
-	}{
-		{
-			name:                     "host networking testing disabled (default)",
-			enableHostNetworkTesting: false,
-			errorEvaluation: func(err string) {
-				Expect(err).To(ContainSubstring("It's dangerous to inject network chaos on a pod"))
-			},
-		},
-		{
-			name:                     "host networking testing enabled",
-			enableHostNetworkTesting: true,
-			errorEvaluation: func(err string) {
-				Expect(err).To(Equal(""))
-			},
-		},
+	pod := &v1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Namespace: metav1.NamespaceDefault, Name: "p0"},
+		Spec:       v1.PodSpec{HostNetwork: true},
+		Status:     v1.PodStatus{ContainerStatuses: []v1.ContainerStatus{{ContainerID: "containerd://p0"}}},
+	}
+	req := ctrl.Request{Namespace: pod.Namespace, Name: pod.Name}
+	activeSpec := v1alpha1.PodNetworkChaosSpec{
+		Iptables: []v1alpha1.RawIptables{{Name: "OUTPUT/test", Direction: v1alpha1.Output}},
 	}
 
-	for _, testCase := range testCases {
+	for _, tt := range []struct {
+		name        string
+		allow       bool
+		spec        v1alpha1.PodNetworkChaosSpec
+		status      v1alpha1.PodNetworkChaosStatus
+		generation  int64
+		reconciles  int
+		wantMessage types.GomegaMatcher
+		wantCalls   []string
+	}{
+		{
+			name:        "disabled with rules",
+			allow:       false,
+			spec:        activeSpec,
+			generation:  1,
+			wantMessage: ContainSubstring("It's dangerous to inject network chaos on a pod"),
+		},
+		{
+			name:        "disabled with empty rules clears prior failure without calling daemon",
+			allow:       false,
+			status:      v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1, FailedMessage: "It's dangerous to inject network chaos on a pod(default/p0) with `hostNetwork`"},
+			generation:  2,
+			wantMessage: BeEmpty(),
+		},
+		{
+			name:        "disabled with empty rules before first reconcile succeeds without calling daemon",
+			allow:       false,
+			generation:  2,
+			wantMessage: BeEmpty(),
+		},
+		{
+			name:        "disabled with empty rules after prior successful apply retains failure across reconciles",
+			allow:       false,
+			status:      v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1},
+			generation:  2,
+			reconciles:  2,
+			wantMessage: ContainSubstring("cannot recover network chaos on a pod"),
+		},
+		{
+			name:        "enabled with rules",
+			allow:       true,
+			spec:        activeSpec,
+			generation:  1,
+			wantMessage: BeEmpty(),
+			wantCalls:   []string{"ipsets", "iptables", "tc"},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			daemon := &recordingNetworkClient{}
+			defer mock.With("MockChaosDaemonClient", daemon)()
+			chaos := &v1alpha1.PodNetworkChaos{
+				ObjectMeta: metav1.ObjectMeta{Namespace: pod.Namespace, Name: pod.Name, Generation: tt.generation},
+				Spec:       tt.spec,
+				Status:     tt.status,
+			}
+			fakeClient := fake.NewClientBuilder().
+				WithScheme(provider.NewScheme()).
+				WithObjects(pod, chaos).
+				WithStatusSubresource(chaos).
+				Build()
+			r := &Reconciler{
+				Client:                  fakeClient,
+				Recorder:                recorder.NewDebugRecorder(),
+				Log:                     zap.New(zap.UseDevMode(true)),
+				AllowHostNetworkTesting: tt.allow,
+			}
 
-		objs, _ := testutils.GenerateNPods("p", 1, testutils.PodArg{})
-
-		setHostNetwork(objs)
-
-		chaos := &v1alpha1.PodNetworkChaos{
-			Kind:       "PodNetworkChaos",
-			APIVersion: "v1",
-			Namespace:  metav1.NamespaceDefault,
-			Name:       "p0",
-			Generation: 1,
-			Spec:       v1alpha1.PodNetworkChaosSpec{},
-		}
-		objs = append(objs, chaos)
-
-		fakeClient := fake.NewClientBuilder().
-			WithScheme(provider.NewScheme()).
-			WithRuntimeObjects(objs...).
-			WithStatusSubresource(&v1alpha1.PodNetworkChaos{}).
-			Build()
-
-		recorder := recorder.NewDebugRecorder()
-		h := &Reconciler{
-			Client:                  fakeClient,
-			Recorder:                recorder,
-			Log:                     zap.New(zap.UseDevMode(true)),
-			AllowHostNetworkTesting: testCase.enableHostNetworkTesting,
-		}
-
-		_, err := h.Reconcile(
-			context.TODO(),
-			ctrl.Request{
-				Namespace: metav1.NamespaceDefault,
-				Name:      "p0",
-			})
-		Expect(err).To(BeNil())
-
-		fakeClient.Get(context.Background(), types.NamespacedName{
-			Namespace: metav1.NamespaceDefault,
-			Name:      "p0",
-		}, chaos)
-
-		testCase.errorEvaluation(chaos.Status.FailedMessage)
+			runs := max(tt.reconciles, 1)
+			for range runs {
+				_, err := r.Reconcile(t.Context(), req)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(fakeClient.Get(t.Context(), req.NamespacedName, chaos)).To(Succeed())
+				g.Expect(chaos.Status.ObservedGeneration).To(Equal(tt.generation))
+				g.Expect(chaos.Status.FailedMessage).To(tt.wantMessage)
+			}
+			if len(tt.wantCalls) == 0 {
+				g.Expect(daemon.calls).To(BeEmpty())
+			} else {
+				g.Expect(daemon.calls).To(Equal(tt.wantCalls))
+			}
+		})
 	}
 }
 
 func TestMergenetem(t *testing.T) {
 	t.Run("empty", func(t *testing.T) {
-		spec := v1alpha1.TcParameter{}
-		_, err := mergeNetem(spec)
-		if err == nil {
-			t.Errorf("expect invalid spec failed with message %s but got nil", invalidNetemSpecMsg)
-		}
-		if err != nil && err.Error() != invalidNetemSpecMsg {
-			t.Errorf("expect merge failed with message %s but got %v", invalidNetemSpecMsg, err)
-		}
+		_, err := mergeNetem(v1alpha1.TcParameter{})
+		NewWithT(t).Expect(err).To(HaveOccurred())
 	})
 
 	t.Run("delay loss rate", func(t *testing.T) {

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/containerd/errdefs"
 	dockerclient "github.com/moby/moby/client"
 	"github.com/pkg/errors"
 
@@ -35,6 +36,8 @@ const (
 	// ref: https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/dockershim/docker_service.go#L67-L75
 	containerKindLabel     = "io.kubernetes.docker.type"
 	containerKindContainer = "container"
+	containerKindSandbox   = "podsandbox"
+	podUIDLabel            = "io.kubernetes.pod.uid"
 )
 
 // ClientInterface represents the Client, it's used to simply unit test
@@ -67,12 +70,18 @@ func (c Client) GetPidFromContainerID(ctx context.Context, containerID string) (
 		return 0, err
 	}
 	container, err := c.client.ContainerInspect(ctx, id, dockerclient.ContainerInspectOptions{})
+	if errdefs.IsNotFound(err) {
+		return 0, fmt.Errorf("%w: %w", crerrors.ErrContainerNotFound, err)
+	}
 	if err != nil {
 		return 0, err
 	}
 
+	if container.Container.State == nil {
+		return 0, crerrors.ErrContainerNotRunning
+	}
 	if container.Container.State.Pid == 0 {
-		return 0, errors.Errorf("container is not running, status: %s", container.Container.State.Status)
+		return 0, fmt.Errorf("%w, status: %s", crerrors.ErrContainerNotRunning, container.Container.State.Status)
 	}
 
 	return uint32(container.Container.State.Pid), nil
@@ -123,9 +132,36 @@ func (c Client) GetLabelsFromContainerID(ctx context.Context, containerID string
 	return container.Container.Config.Labels, nil
 }
 
-// GetSandboxPidFromPodUID is not supported for Docker runtime.
-func (c Client) GetSandboxPidFromPodUID(_ context.Context, _ string) (uint32, error) {
-	return 0, crerrors.ErrNotSupported
+// GetSandboxPidFromPodUID returns the PID of a running Pod sandbox.
+func (c Client) GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error) {
+	result, err := c.client.ContainerList(ctx, dockerclient.ContainerListOptions{
+		All: false,
+		Filters: dockerclient.Filters{
+			"label": {
+				containerKindLabel + "=" + containerKindSandbox: true,
+				podUIDLabel + "=" + podUID:                      true,
+			},
+		},
+	})
+	if err != nil {
+		return 0, err
+	}
+	for _, item := range result.Items {
+		if item.Labels[containerKindLabel] != containerKindSandbox || item.Labels[podUIDLabel] != podUID {
+			continue
+		}
+		inspected, err := c.client.ContainerInspect(ctx, item.ID, dockerclient.ContainerInspectOptions{})
+		if errdefs.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if state := inspected.Container.State; state != nil && state.Pid > 0 {
+			return uint32(state.Pid), nil
+		}
+	}
+	return 0, crerrors.ErrSandboxNotFound
 }
 
 func New(host string, version string, client *http.Client, httpHeaders map[string]string) (*Client, error) {
