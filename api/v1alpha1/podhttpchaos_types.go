@@ -140,9 +140,11 @@ type PodHttpChaosPatchActions struct {
 // PodHttpChaosPatchBodyAction defines patch body action of HttpChaos.
 type PodHttpChaosPatchBodyAction struct {
 	// Type represents the patch type, only support `JSON` as [merge patch json](https://tools.ietf.org/html/rfc7396) currently.
+	// +kubebuilder:validation:Enum=JSON
 	Type string `json:"type"`
 
 	// Value is the patch contents.
+	// +ui:form:multiline
 	Value string `json:"value"`
 }
 
@@ -208,10 +210,10 @@ type PodHttpChaosTLS struct {
 // +kubebuilder:object:root=true
 // +genclient
 
+// PodHttpChaos is the Schema for the podhttpchaos API
 // +chaos-mesh:base
 // +chaos-mesh:webhook:enableUpdate
 // +kubebuilder:subresource:status
-// PodHttpChaos is the Schema for the podhttpchaos API
 type PodHttpChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

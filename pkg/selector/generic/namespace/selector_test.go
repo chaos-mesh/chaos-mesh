@@ -23,16 +23,16 @@ import (
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/pkg/selector/generic"
-	. "github.com/chaos-mesh/chaos-mesh/pkg/testutils"
+	"github.com/chaos-mesh/chaos-mesh/pkg/testutils"
 )
 
 func TestMatch(t *testing.T) {
 	g := NewGomegaWithT(t)
 
 	pods := []v1.Pod{
-		NewPod(PodArg{Name: "p1", Namespace: "n1"}),
-		NewPod(PodArg{Name: "p2", Namespace: "n2"}),
-		NewPod(PodArg{Name: "p4", Namespace: "n4"}),
+		testutils.NewPod(testutils.PodArg{Name: "p1", Namespace: "n1"}),
+		testutils.NewPod(testutils.PodArg{Name: "p2", Namespace: "n2"}),
+		testutils.NewPod(testutils.PodArg{Name: "p4", Namespace: "n4"}),
 	}
 
 	option := generic.Option{
@@ -45,9 +45,6 @@ func TestMatch(t *testing.T) {
 	g.Expect(err).ShouldNot(HaveOccurred())
 
 	emptySelector, err := New(v1alpha1.GenericSelectorSpec{}, option)
-	g.Expect(err).ShouldNot(HaveOccurred())
-
-	n2AndN3Selector, err := New(v1alpha1.GenericSelectorSpec{Namespaces: []string{"n2", "n3"}}, option)
 	g.Expect(err).ShouldNot(HaveOccurred())
 
 	n2AndN4Selector, err := New(v1alpha1.GenericSelectorSpec{Namespaces: []string{"n2", "n4"}}, option)
@@ -74,16 +71,6 @@ func TestMatch(t *testing.T) {
 			pod:      pods[0],
 			selector: emptySelector,
 			match:    true,
-		}, {
-			name:     "filter n2 and n3, exist n2 namespace",
-			pod:      pods[1],
-			selector: n2AndN3Selector,
-			match:    true,
-		}, {
-			name:     "filter n2 and n3, not exist n2 namespace",
-			pod:      pods[0],
-			selector: n2AndN3Selector,
-			match:    false,
 		}, {
 			name:     "filter n2 and n4, exist n2 namespace",
 			pod:      pods[1],

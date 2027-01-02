@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+// Package crclients creates container runtime clients for inspecting and killing Docker, containerd, and CRI-O containers.
 package crclients
 
 import (
@@ -53,6 +54,23 @@ type ContainerRuntimeInfoClient interface {
 	GetLabelsFromContainerID(ctx context.Context, containerID string) (map[string]string, error)
 	GetSandboxPidFromPodUID(ctx context.Context, podUID string) (uint32, error)
 }
+
+// SandboxNetNSClient is optionally implemented by runtimes that can resolve
+// a Pod's network namespace path without an infra container PID.
+type SandboxNetNSClient interface {
+	GetSandboxNetNSFromPodUID(ctx context.Context, podUID string) (string, error)
+}
+
+// SandboxIDClient is optionally implemented by runtimes that identify ready
+// sandboxes by ID when tracking Pod lifetime without an infra PID.
+type SandboxIDClient interface {
+	GetSandboxID(ctx context.Context, podUID string) (string, error)
+}
+
+var (
+	_ SandboxNetNSClient = (*crio.Client)(nil)
+	_ SandboxIDClient    = (*crio.Client)(nil)
+)
 
 // CreateContainerRuntimeInfoClient creates a container runtime information client.
 func CreateContainerRuntimeInfoClient(clientConfig *CrClientConfig) (ContainerRuntimeInfoClient, error) {

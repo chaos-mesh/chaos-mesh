@@ -102,6 +102,8 @@ const (
 )
 
 // NetworkChaosSpec defines the desired state of NetworkChaos
+// +kubebuilder:validation:XValidation:rule="self.action == 'partition' || !has(self.direction) || !(self.direction in ['from', 'both']) || !has(self.externalTargets)",message="external targets cannot be used with `from` and `both` direction in netem action yet"
+// +kubebuilder:validation:XValidation:rule="self.action == 'partition' || !has(self.direction) || !(self.direction in ['from', 'both']) || has(self.target)",message="`from` and `both` direction cannot be used when targets is empty in netem action"
 type NetworkChaosSpec struct {
 	PodSelector `json:",inline"`
 
@@ -114,6 +116,7 @@ type NetworkChaosSpec struct {
 	// PartitionBehavior defines how matched packets are handled for the partition
 	// action. "drop" silently discards packets, while "reject" resets TCP
 	// connections and rejects remaining traffic with the platform-default response.
+	// +ui:form:when=action=='partition'
 	// +optional
 	// +kubebuilder:validation:Enum=drop;reject
 	// +kubebuilder:default=drop
@@ -133,6 +136,7 @@ type NetworkChaosSpec struct {
 	// +optional
 	// +kubebuilder:validation:Enum=to;from;both
 	// +kubebuilder:default=to
+	// +ui:form:default=to
 	Direction Direction `json:"direction,omitempty"`
 
 	// Target represents network target, this applies on netem and network partition action
@@ -234,8 +238,8 @@ type RateSpec struct {
 	Rate string `json:"rate" webhook:"Rate"`
 }
 
-func (obj *NetworkChaos) GetSelectorSpecs() map[string]interface{} {
-	selectors := map[string]interface{}{
+func (obj *NetworkChaos) GetSelectorSpecs() map[string]any {
+	selectors := map[string]any{
 		".": &obj.Spec.PodSelector,
 	}
 	if obj.Spec.Target != nil {
@@ -244,6 +248,6 @@ func (obj *NetworkChaos) GetSelectorSpecs() map[string]interface{} {
 	return selectors
 }
 
-func (obj *NetworkChaos) GetCustomStatus() interface{} {
+func (obj *NetworkChaos) GetCustomStatus() any {
 	return &obj.Status.Instances
 }

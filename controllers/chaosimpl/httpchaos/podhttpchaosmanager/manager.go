@@ -38,10 +38,14 @@ var (
 	// ErrPodNotRunning means operate pod may be not working
 	// and it's non-sense to make changes on it.
 	ErrPodNotRunning = errors.New("pod not running")
+
+	// ErrPodReplaced means the podhttpchaos belongs to a deleted pod with the same name.
+	// It can be retried once the podhttpchaos is garbage collected.
+	ErrPodReplaced = errors.New("podhttpchaos belongs to a replaced pod")
 )
 
-// PodHttpManager will save all the related podhttpchaos
-type PodHttpManager struct {
+// PodHTTPManager will save all the related podhttpchaos
+type PodHTTPManager struct {
 	Source string
 
 	Log logr.Logger
@@ -50,7 +54,7 @@ type PodHttpManager struct {
 	scheme *runtime.Scheme
 
 	Key types.NamespacedName
-	T   *PodHttpTransaction
+	T   *PodHTTPTransaction
 }
 
 // CommitResponse is a tuple (Key, Err)
@@ -60,7 +64,7 @@ type CommitResponse struct {
 }
 
 // Commit will update all modifications to the cluster
-func (m *PodHttpManager) Commit(ctx context.Context) (int64, error) {
+func (m *PodHTTPManager) Commit(ctx context.Context) (int64, error) {
 	m.Log.Info("running modification on pod", "key", m.Key, "modification", m.T)
 	updateError := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		chaos := &v1alpha1.PodHttpChaos{}
@@ -72,13 +76,17 @@ func (m *PodHttpManager) Commit(ctx context.Context) (int64, error) {
 				return err
 			}
 
-			err := m.CreateNewPodHttpChaos(ctx)
+			err := m.CreateNewPodHTTPChaos(ctx)
 			if err != nil {
 				m.Log.Error(err, "error while creating new podhttpchaos")
 				return err
 			}
 
 			return nil
+		}
+
+		if err := m.checkOwner(ctx, chaos); err != nil {
+			return err
 		}
 
 		err = m.T.Apply(chaos)
@@ -103,7 +111,29 @@ func (m *PodHttpManager) Commit(ctx context.Context) (int64, error) {
 	return chaos.GetGeneration(), nil
 }
 
-func (m *PodHttpManager) CreateNewPodHttpChaos(ctx context.Context) error {
+// checkOwner rejects a podhttpchaos left by a replaced pod. The podhttpchaos
+// controller ignores it, so rules written to it would be lost with it.
+func (m *PodHTTPManager) checkOwner(ctx context.Context, chaos *v1alpha1.PodHttpChaos) error {
+	for _, owner := range chaos.OwnerReferences {
+		if owner.Kind != "Pod" {
+			continue
+		}
+
+		pod := v1.Pod{}
+		if err := m.Client.Get(ctx, m.Key, &pod); err != nil {
+			if k8sError.IsNotFound(err) {
+				return ErrPodNotFound
+			}
+			return err
+		}
+		if owner.UID != pod.UID {
+			return ErrPodReplaced
+		}
+	}
+	return nil
+}
+
+func (m *PodHTTPManager) CreateNewPodHTTPChaos(ctx context.Context) error {
 	var err error
 	chaos := &v1alpha1.PodHttpChaos{}
 

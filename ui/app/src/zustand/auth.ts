@@ -14,6 +14,7 @@
  * limitations under the License.
  *
  */
+import { applyNSParam } from '@/api/interceptors'
 import { create } from 'zustand'
 import { combine } from 'zustand/middleware'
 
@@ -25,14 +26,15 @@ export const useAuthStore = create(
   combine(
     {
       authOpen: false,
-      namespace: 'All',
+      namespace: '',
       tokens: [] as TokenFormValues[],
       tokenName: '',
     },
     (set) => ({
       actions: {
         setAuthOpen: (authOpen: boolean) => set({ authOpen }),
-        setNameSpace: (namespace: string) => {
+        setNamespace: (namespace: string) => {
+          applyNSParam(namespace)
           set({ namespace })
           LS.set('global-namespace', namespace)
         },
@@ -45,7 +47,8 @@ export const useAuthStore = create(
           LS.set('token-name', tokenName)
         },
         removeToken: () => {
-          set({ authOpen: true, tokens: [], tokenName: '' })
+          applyNSParam('')
+          set({ authOpen: true, tokens: [], tokenName: '', namespace: '' })
           LS.remove('token')
           LS.remove('token-name')
         },

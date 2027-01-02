@@ -13,17 +13,16 @@
 // limitations under the License.
 //
 
+// Package chaosdaemon serves Chaos Daemon APIs for injecting and recovering node-level faults.
 package chaosdaemon
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"sync"
+	"time"
 
 	"github.com/go-logr/logr"
 	grpc_middleware "github.com/grpc-ecosystem/go-grpc-middleware"
@@ -38,7 +37,9 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/containerfs"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tasks"
 	grpcUtils "github.com/chaos-mesh/chaos-mesh/pkg/grpc"
@@ -55,6 +56,11 @@ type Config struct {
 	Host           string
 	CrClientConfig *crclients.CrClientConfig
 	Profiling      bool
+	// IPTablesMode selects the iptables backend. The zero value keeps the
+	// iptables binaries selected by the image.
+	IPTablesMode IPTablesMode
+	// TodaStartupTimeout overrides the default wait for IOChaos startup when positive.
+	TodaStartupTimeout time.Duration
 
 	tlsConfig
 }
@@ -66,12 +72,12 @@ type tlsConfig struct {
 	Key    string
 }
 
-// Get the http address
-func (c *Config) HttpAddr() string {
+// HTTPAddr returns the configured HTTP host and port as a network address.
+func (c *Config) HTTPAddr() string {
 	return net.JoinHostPort(c.Host, fmt.Sprintf("%d", c.HTTPPort))
 }
 
-// Get the grpc address
+// GrpcAddr returns the configured gRPC host and port as a network address.
 func (c *Config) GrpcAddr() string {
 	return net.JoinHostPort(c.Host, fmt.Sprintf("%d", c.GRPCPort))
 }
@@ -82,11 +88,52 @@ type DaemonServer struct {
 	backgroundProcessManager *bpm.BackgroundProcessManager
 	rootLogger               logr.Logger
 
-	// tproxyLocker is a set of tproxy processes to lock stdin/stdout/stderr
+	// tproxyLocker serializes Pod lifecycle changes and per-process stdio exchanges.
 	tproxyLocker *sync.Map
 
 	IPSetLocker     *locker.Locker
 	timeChaosServer TimeChaosServer
+
+	// iptablesMode is the resolved iptables backend used to manage rules.
+	iptablesMode IPTablesMode
+
+	todaStartupTimeout time.Duration
+
+	// containerRootOpener opens a target container's root filesystem.
+	// Nil defaults to containerfs.OpenForTarget; tests may override per instance.
+	containerRootOpener func(pid uint32, enterNS bool) (*containerfs.Root, error)
+}
+
+func isContainerGone(err error) bool {
+	return errors.Is(err, crerrors.ErrContainerNotRunning) || errors.Is(err, crerrors.ErrContainerNotFound)
+}
+
+func (s *DaemonServer) resolveNetworkNS(ctx context.Context, log logr.Logger, containerID, podUID string) (string, error) {
+	pid, err := s.crClient.GetPidFromContainerID(ctx, containerID)
+	if err == nil {
+		return bpm.GetNsPath(pid, bpm.NetNS), nil
+	}
+	if podUID == "" {
+		return "", err
+	}
+	log.Info("container PID unavailable, falling back to sandbox", "error", err.Error())
+	pid, err = s.crClient.GetSandboxPidFromPodUID(ctx, podUID)
+	if err == nil {
+		return bpm.GetNsPath(pid, bpm.NetNS), nil
+	}
+	if errors.Is(err, crerrors.ErrNotSupported) {
+		if client, ok := s.crClient.(crclients.SandboxNetNSClient); ok {
+			return client.GetSandboxNetNSFromPodUID(ctx, podUID)
+		}
+	}
+	return "", err
+}
+
+func (s *DaemonServer) openContainerRoot(pid uint32, enterNS bool) (*containerfs.Root, error) {
+	if s.containerRootOpener != nil {
+		return s.containerRootOpener(pid, enterNS)
+	}
+	return containerfs.OpenForTarget(pid, enterNS)
 }
 
 func (s *DaemonServer) getLoggerFromContext(ctx context.Context) logr.Logger {
@@ -107,13 +154,13 @@ func NewDaemonServerWithCRClient(crClient crclients.ContainerRuntimeInfoClient, 
 	return &DaemonServer{
 		IPSetLocker:              locker.New(),
 		crClient:                 crClient,
+		todaStartupTimeout:       DefaultTodaStartupTimeout,
 		backgroundProcessManager: bpm.StartBackgroundProcessManager(reg, log),
 		tproxyLocker:             new(sync.Map),
 		rootLogger:               log,
 		timeChaosServer: TimeChaosServer{
 			podContainerNameProcessMap: tasks.NewPodProcessMap(),
 			manager:                    tasks.NewTaskManager(logr.New(log.GetSink()).WithName("TimeChaos")),
-			nameLocker:                 tasks.NewLockMap[tasks.PodContainerName](),
 			logger:                     logr.New(log.GetSink()).WithName("TimeChaos"),
 		},
 	}
@@ -127,7 +174,9 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 	)
 	reg.MustRegister(
 		grpcMetrics,
-		metrics.DefaultChaosDaemonMetricsCollector.InjectCrClient(daemonServer.crClient),
+		metrics.DefaultChaosDaemonMetricsCollector.
+			InjectCrClient(daemonServer.crClient).
+			InjectIptablesSaveCmd(daemonServer.iptablesMode.iptablesSaveBinary(false)),
 	)
 
 	grpcOpts := []grpc.ServerOption{
@@ -139,26 +188,11 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 	}
 
 	if tlsConf != (tlsConfig{}) {
-		caCert, err := os.ReadFile(tlsConf.CaCert)
+		config, err := tlsConf.serverConfig(daemonServer.rootLogger)
 		if err != nil {
 			return nil, err
 		}
-		caCertPool := x509.NewCertPool()
-		caCertPool.AppendCertsFromPEM(caCert)
-
-		serverCert, err := tls.LoadX509KeyPair(tlsConf.Cert, tlsConf.Key)
-		if err != nil {
-			return nil, err
-		}
-
-		creds := credentials.NewTLS(&tls.Config{
-			Certificates: []tls.Certificate{serverCert},
-			ClientCAs:    caCertPool,
-			ClientAuth:   tls.RequireAndVerifyClientCert,
-			MinVersion:   tls.VersionTLS13,
-		})
-
-		grpcOpts = append(grpcOpts, grpc.Creds(creds))
+		grpcOpts = append(grpcOpts, grpc.Creds(credentials.NewTLS(config)))
 	}
 
 	s := grpc.NewServer(grpcOpts...)
@@ -171,7 +205,7 @@ func newGRPCServer(daemonServer *DaemonServer, reg prometheus.Registerer, tlsCon
 }
 
 func MetadataExtractor(keys ...log.Metadatkey) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp interface{}, err error) {
+	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
 		// Get the metadata from the incoming context
 		md, ok := metadata.FromIncomingContext(ctx)
 		if !ok {
@@ -213,7 +247,16 @@ func BuildServer(conf *Config, reg RegisterGatherer, log logr.Logger) (*Server, 
 		return nil, errors.Wrap(err, "create daemon server")
 	}
 
-	server.httpServer = newHTTPServerBuilder().Addr(conf.HttpAddr()).Metrics(reg).Profiling(conf.Profiling).Build()
+	if conf.TodaStartupTimeout > 0 {
+		server.daemonServer.todaStartupTimeout = conf.TodaStartupTimeout
+	}
+
+	server.daemonServer.iptablesMode, err = resolveIPTablesMode(context.Background(), conf.IPTablesMode, hostNetNSCommandOutput, log)
+	if err != nil {
+		return nil, errors.Wrap(err, "resolve iptables mode")
+	}
+
+	server.httpServer = newHTTPServerBuilder().Addr(conf.HTTPAddr()).Metrics(reg).Profiling(conf.Profiling).Build()
 	server.grpcServer, err = newGRPCServer(server.daemonServer, reg, conf.tlsConfig)
 	if err != nil {
 		return nil, errors.Wrap(err, "create grpc server")
@@ -233,7 +276,7 @@ func (s *Server) Start() error {
 	var eg errgroup.Group
 
 	eg.Go(func() error {
-		s.logger.Info("Starting http endpoint", "address", s.conf.HttpAddr())
+		s.logger.Info("Starting http endpoint", "address", s.conf.HTTPAddr())
 		if err := s.httpServer.ListenAndServe(); err != nil {
 			return errors.Wrap(err, "start http endpoint")
 		}

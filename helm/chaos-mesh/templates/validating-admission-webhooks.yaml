@@ -117,4 +117,4 @@ webhooks:
         operations:
           - CREATE
           - UPDATE
-        resources: [ "*" ]
+        resources: [ "*", "workflownodes/status" ]

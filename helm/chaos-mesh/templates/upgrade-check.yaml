@@ -1,0 +1,141 @@
+{{/*
+Copyright Chaos Mesh Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{/* Match IsOneShot and the terminal record phases in controllers/utils/controller/finished.go.
+     A paused experiment can also be safe, but only after recovery has finished. */}}
+{{- define "chaos-mesh.upgrade.experiment" -}}
+{{- $spec := .spec | default dict -}}
+{{- $experiment := .status.experiment | default dict -}}
+{{- $phases := dict -}}
+{{- range $experiment.containerRecords -}}
+  {{- $_ := set $phases (.phase | default "unknown") true -}}
+{{- end -}}
+{{- $injected := and (eq (len $phases) 1) (hasKey $phases "Injected") -}}
+{{- $clean := and (eq (len $phases) 1) (hasKey $phases "Not Injected") -}}
+{{- $process := $spec.process | default dict -}}
+{{- $signal := int $process.signal -}}
+{{- $oneShot := or
+    (and (eq .kind "PodChaos") (or (eq $spec.action "pod-kill") (eq $spec.action "container-kill")))
+    (and (eq .kind "AWSChaos") (eq $spec.action "ec2-restart"))
+    (and (eq .kind "AzureChaos") (eq $spec.action "vm-restart"))
+    (and (eq .kind "GCPChaos") (eq $spec.action "node-reset"))
+    (and (eq .kind "PhysicalMachineChaos") (eq $spec.action "process")
+         (ne $signal 0) (ne $signal 19) (not $process.recoverCmd)) -}}
+
+{{- if .metadata.deletionTimestamp -}}
+  {{- if or (has "chaos-mesh/records" (default list .metadata.finalizers)) (and $phases (not $clean)) -}}
+    deletion or recovery pending
+  {{- end -}}
+{{- else if $oneShot -}}
+  {{- if not $injected -}}one-shot action incomplete{{- end -}}
+{{- else if eq $experiment.desiredPhase "Run" -}}
+  {{- if not $phases -}}
+    target selection pending or failed
+  {{- else if $injected -}}
+    fault injected
+  {{- else -}}
+    injection incomplete ({{ keys $phases | sortAlpha | join ", " }})
+  {{- end -}}
+{{- else if eq $experiment.desiredPhase "Stop" -}}
+  {{- if and (not $phases) (eq .conditions.Selected "False") -}}
+    {{- $clean = true -}}
+  {{- end -}}
+  {{- if not $clean -}}
+    recovery unconfirmed ({{ keys $phases | sortAlpha | join ", " | default "no records" }})
+  {{- end -}}
+{{- else -}}
+  missing or unknown experiment state
+{{- end -}}
+{{- end -}}
+
+{{/* Pod-level objects can outlive experiments and carry rules from multiple sources. */}}
+{{- define "chaos-mesh.upgrade.pod" -}}
+{{- $spec := .spec | default dict -}}
+{{- $status := .status | default dict -}}
+{{- $sources := dict -}}
+{{- range list $spec.actions $spec.rules $spec.ipsets $spec.iptables $spec.tcs -}}
+  {{- range . -}}
+    {{- $_ := set $sources (.source | default "unknown") true -}}
+  {{- end -}}
+{{- end -}}
+{{- if $status.failedMessage -}}
+  last rule update failed
+{{- else if $sources -}}
+  rules from {{ keys $sources | sortAlpha | join ", " }}
+{{- else if and (eq .kind "PodIOChaos") (or $status.pid $status.targets) -}}
+  I/O mount cleanup unconfirmed
+{{- else if or (not $status.observedGeneration) (lt (int64 $status.observedGeneration) (int64 .metadata.generation)) -}}
+  rule update pending
+{{- end -}}
+{{- end -}}
+
+{{- define "chaos-mesh.upgrade.reason" -}}
+{{- $conditions := dict -}}
+{{- $status := .status | default dict -}}
+{{- range $status.conditions -}}
+  {{- $_ := set $conditions .type .status -}}
+{{- end -}}
+{{- $paused := eq (get (default dict .metadata.annotations) "experiment.chaos-mesh.org/pause") "true" -}}
+{{- if eq .kind "Schedule" -}}
+  {{- if not (or $paused .metadata.deletionTimestamp) -}}enabled schedule{{- end -}}
+{{- else if eq .kind "Workflow" -}}
+  {{- if ne $conditions.Accomplished "True" -}}workflow unfinished{{- end -}}
+{{- else if eq .kind "WorkflowNode" -}}
+  {{- /* See WorkflowNodeFinished in pkg/workflow/controllers/utils.go. */ -}}
+  {{- if not (or (eq $conditions.Accomplished "True") (eq $conditions.Aborted "True") (eq $conditions.DeadlineExceed "True")) -}}
+    workflow node unfinished
+  {{- end -}}
+{{- else if has .kind (list "PodIOChaos" "PodHttpChaos" "PodNetworkChaos") -}}
+  {{- include "chaos-mesh.upgrade.pod" . -}}
+{{- else -}}
+  {{- include "chaos-mesh.upgrade.experiment" (dict "kind" .kind "metadata" .metadata "spec" .spec "status" $status "conditions" $conditions) -}}
+{{- end -}}
+{{- end -}}
+
+{{/* helm template --is-upgrade simulates revision 1. A real upgrade starts at 2.
+     --reuse-values may omit new defaults or carry forward an earlier override. */}}
+{{- $revision := int .Release.Revision -}}
+{{- if and .Release.IsUpgrade (gt $revision 1) (ne (toString $revision) (toString .Values.skipCheckForRevision)) -}}
+  {{- $namespaces := list "" -}}
+  {{- if not .Values.clusterScoped -}}
+    {{- $namespaces = list (required "Set controllerManager.targetNamespace for a namespace-scoped upgrade." .Values.controllerManager.targetNamespace) -}}
+  {{- end -}}
+
+  {{- /* Standalone StatusChecks resume after controller restart. Their parent workflows are checked separately. */ -}}
+  {{- $kinds := list "AWSChaos" "AzureChaos" "BlockChaos" "DNSChaos" "GCPChaos" "HTTPChaos" "IOChaos"
+      "JVMChaos" "KernelChaos" "NetworkChaos" "PhysicalMachineChaos" "PodChaos" "StressChaos" "TimeChaos"
+      "Schedule" "Workflow" "WorkflowNode" "PodIOChaos" "PodHttpChaos" "PodNetworkChaos" -}}
+  {{- $blockers := dict -}}
+  {{- range $namespace := $namespaces -}}
+    {{- range $kind := $kinds -}}
+      {{- $result := lookup "chaos-mesh.org/v1alpha1" $kind $namespace "" -}}
+      {{- /* A missing kind can return API discovery data with an empty items array. */ -}}
+      {{- if or (ne $result.apiVersion "chaos-mesh.org/v1alpha1") (ne $result.kind (printf "%sList" $kind)) (not (hasKey $result "items")) -}}
+        {{- fail (printf "Upgrade check incomplete. Cannot list %s in %s. Check the CRD and list permissions. For previews use --dry-run=server." $kind (default "all namespaces" $namespace)) -}}
+      {{- end -}}
+      {{- range $result.items -}}
+        {{- $reason := include "chaos-mesh.upgrade.reason" . -}}
+        {{- if $reason -}}
+          {{- $_ := set $blockers (printf "  %s %s/%s - %s" $kind .metadata.namespace .metadata.name $reason) true -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $blockers -}}
+    {{- $resources := keys $blockers | sortAlpha | join "\n" -}}
+    {{- fail (printf "Chaos Mesh upgrade blocked:\n%s\nWe recommend pausing enabled schedules and active experiments, waiting for running workflows to finish, and verifying recovery before retrying the upgrade.\nEmergency override for this revision only: --set skipCheckForRevision=%d (running faults may stop)" $resources $revision) -}}
+  {{- end -}}
+{{- end -}}

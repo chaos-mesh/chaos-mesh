@@ -33,12 +33,8 @@ func TestRoundTrip(t *testing.T) {
 		{
 			name: "simple get",
 			flags: CommandFlags{
-				Method:         http.MethodGet,
-				URL:            "github.com/chaos-mesh/chaos-mesh",
-				Header:         nil,
-				Body:           "",
-				FollowLocation: false,
-				JsonContent:    false,
+				Method: http.MethodGet,
+				URL:    "github.com/chaos-mesh/chaos-mesh",
 			},
 		}, {
 			name: "get with header",
@@ -48,19 +44,14 @@ func TestRoundTrip(t *testing.T) {
 				Header: Header{
 					"User-Agent": []string{"Go-http-client/1.1"},
 				},
-				Body:           "",
-				FollowLocation: false,
-				JsonContent:    false,
 			},
 		}, {
 			name: "post json",
 			flags: CommandFlags{
-				Method:         http.MethodPost,
-				URL:            "https://jsonplaceholder.typicode.com/posts",
-				Header:         nil,
-				Body:           "{\"foo\": \"bar\"}",
-				FollowLocation: false,
-				JsonContent:    true,
+				Method:      http.MethodPost,
+				URL:         "https://jsonplaceholder.typicode.com/posts",
+				Body:        "{\"foo\": \"bar\"}",
+				JSONContent: true,
 			},
 		}, {
 			name: "post json with custom header",
@@ -70,24 +61,20 @@ func TestRoundTrip(t *testing.T) {
 				Header: Header{
 					"User-Agent": []string{"Go-http-client/1.1"},
 				},
-				Body:           "{\"foo\": \"bar\"}",
-				FollowLocation: false,
-				JsonContent:    true,
+				Body:        "{\"foo\": \"bar\"}",
+				JSONContent: true,
 			},
 		}, {
 			name: "get with following location",
 			flags: CommandFlags{
 				Method:         http.MethodGet,
 				URL:            "www.google.com",
-				Header:         nil,
-				Body:           "",
 				FollowLocation: true,
-				JsonContent:    false,
 			},
 		},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(test.name, func(_ *testing.T) {
 			commands, err := renderCommands(test.flags)
 			Expect(err).ShouldNot(HaveOccurred())
 			parsedFlags, err := parseCommands(commands)

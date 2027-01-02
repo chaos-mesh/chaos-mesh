@@ -16,6 +16,8 @@
 package apiserver
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -23,6 +25,7 @@ import (
 	"github.com/gin-contrib/pprof"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"github.com/go-logr/logr"
 	"github.com/go-playground/validator/v10"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/fx"
@@ -37,24 +40,42 @@ import (
 
 var (
 	// Module includes the providers (gin engine and api router) and the registers.
-	Module = fx.Options(
+	Module = fx.Options(routerModule, fx.Invoke(register))
+
+	routerModule = fx.Options(
 		fx.Provide(
 			newEngine,
 			newAPIRouter,
 		),
-		handlerModule,
 		fx.Provide(func() prometheus.Registerer {
 			return controllermetrics.Registry
 		}),
+		// Gin copies middleware when it creates a route group.
 		fx.Invoke(metrics.NewChaosDashboardMetricsCollector),
-		fx.Invoke(register),
+		handlerModule,
 	)
 )
 
-func register(r *gin.Engine, conf *config.ChaosDashboardConfig) {
+func register(lc fx.Lifecycle, r *gin.Engine, conf *config.ChaosDashboardConfig, logger logr.Logger) error {
 	listenAddr := net.JoinHostPort(conf.ListenHost, fmt.Sprintf("%d", conf.ListenPort))
+	listener, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", listenAddr, err)
+	}
 
-	go r.Run(listenAddr)
+	server := &http.Server{Handler: r.Handler()}
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go func() {
+				if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					logger.Error(err, "dashboard HTTP server stopped")
+				}
+			}()
+			return nil
+		},
+		OnStop: server.Shutdown,
+	})
+	return nil
 }
 
 func newEngine(config *config.ChaosDashboardConfig) *gin.Engine {

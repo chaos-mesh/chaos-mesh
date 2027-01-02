@@ -35,12 +35,6 @@ Put controllers, API handlers, daemon operations, storage logic, and other testa
 
 Do not import one `package main` from another package. Move shared code into an appropriately scoped library package instead.
 
-### Build-rule caveat
-
-The generated product-binary recipes currently compile an explicit `cmd/<name>/main.go` path, not the whole package directory. A sibling `.go` file in one of those command directories is therefore not automatically included in the generated local or image build.
-
-Prefer keeping the entry point in `main.go` and moving additional logic into an importable package. If an entry point genuinely needs multiple source files, update its `SourcePath` in `cmd/generate-makefile/`, regenerate the Makefiles, and verify every affected local and image build target.
-
 ## Configuration and dependency wiring
 
 Avoid duplicating configuration definitions in an entry point. Use the existing source of truth for each component:
@@ -54,13 +48,8 @@ When adding configuration, update the owning config type, its tests, deployment 
 
 ## Developing an existing command
 
-1. Trace the entry point to the package that owns the behavior and make the change there when possible.
-2. Add focused unit tests in the owning package. Keep tests under `cmd/` for entry-point wiring or command-generator behavior.
-3. Run the narrowest relevant tests while iterating.
-4. Build the affected binary through its supported target before requesting review.
-5. Run broader repository checks only when the change warrants them or as final validation.
-
-Useful focused commands include:
+1. Put behavior changes and focused unit tests in the owning library package; keep tests under `cmd/` for entry-point wiring or generator behavior.
+2. Build the affected binary through its supported Make target:
 
 ```bash
 go test ./cmd/chaos-controller-manager/provider/...
@@ -74,7 +63,7 @@ make images/chaos-daemon/bin/chaos-daemon
 make images/chaos-daemon/bin/cdh
 ```
 
-Chaos Daemon and the Linux implementation of watchmaker depend on Linux facilities, CGO or native helper objects, and—in normal operation—elevated privileges. Validate those changes in a Linux environment and use their Make targets so the required native dependencies are built. Do not execute fault-injection helpers directly on a development machine unless that is explicitly part of a controlled test.
+Chaos Daemon and the Linux implementation of `watchmaker` depend on Linux facilities, CGO or native helper objects, and elevated privileges. Build them via their Make targets so native dependencies are compiled.
 
 ## Changing generated code
 
@@ -124,27 +113,10 @@ Review the generated files under `pkg/dashboard/swaggerdocs/` together with the 
 
 ## Adding a new command
 
-Before adding a binary, confirm that it needs an independent process rather than a package, controller, daemon RPC, dashboard endpoint, or subcommand of an existing executable. If a new command is appropriate:
+Confirm that the new tool needs an independent process rather than a package, controller, daemon RPC, dashboard endpoint, or subcommand of an existing executable. For a repository-only tool, a direct Make target is usually simpler than adding a product recipe. For a product binary:
 
-1. Create `cmd/<command>/main.go` with the project copyright and Apache 2.0 header.
-2. Keep `main` focused on configuration, wiring, lifecycle, and error reporting; implement behavior in an importable package.
-3. Add focused unit tests for the implementation and any nontrivial command wiring.
-4. Add the binary to `binaryRecipes` in `cmd/generate-makefile/generate_binary_makefile.go` when it is part of a product build.
-5. Add it to `localBinaryRecipes` only when a host build is supported and useful.
-6. If it is shipped in a container, update `containerImageRecipes`, the relevant `images/<image>/Dockerfile`, and the image dependency targets.
-7. Run `make generate-makefile` and inspect all generated Makefiles.
-8. Update Helm deployments, RBAC, services, image configuration, and release packaging when the process is deployed in Kubernetes.
-9. Add `--version` behavior with `pkg/version` for user-facing binaries, following the existing commands.
-10. Verify the focused tests and exact build target, then perform the appropriate final repository checks.
-
-If the new command is a repository-only tool, a direct Make target may be clearer than adding it to product binary or image recipes.
-
-## Review checklist
-
-- Is `main.go` limited to process concerns rather than application logic?
-- Are configuration and dependency wiring consistent with the owning component?
-- Are Linux-only or privileged operations isolated and tested safely?
-- Are generated files changed through their generator?
-- Do focused tests cover the behavior that changed?
-- Does the supported local, build-environment, or image target compile the command?
-- If a binary or image was added, were generated Makefiles and deployment assets updated?
+1. Create `cmd/<command>/main.go` with the Apache 2.0 header and `--version` support via `pkg/version` for user-facing binaries.
+2. Keep `main` limited to configuration, wiring, lifecycle, and error reporting; implement logic in an importable package with focused unit tests.
+3. Register the binary in `binaryRecipes` (`cmd/generate-makefile/generate_binary_makefile.go`), and in `localBinaryRecipes` if a host build is supported.
+4. If shipped in a container, update `containerImageRecipes`, the relevant `images/<image>/Dockerfile`, and Helm/deployment manifests.
+5. Run `make generate-makefile`, inspect all three generated Makefiles, and build the new target.

@@ -29,7 +29,6 @@ import (
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/httpchaos/podhttpchaosmanager"
-	"github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/iochaos/podiochaosmanager"
 	impltypes "github.com/chaos-mesh/chaos-mesh/controllers/chaosimpl/types"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/controller"
 )
@@ -68,26 +67,30 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 		err = impl.Client.Get(ctx, namespacedName, podhttpchaos)
 		if err != nil {
+			// The rule is gone with its PodHttpChaos, so there is nothing left to wait for.
+			if k8sError.IsNotFound(err) {
+				return v1alpha1.NotInjected, nil
+			}
 			return waitForApplySync, err
 		}
 
-		if podhttpchaos.Status.FailedMessage != "" {
-			return waitForApplySync, errors.New(podhttpchaos.Status.FailedMessage)
+		status := podhttpchaos.Status
+		if status.FailedMessage != "" {
+			return waitForApplySync, errors.New(status.FailedMessage)
 		}
-
-		if podhttpchaos.Status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
+		if status.ObservedGeneration >= httpchaos.Status.Instances[record.Id] {
 			return v1alpha1.Injected, nil
 		}
 
 		return waitForApplySync, nil
 	}
 
-	podId, err := controller.ParseNamespacedName(records[index].Id)
+	podID, err := controller.ParseNamespacedName(records[index].Id)
 	if err != nil {
 		return v1alpha1.NotInjected, err
 	}
 	var pod v1.Pod
-	err = impl.Client.Get(ctx, podId, &pod)
+	err = impl.Client.Get(ctx, podID, &pod)
 	if err != nil {
 		return v1alpha1.NotInjected, err
 	}
@@ -101,18 +104,16 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 	m.T.Append(v1alpha1.PodHttpChaosRule{
 		Source: m.Source,
 		Port:   httpchaos.Spec.Port,
-		PodHttpChaosBaseRule: v1alpha1.PodHttpChaosBaseRule{
-			Target: httpchaos.Spec.Target,
-			Selector: v1alpha1.PodHttpChaosSelector{
-				Port:            &httpchaos.Spec.Port,
-				Path:            httpchaos.Spec.Path,
-				Method:          httpchaos.Spec.Method,
-				Code:            httpchaos.Spec.Code,
-				RequestHeaders:  httpchaos.Spec.RequestHeaders,
-				ResponseHeaders: httpchaos.Spec.ResponseHeaders,
-			},
-			Actions: httpchaos.Spec.PodHttpChaosActions,
+		Target: httpchaos.Spec.Target,
+		Selector: v1alpha1.PodHttpChaosSelector{
+			Port:            &httpchaos.Spec.Port,
+			Path:            httpchaos.Spec.Path,
+			Method:          httpchaos.Spec.Method,
+			Code:            httpchaos.Spec.Code,
+			RequestHeaders:  httpchaos.Spec.RequestHeaders,
+			ResponseHeaders: httpchaos.Spec.ResponseHeaders,
 		},
+		Actions: httpchaos.Spec.PodHttpChaosActions,
 	})
 
 	if httpchaos.Spec.TLS != nil {
@@ -130,8 +131,6 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
-
 	httpchaos := obj.(*v1alpha1.HTTPChaos)
 	if httpchaos.Status.Instances == nil {
 		httpchaos.Status.Instances = make(map[string]int64)
@@ -173,19 +172,18 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		return waitForRecoverSync, nil
 	}
 
-	podId, err := controller.ParseNamespacedName(records[index].Id)
+	podID, err := controller.ParseNamespacedName(records[index].Id)
 	if err != nil {
-		// This error is not expected to exist
-		return v1alpha1.NotInjected, err
+		return phase, err
 	}
 	var pod v1.Pod
-	err = impl.Client.Get(ctx, podId, &pod)
+	err = impl.Client.Get(ctx, podID, &pod)
 	if err != nil {
 		// TODO: handle this error
 		if k8sError.IsNotFound(err) {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := httpchaos.Namespace + "/" + httpchaos.Name
@@ -196,7 +194,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 
 	generationNumber, err := m.Commit(ctx)
 	if err != nil {
-		if err == podiochaosmanager.ErrPodNotFound || err == podiochaosmanager.ErrPodNotRunning {
+		if errors.Is(err, podhttpchaosmanager.ErrPodNotFound) || errors.Is(err, podhttpchaosmanager.ErrPodNotRunning) {
 			return v1alpha1.NotInjected, nil
 		}
 
@@ -205,7 +203,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	// Now modify the custom status and phase

@@ -17,7 +17,8 @@ package controllers
 
 import (
 	"context"
-	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"time"
 
@@ -31,34 +32,67 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
 
+func newWorkflowNamespace() string {
+	GinkgoHelper()
+	ctx := context.Background()
+	ns := &corev1.Namespace{GenerateName: "chaos-mesh-"}
+	Expect(kubeClient.Create(ctx, ns)).To(Succeed())
+	DeferCleanup(func() error { return kubeClient.Delete(ctx, ns) })
+	return ns.Name
+}
+
+func chaosTemplates(ns string) (network, pod, stress v1alpha1.Template) {
+	selector := v1alpha1.PodSelectorSpec{
+		GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
+			Namespaces:     []string{ns},
+			LabelSelectors: map[string]string{"app": "not-exist"},
+		},
+	}
+	network = v1alpha1.Template{
+		Name: "network-chaos",
+		Type: v1alpha1.TypeNetworkChaos,
+		EmbedChaos: &v1alpha1.EmbedChaos{
+			NetworkChaos: &v1alpha1.NetworkChaosSpec{
+				Selector: selector,
+				Mode:     v1alpha1.AllMode,
+				Action:   v1alpha1.PartitionAction,
+			},
+		},
+	}
+	pod = v1alpha1.Template{
+		Name: "pod-chaos",
+		Type: v1alpha1.TypePodChaos,
+		EmbedChaos: &v1alpha1.EmbedChaos{
+			PodChaos: &v1alpha1.PodChaosSpec{
+				Selector: selector,
+				Mode:     v1alpha1.AllMode,
+				Action:   v1alpha1.PodKillAction,
+			},
+		},
+	}
+	stress = v1alpha1.Template{
+		Name: "stress-chaos",
+		Type: v1alpha1.TypeStressChaos,
+		EmbedChaos: &v1alpha1.EmbedChaos{
+			StressChaos: &v1alpha1.StressChaosSpec{
+				Selector: selector,
+				Mode:     v1alpha1.AllMode,
+				Stressors: &v1alpha1.Stressors{
+					CPUStressor: &v1alpha1.CPUStressor{Workers: 2},
+				},
+			},
+		},
+	}
+	return network, pod, stress
+}
+
 // integration tests
 var _ = Describe("Workflow", func() {
-	var ns string
-	BeforeEach(func() {
-		ctx := context.TODO()
-		newNs := corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: "chaos-mesh-",
-			},
-			Spec: corev1.NamespaceSpec{},
-		}
-		Expect(kubeClient.Create(ctx, &newNs)).To(Succeed())
-		ns = newNs.Name
-		By(fmt.Sprintf("create new namespace %s", ns))
-	})
-
-	AfterEach(func() {
-		ctx := context.TODO()
-		nsToDelete := corev1.Namespace{}
-		Expect(kubeClient.Get(ctx, types.NamespacedName{Name: ns}, &nsToDelete)).To(Succeed())
-		Expect(kubeClient.Delete(ctx, &nsToDelete)).To(Succeed())
-		By(fmt.Sprintf("cleanup namespace %s", ns))
-	})
-
 	Context("with one serial node", func() {
 		Context("with one simple serial node", func() {
 
 			It("should spawn all the children one by one", func() {
+				ns := newWorkflowNamespace()
 				By("create simple workflow")
 				ctx := context.TODO()
 
@@ -71,95 +105,23 @@ var _ = Describe("Workflow", func() {
 
 				toleratedJitter := 10 * time.Second
 
+				network, pod, stress := chaosTemplates(ns)
+				network.Deadline = &networkChaosDurationString
+				pod.Deadline = &podChaosDurationString
+				stress.Deadline = &stressChaosDurationString
+				entry := v1alpha1.Template{
+					Name:     "serial",
+					Type:     v1alpha1.TypeSerial,
+					Children: []string{network.Name, pod.Name, stress.Name},
+				}
 				simpleSerialWorkflow := v1alpha1.Workflow{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "simple-serial",
-						Namespace: ns,
-					},
+					Name:      "simple-serial",
+					Namespace: ns,
 					Spec: v1alpha1.WorkflowSpec{
-						Entry: "serial",
-						Templates: []v1alpha1.Template{
-							{
-								Name: "serial",
-								Type: v1alpha1.TypeSerial,
-								Children: []string{
-									"network-chaos",
-									"pod-chaos",
-									"stress-chaos",
-								},
-							}, {
-								Name:     "network-chaos",
-								Type:     v1alpha1.TypeNetworkChaos,
-								Deadline: &networkChaosDurationString,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									NetworkChaos: &v1alpha1.NetworkChaosSpec{
-										PodSelector: v1alpha1.PodSelector{
-											Selector: v1alpha1.PodSelectorSpec{
-												GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-													Namespaces: []string{ns},
-													LabelSelectors: map[string]string{
-														"app": "not-exist",
-													},
-												},
-											},
-											Mode: v1alpha1.AllMode,
-										},
-										Action: v1alpha1.PartitionAction,
-									},
-								},
-							}, {
-								Name:     "pod-chaos",
-								Type:     v1alpha1.TypePodChaos,
-								Deadline: &podChaosDurationString,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									PodChaos: &v1alpha1.PodChaosSpec{
-										ContainerSelector: v1alpha1.ContainerSelector{
-											PodSelector: v1alpha1.PodSelector{
-												Selector: v1alpha1.PodSelectorSpec{
-													GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-														Namespaces: []string{ns},
-														LabelSelectors: map[string]string{
-															"app": "not-exist",
-														},
-													},
-												},
-												Mode: v1alpha1.AllMode,
-											},
-										},
-										Action: v1alpha1.PodKillAction,
-									},
-								},
-							},
-							{
-								Name:     "stress-chaos",
-								Type:     v1alpha1.TypeStressChaos,
-								Deadline: &stressChaosDurationString,
-								EmbedChaos: &v1alpha1.EmbedChaos{
-									StressChaos: &v1alpha1.StressChaosSpec{
-										ContainerSelector: v1alpha1.ContainerSelector{
-											PodSelector: v1alpha1.PodSelector{
-												Selector: v1alpha1.PodSelectorSpec{
-													GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
-														Namespaces: []string{ns},
-														LabelSelectors: map[string]string{
-															"app": "not-exist",
-														},
-													},
-												},
-												Mode: v1alpha1.AllMode,
-											},
-										},
-										Stressors: &v1alpha1.Stressors{
-											CPUStressor: &v1alpha1.CPUStressor{
-												Stressor: v1alpha1.Stressor{
-													Workers: 2,
-												},
-											}},
-									},
-								},
-							},
-						},
-					}}
+						Entry:     entry.Name,
+						Templates: []v1alpha1.Template{entry, network, pod, stress},
+					},
+				}
 				Expect(kubeClient.Create(ctx, &simpleSerialWorkflow)).To(Succeed())
 
 				By("assert that all resource has been created")
@@ -232,7 +194,6 @@ var _ = Describe("Workflow", func() {
 					entryFounded := false
 					var entry *v1alpha1.WorkflowNode = nil
 					for _, item := range workflowNodeList.Items {
-						item := item
 						if item.Spec.Type == v1alpha1.TypeSerial {
 							entryFounded = true
 							entry = &item
@@ -243,6 +204,144 @@ var _ = Describe("Workflow", func() {
 					}
 					return ConditionEqualsTo(entry.Status, v1alpha1.ConditionAccomplished, corev1.ConditionTrue)
 				}, toleratedJitter, time.Second).Should(BeTrue())
+			})
+		})
+
+		Context("with statuscheck node", func() {
+			Context("statuscheck aborted, AbortWithStatusCheck=true", func() {
+				It("aborts workflow without spawning subsequent nodes", func() {
+					ns := newWorkflowNamespace()
+					By("start failing HTTP server for status check")
+					failingServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+						w.WriteHeader(http.StatusInternalServerError)
+					}))
+					defer failingServer.Close()
+
+					By("create workflow")
+					ctx := context.TODO()
+
+					statusCheckDuration := 5 * time.Second
+					statusCheckDurationString := statusCheckDuration.String()
+					podChaosDuration := 7 * time.Second
+					podChaosDurationString := podChaosDuration.String()
+
+					statusCheckWorkflow := v1alpha1.Workflow{
+						ObjectMeta: metav1.ObjectMeta{
+							Name:      "statuscheck-abort",
+							Namespace: ns,
+						},
+						Spec: v1alpha1.WorkflowSpec{
+							Entry: "statuscheck-abort-serial",
+							Templates: []v1alpha1.Template{
+								{
+									Name: "statuscheck-abort-serial",
+									Type: v1alpha1.TypeSerial,
+									Children: []string{
+										"http-check",
+										"pod-chaos",
+									},
+								}, {
+									Name:                 "http-check",
+									Type:                 v1alpha1.TypeStatusCheck,
+									AbortWithStatusCheck: true,
+									Deadline:             &statusCheckDurationString,
+									StatusCheck: &v1alpha1.StatusCheckSpec{
+										Mode:             v1alpha1.StatusCheckSynchronous,
+										Type:             v1alpha1.TypeHTTP,
+										TimeoutSeconds:   1,
+										IntervalSeconds:  1,
+										FailureThreshold: 1,
+										SuccessThreshold: 1,
+										EmbedStatusCheck: &v1alpha1.EmbedStatusCheck{
+											HTTPStatusCheck: &v1alpha1.HTTPStatusCheck{
+												RequestUrl: failingServer.URL,
+												Criteria: v1alpha1.HTTPCriteria{
+													StatusCode: "200",
+												},
+											},
+										},
+									},
+								}, {
+									Name:     "pod-chaos",
+									Type:     v1alpha1.TypePodChaos,
+									Deadline: &podChaosDurationString,
+									EmbedChaos: &v1alpha1.EmbedChaos{
+										PodChaos: &v1alpha1.PodChaosSpec{
+											Selector: v1alpha1.PodSelectorSpec{
+												GenericSelectorSpec: v1alpha1.GenericSelectorSpec{
+													Namespaces: []string{ns},
+													LabelSelectors: map[string]string{
+														"app": "not-exist",
+													},
+												},
+											},
+											Mode:   v1alpha1.AllMode,
+											Action: v1alpha1.PodKillAction,
+										},
+									},
+								},
+							},
+						},
+					}
+					Expect(kubeClient.Create(ctx, &statusCheckWorkflow)).To(Succeed(), "workflow create")
+
+					extractNodeType := func(n v1alpha1.WorkflowNode) v1alpha1.TemplateType {
+						return n.Spec.Type
+					}
+
+					By("assert that expected workflow nodes have been created")
+					Eventually(func(g Gomega) {
+						workflowNodeList := v1alpha1.WorkflowNodeList{}
+						g.Expect(kubeClient.List(ctx, &workflowNodeList, &client.ListOptions{Namespace: ns})).
+							To(Succeed(), "failed to list workflownodes")
+
+						g.Expect(workflowNodeList.Items).To(ConsistOf(
+							WithTransform(extractNodeType, Equal(v1alpha1.TypeSerial)),
+							WithTransform(extractNodeType, Equal(v1alpha1.TypeStatusCheck)),
+						))
+					}, 10*time.Second, time.Second).Should(Succeed())
+
+					By("assert that workflow aborts without creating further nodes")
+					Eventually(func(g Gomega) {
+						workflowNodeList := v1alpha1.WorkflowNodeList{}
+						g.Expect(kubeClient.List(ctx, &workflowNodeList, &client.ListOptions{Namespace: ns})).
+							To(Succeed(), "failed to list workflownodes")
+
+						g.Expect(workflowNodeList.Items).To(ConsistOf(
+							WithTransform(extractNodeType, Equal(v1alpha1.TypeSerial)),
+							WithTransform(extractNodeType, Equal(v1alpha1.TypeStatusCheck)),
+						))
+
+						var entryNode *v1alpha1.WorkflowNode
+						var statusCheckNode *v1alpha1.WorkflowNode
+
+						for i := range workflowNodeList.Items {
+							item := &workflowNodeList.Items[i]
+							if item.Spec.Type == v1alpha1.TypeSerial {
+								entryNode = item
+							} else if item.Spec.Type == v1alpha1.TypeStatusCheck {
+								statusCheckNode = item
+							}
+						}
+
+						g.Expect(entryNode).NotTo(BeNil(), "entry workflow node not found")
+						g.Expect(statusCheckNode).NotTo(BeNil(), "status check workflow node not found")
+
+						g.Expect(ConditionEqualsTo(statusCheckNode.Status, v1alpha1.ConditionAccomplished, corev1.ConditionTrue)).
+							To(BeTrue(), "status check node should be accomplished")
+						g.Expect(ConditionEqualsTo(statusCheckNode.Status, v1alpha1.ConditionAborted, corev1.ConditionTrue)).
+							To(BeTrue(), "status check node should be aborted")
+
+						g.Expect(ConditionEqualsTo(entryNode.Status, v1alpha1.ConditionAborted, corev1.ConditionTrue)).
+							To(BeTrue(), "entry node should be aborted")
+						g.Expect(ConditionEqualsTo(entryNode.Status, v1alpha1.ConditionAccomplished, corev1.ConditionFalse)).
+							To(BeTrue(), "entry node should not be accomplished")
+
+						workflow := v1alpha1.Workflow{}
+						g.Expect(kubeClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: "statuscheck-abort"}, &workflow)).To(Succeed())
+						g.Expect(WorkflowAborted(workflow)).To(BeTrue(), "workflow should be aborted")
+					}, 15*time.Second, time.Second).Should(Succeed())
+				})
 			})
 		})
 	})

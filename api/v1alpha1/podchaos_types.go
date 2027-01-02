@@ -54,6 +54,7 @@ const (
 )
 
 // PodChaosSpec defines the attributes that a user creates on a chaos experiment about pods.
+// +kubebuilder:validation:XValidation:rule="self.action != 'container-kill' || (has(self.containerNames) && size(self.containerNames) > 0)",message="the name of container is required on container-kill action"
 type PodChaosSpec struct {
 	ContainerSelector `json:",inline"`
 
@@ -76,6 +77,7 @@ type PodChaosSpec struct {
 	// Value must be non-negative integer. The default value is zero that indicates delete immediately.
 	// +optional
 	// +kubebuilder:validation:Minimum=0
+	// +ui:form:when=action=='pod-kill'
 	GracePeriod int64 `json:"gracePeriod,omitempty"`
 
 	// RemoteCluster represents the remote cluster where the chaos will be deployed
@@ -88,15 +90,17 @@ type PodChaosStatus struct {
 	ChaosStatus `json:",inline"`
 }
 
-func (obj *PodChaos) GetSelectorSpecs() map[string]interface{} {
+func (obj *PodChaos) GetSelectorSpecs() map[string]any {
 	switch obj.Spec.Action {
 	case PodKillAction, PodFailureAction:
-		return map[string]interface{}{
+		return map[string]any{
 			".": &obj.Spec.PodSelector,
 		}
 	case ContainerKillAction:
-		return map[string]interface{}{
-			".": &obj.Spec.ContainerSelector,
+		selector := obj.Spec.ContainerSelector
+		selector.IncludeRestartableInitContainers = true
+		return map[string]any{
+			".": &selector,
 		}
 	}
 

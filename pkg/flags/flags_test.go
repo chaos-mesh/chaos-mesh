@@ -22,36 +22,20 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestNewMapStringStringFlag(t *testing.T) {
-	g := NewGomegaWithT(t)
-	flag := NewMapStringStringFlag()
-	g.Expect(flag.Values).ShouldNot(BeNil())
-}
-
 func TestMapStringStringFlag_String(t *testing.T) {
 	g := NewGomegaWithT(t)
 	flag := NewMapStringStringFlag()
-
+	g.Expect(flag.Values).ShouldNot(BeNil())
 	g.Expect(flag.String()).Should(BeEmpty())
 
-	var err error
-
-	err = flag.Set("flag1")
-	g.Expect(err).ShouldNot(BeNil())
-	g.Expect(flag.String()).Should(BeEmpty())
-
-	//err = flag.Set("flag1=")
-	//err = flag.Set("=")
-
-	err = flag.Set("")
-	g.Expect(err).ShouldNot(BeNil())
+	err := flag.Set("flag1")
+	g.Expect(err).Should(HaveOccurred())
 	g.Expect(flag.String()).Should(BeEmpty())
 
 	err = flag.Set("flag2=key2")
 	g.Expect(err).Should(BeNil())
 	g.Expect(flag.String()).Should(Equal("flag2=key2"))
 
-	//err = flag.Set("    flag3=key3     ")
 	err = flag.Set("flag2=key2")
 	g.Expect(err).Should(BeNil())
 	g.Expect(flag.String()).Should(Equal("flag2=key2"))

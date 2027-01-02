@@ -29,7 +29,7 @@ type HTTPChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   HTTPChaosSpec   `json:"spec,omitempty"`
+	Spec   HTTPChaosSpec   `json:"spec"`
 	Status HTTPChaosStatus `json:"status,omitempty"`
 }
 
@@ -37,6 +37,8 @@ var _ InnerObjectWithCustomStatus = (*HTTPChaos)(nil)
 var _ InnerObjectWithSelector = (*HTTPChaos)(nil)
 var _ InnerObject = (*HTTPChaos)(nil)
 
+// +kubebuilder:validation:XValidation:rule="has(self.port) && self.port > 0",message="port must be greater than 0"
+// +kubebuilder:validation:XValidation:rule="self.target != 'Request' || !has(self.method) || self.method in ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'TRACE', 'CONNECT']",message="method is not a supported HTTP method"
 type HTTPChaosSpec struct {
 	PodSelector `json:",inline"`
 
@@ -47,10 +49,14 @@ type HTTPChaosSpec struct {
 	PodHttpChaosActions `json:",inline"`
 
 	// Port represents the target port to be proxy of.
+	// +ui:form:required
+	// +ui:form:minimum=1
+	// +ui:form:default=80
 	Port int32 `json:"port,omitempty" webhook:"Port"`
 
 	// Path is a rule to select target by uri path in http request.
 	// +optional
+	// +ui:form:default=*
 	Path *string `json:"path,omitempty"`
 
 	// Method is a rule to select target by http method in request.
@@ -93,12 +99,12 @@ type HTTPChaosStatus struct {
 	Instances map[string]int64 `json:"instances,omitempty"`
 }
 
-func (obj *HTTPChaos) GetSelectorSpecs() map[string]interface{} {
-	return map[string]interface{}{
+func (obj *HTTPChaos) GetSelectorSpecs() map[string]any {
+	return map[string]any{
 		".": &obj.Spec.PodSelector,
 	}
 }
 
-func (obj *HTTPChaos) GetCustomStatus() interface{} {
+func (obj *HTTPChaos) GetCustomStatus() any {
 	return &obj.Status.Instances
 }

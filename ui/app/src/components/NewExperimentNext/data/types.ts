@@ -14,9 +14,13 @@
  * limitations under the License.
  *
  */
+import { data as jvmFields } from '@/formik/JVMChaos'
+import { data as hostFields } from '@/formik/PhysicalMachineChaos'
 import * as Yup from 'yup'
 
-import { type ExperimentKind } from '@/components/NewExperiment/types'
+import type { ExperimentKind } from '@/components/NewExperiment/types'
+
+import { dnsStaticSchema } from './dns'
 
 export type Kind = Exclude<ExperimentKind, 'PhysicalMachineChaos' | 'AzureChaos'>
 export type KindPhysic =
@@ -25,7 +29,7 @@ export type KindPhysic =
   | 'JVMChaos'
   | 'ProcessChaos'
 type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'label' | 'autocomplete'
-interface SpecField {
+export interface SpecField {
   field: FieldType
   items?: any[]
   isKV?: boolean
@@ -36,10 +40,11 @@ interface SpecField {
   if?: { key: string; equal: string | string[] }
 }
 export type Spec = Record<string, SpecField>
+export type CategorySpec = Record<string, SpecField | string>
 interface Category {
   name: string
   key: string
-  spec: Spec
+  spec: CategorySpec
 }
 export interface Definition {
   categories?: Category[]
@@ -261,13 +266,13 @@ const jvmClassAndMethod: Spec = {
     field: 'text',
     label: 'Class',
     value: '',
-    helperText: 'Class that is injected with faults',
+    helperText: jvmFields.find((field) => field.label === 'class')?.helperText,
   },
   method: {
     field: 'text',
     label: 'Method',
     value: '',
-    helperText: 'Method that is injected with faults',
+    helperText: jvmFields.find((field) => field.label === 'method')?.helperText,
   },
 }
 
@@ -388,6 +393,21 @@ const data: Record<Kind, Definition> = {
           ...dnsCommon,
         },
       },
+      {
+        name: 'Static',
+        key: 'static',
+        spec: {
+          action: 'static',
+          domainIpMapping: {
+            field: 'label',
+            label: 'Domain to IP mappings',
+            value: [],
+            helperText:
+              'Type a domain=IP mapping and press Enter to add it, such as example.com=192.0.2.1 or example.com=2001:db8::1. Domain names must be unique. Unmapped names resolve normally.',
+          },
+          ...dnsCommon,
+        },
+      },
     ],
   },
   // GCP
@@ -452,8 +472,8 @@ const data: Record<Kind, Definition> = {
           errno: {
             field: 'number',
             label: 'Errno',
-            value: 0,
-            helperText: 'The error code returned by I/O operators. By default, it returns a random error code',
+            value: '',
+            helperText: 'The error code returned by I/O operators',
           },
           ...ioCommon,
         },
@@ -583,8 +603,8 @@ const data: Record<Kind, Definition> = {
         callchain: [],
         failtype: 0,
         headers: [],
-        probability: 0,
-        times: 0,
+        probability: '',
+        times: '',
       },
     } as any,
   },
@@ -699,25 +719,25 @@ const data: Record<Kind, Definition> = {
           limit: {
             field: 'number',
             label: 'Limit',
-            value: 0,
+            value: '',
             helperText: 'The number of bytes that can be queued waiting for tokens to become available',
           },
           buffer: {
             field: 'number',
             label: 'Buffer',
-            value: 0,
+            value: '',
             helperText: 'The maximum amount of bytes that tokens can be available instantaneously',
           },
           minburst: {
             field: 'number',
             label: 'Min burst',
-            value: 0,
+            value: '',
             helperText: 'The size of the peakrate bucket',
           },
           peakrate: {
             field: 'number',
             label: 'Peak rate',
-            value: 0,
+            value: '',
             helperText: 'The maximum depletion rate of the bucket',
           },
           ...networkCommon,
@@ -743,7 +763,7 @@ const data: Record<Kind, Definition> = {
           gracePeriod: {
             field: 'number',
             label: 'Grace period',
-            value: 0,
+            value: '',
             helperText: 'Optional. Grace period represents the duration in seconds before the pod should be deleted',
           },
         },
@@ -766,12 +786,12 @@ const data: Record<Kind, Definition> = {
     spec: {
       stressors: {
         cpu: {
-          workers: 0,
-          load: 0,
+          workers: '',
+          load: '',
           options: [],
         },
         memory: {
-          workers: 0,
+          workers: '',
           size: '',
           options: [],
         },
@@ -844,7 +864,7 @@ const data: Record<Kind, Definition> = {
         key: 'return',
         spec: {
           action: 'return' as any,
-          value: {
+          returnValue: {
             field: 'text',
             label: 'Value',
             value: '',
@@ -892,12 +912,16 @@ const data: Record<Kind, Definition> = {
   },
 }
 
+function hostFieldHelp(action: string, field: string) {
+  return hostFields.find(({ label }) => label === action)?.children?.find(({ label }) => label === field)?.helperText
+}
+
 const networkPhysicCommon: Spec = {
   correlation: {
     field: 'text',
     label: 'Correlation',
     value: '',
-    helperText: 'The correlation of corrupt',
+    helperText: 'Packet correlation (%).',
   },
   device: {
     field: 'text',
@@ -924,11 +948,11 @@ const networkPhysicCommon: Spec = {
     value: 'all',
     helperText: 'Specify the IP protocol',
   },
-  sourceport: {
+  'source-port': {
     field: 'text',
     label: 'Source Port',
     value: '',
-    helperText: 'The source port of target ip address or hostname, split by ,',
+    helperText: hostFieldHelp('network-delay', 'source-port'),
     if: {
       key: 'ip-protocol',
       equal: ['tcp', 'udp'],
@@ -938,13 +962,13 @@ const networkPhysicCommon: Spec = {
     field: 'text',
     label: 'Egress Port',
     value: '',
-    helperText: 'The egress port of target ip address or hostname, split by ,',
+    helperText: hostFieldHelp('network-delay', 'egress-port'),
   },
   percent: {
     field: 'text',
     label: 'Percent',
     value: '1',
-    helperText: 'Percentage of network packet duplication',
+    helperText: 'Percentage of packets affected.',
   },
 }
 
@@ -953,8 +977,7 @@ const diskPhysicCommon: Spec = {
     field: 'text',
     label: 'Size',
     value: '',
-    helperText:
-      'The supported formats of the size are: c(=1), w(=2), kB(=1000), K(=1024), MB(=1000*1000), M(=1024*1024), GB and so on.',
+    helperText: hostFieldHelp('disk-fill', 'size'),
   },
   path: {
     field: 'text',
@@ -971,7 +994,11 @@ const jvmPhysicPidAndPort: Spec = {
     value: '',
     helperText: 'ID of the Java process being injected into the fault',
   },
-  ...jvmPort,
+  port: {
+    ...jvmPort.port,
+    value: '',
+    helperText: 'Optional. The agent port defaults to 9288.',
+  },
 }
 
 export const dataPhysic: Record<KindPhysic, Definition> = {
@@ -1109,6 +1136,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
         name: 'Rule',
         key: 'jvm-rule-data',
         spec: {
+          action: 'jvm-rule-data',
           'rule-data': {
             field: 'textarea',
             label: 'Rule',
@@ -1172,7 +1200,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
         key: 'network-partition',
         spec: {
           action: 'network-partition' as any,
-          direction: networkCommon['direction'],
+          direction: { ...networkCommon.direction, helperText: hostFieldHelp('network-partition', 'direction') },
           ...networkPhysicCommon,
           'accept-tcp-flags': {
             field: 'text',
@@ -1184,7 +1212,7 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             },
           },
           correlation: undefined as any,
-          sourceport: undefined as any,
+          'source-port': undefined as any,
           'egress-port': undefined as any,
           percent: undefined as any,
         },
@@ -1198,34 +1226,32 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             field: 'text',
             label: 'Rate',
             value: '',
-            helperText: 'The rate allows bps, kbps, mbps, gbps, tbps unit. For example, bps means bytes per second',
+            helperText: hostFieldHelp('network-bandwidth', 'rate'),
           },
           limit: {
             field: 'number',
             label: 'Limit',
-            value: 0,
-            helperText: 'The number of bytes that can be queued waiting for tokens to become available',
+            value: '',
+            helperText: hostFieldHelp('network-bandwidth', 'limit'),
           },
           buffer: {
             field: 'number',
             label: 'Buffer',
-            value: 0,
-            helperText: 'The maximum amount of bytes that tokens can be available instantaneously',
+            value: '',
+            helperText: hostFieldHelp('network-bandwidth', 'buffer'),
           },
           minburst: {
             field: 'number',
             label: 'Min burst',
-            value: 0,
-            helperText: 'The size of the peakrate bucket',
+            value: '',
+            helperText: hostFieldHelp('network-bandwidth', 'minburst'),
           },
           peakrate: {
             field: 'number',
             label: 'Peak rate',
-            value: 0,
-            helperText: 'The maximum depletion rate of the bucket',
+            value: '',
+            helperText: hostFieldHelp('network-bandwidth', 'peakrate'),
           },
-          direction: networkCommon['direction'],
-
           device: {
             field: 'text',
             label: 'Device',
@@ -1306,14 +1332,14 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
           workers: {
             field: 'number',
             label: 'Workers',
-            value: 0,
-            helperText: 'Workers',
+            value: '',
+            helperText: hostFieldHelp('stress-cpu', 'workers'),
           },
           load: {
             field: 'number',
             label: 'Load',
-            value: 0,
-            helperText: 'Load',
+            value: '',
+            helperText: hostFieldHelp('stress-cpu', 'load'),
           },
         },
       },
@@ -1326,7 +1352,19 @@ export const dataPhysic: Record<KindPhysic, Definition> = {
             field: 'text',
             label: 'Size',
             value: '',
-            helperText: 'The supported formats of the size are: B, KB/KiB, MB/MiB, GB/GiB, TB/TiB.',
+            helperText: 'Total memory across all workers, e.g. 100MiB. A number without a unit means bytes.',
+          },
+          workers: {
+            field: 'number',
+            label: 'Workers',
+            value: '',
+            helperText: 'Number of workers sharing the total memory. Defaults to 1.',
+          },
+          time: {
+            field: 'text',
+            label: 'Time',
+            value: '',
+            helperText: 'Time to reach the total memory size, e.g. 5s. Defaults to 0s for immediate allocation.',
           },
         },
       },
@@ -1392,6 +1430,7 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
     random: Yup.object({
       patterns: patternsSchema,
     }),
+    static: dnsStaticSchema,
   },
   GCPChaos: {
     'node-stop': GCPChaosCommonSchema,
@@ -1405,7 +1444,11 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
       delay: Yup.string().required('The delay is required'),
     }),
     fault: Yup.object({
-      errno: Yup.number().min(0).required('The errno is required'),
+      errno: Yup.number()
+        .transform((value, raw) => (raw === '' ? undefined : value))
+        .integer()
+        .min(1)
+        .required('The errno is required'),
     }),
     attrOverride: Yup.object({
       attr: Yup.array().of(Yup.string()).required('The attr is required'),
@@ -1476,7 +1519,10 @@ export const schema: Partial<Record<Kind, Record<string, Yup.ObjectSchema>>> = {
   },
   PodChaos: {
     'pod-kill': Yup.object({
-      gracePeriod: Yup.number().min(0, 'Grace period must be non-negative integer'),
+      gracePeriod: Yup.number()
+        .transform((value, raw) => (raw === '' ? undefined : value))
+        .integer('Grace period must be non-negative integer')
+        .min(0, 'Grace period must be non-negative integer'),
     }),
     'container-kill': Yup.object({
       containerNames: Yup.array().of(Yup.string()).required('At least one container name is required'),

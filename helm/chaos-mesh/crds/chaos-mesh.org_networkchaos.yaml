@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.18.0
+    controller-gen.kubebuilder.io/version: v0.22.0
   name: networkchaos.chaos-mesh.org
 spec:
   group: chaos-mesh.org
@@ -451,6 +451,15 @@ spec:
             - mode
             - selector
             type: object
+            x-kubernetes-validations:
+            - message: external targets cannot be used with `from` and `both` direction
+                in netem action yet
+              rule: self.action == 'partition' || !has(self.direction) || !(self.direction
+                in ['from', 'both']) || !has(self.externalTargets)
+            - message: '`from` and `both` direction cannot be used when targets is
+                empty in netem action'
+              rule: self.action == 'partition' || !has(self.direction) || !(self.direction
+                in ['from', 'both']) || has(self.target)
           status:
             description: Most recently observed status of the chaos experiment about
               pods

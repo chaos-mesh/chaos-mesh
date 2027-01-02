@@ -16,6 +16,7 @@
 package v1alpha1
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -28,7 +29,7 @@ import (
 
 type Delay string
 
-func (in *Delay) Validate(root interface{}, path *field.Path) field.ErrorList {
+func (in *Delay) Validate(_ any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 	if in != nil {
 		_, err := time.ParseDuration(string(*in))
@@ -41,7 +42,7 @@ func (in *Delay) Validate(root interface{}, path *field.Path) field.ErrorList {
 
 type Port int32
 
-func (in *Port) Validate(root interface{}, path *field.Path) field.ErrorList {
+func (in *Port) Validate(_ any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 	// in cannot be zero or negative
 	if *in <= 0 {
@@ -52,7 +53,7 @@ func (in *Port) Validate(root interface{}, path *field.Path) field.ErrorList {
 
 type HTTPMethod string
 
-func (in *HTTPMethod) Validate(root interface{}, path *field.Path) field.ErrorList {
+func (in *HTTPMethod) Validate(root any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 	if in != nil && root.(*HTTPChaos).Spec.Target == PodHttpRequest {
 		switch *in {
@@ -72,7 +73,7 @@ func (in *HTTPMethod) Validate(root interface{}, path *field.Path) field.ErrorLi
 	return allErrs
 }
 
-func (in *PodHttpChaosTarget) Validate(root interface{}, path *field.Path) field.ErrorList {
+func (in *PodHttpChaosTarget) Validate(_ any, path *field.Path) field.ErrorList {
 	allErrs := field.ErrorList{}
 	switch *in {
 	case PodHttpRequest:
@@ -83,9 +84,45 @@ func (in *PodHttpChaosTarget) Validate(root interface{}, path *field.Path) field
 	return allErrs
 }
 
+func (in *PodHttpChaosPatchBodyAction) Validate(_ any, path *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+	if in == nil {
+		return allErrs
+	}
+	if in.Type != "JSON" {
+		allErrs = append(allErrs, field.Invalid(path.Child("type"), in.Type, fmt.Sprintf("patch body type %q is not supported, only JSON is supported", in.Type)))
+	}
+	if !json.Valid([]byte(in.Value)) {
+		allErrs = append(allErrs, field.Invalid(path.Child("value"), in.Value, "patch body value must be valid JSON"))
+	}
+	return allErrs
+}
+
+func (in *PodHttpChaosPatchActions) Validate(_ any, path *field.Path) field.ErrorList {
+	allErrs := field.ErrorList{}
+	if in == nil {
+		return allErrs
+	}
+	for i, pair := range in.Headers {
+		if len(pair) != 2 {
+			allErrs = append(allErrs, field.Invalid(path.Child("headers").Index(i), pair, "patch header must be a [key, value] pair"))
+		} else if pair[0] == "" {
+			allErrs = append(allErrs, field.Invalid(path.Child("headers").Index(i).Index(0), pair[0], "patch header key cannot be empty"))
+		}
+	}
+	for i, pair := range in.Queries {
+		if len(pair) != 2 {
+			allErrs = append(allErrs, field.Invalid(path.Child("queries").Index(i), pair, "patch query must be a [key, value] pair"))
+		} else if pair[0] == "" {
+			allErrs = append(allErrs, field.Invalid(path.Child("queries").Index(i).Index(0), pair[0], "patch query key cannot be empty"))
+		}
+	}
+	return allErrs
+}
+
 func init() {
-	genericwebhook.Register("Delay", reflect.PtrTo(reflect.TypeOf(Delay(""))))
-	genericwebhook.Register("Port", reflect.PtrTo(reflect.TypeOf(Port(0))))
-	genericwebhook.Register("HTTPMethod", reflect.PtrTo(reflect.TypeOf(HTTPMethod(""))))
-	genericwebhook.Register("PodHttpChaosTarget", reflect.PtrTo(reflect.TypeOf(PodHttpChaosTarget(""))))
+	genericwebhook.Register("Delay", reflect.PointerTo(reflect.TypeFor[Delay]()))
+	genericwebhook.Register("Port", reflect.PointerTo(reflect.TypeFor[Port]()))
+	genericwebhook.Register("HTTPMethod", reflect.PointerTo(reflect.TypeFor[HTTPMethod]()))
+	genericwebhook.Register("PodHttpChaosTarget", reflect.PointerTo(reflect.TypeFor[PodHttpChaosTarget]()))
 }

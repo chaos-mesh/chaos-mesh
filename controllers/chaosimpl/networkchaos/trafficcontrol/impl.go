@@ -166,15 +166,12 @@ func (impl *Impl) Apply(ctx context.Context, index int, records []*v1alpha1.Reco
 		}
 
 		return v1alpha1.Injected, nil
-	} else {
-		impl.Log.Info("unknown selector key", "record", record)
-		return v1alpha1.NotInjected, nil
 	}
+	impl.Log.Info("unknown selector key", "record", record)
+	return v1alpha1.NotInjected, nil
 }
 
 func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Record, obj v1alpha1.InnerObject) (v1alpha1.Phase, error) {
-	// The only possible phase to get in here is "Injected" or "Injected/Wait"
-
 	networkchaos := obj.(*v1alpha1.NetworkChaos)
 	if networkchaos.Status.Instances == nil {
 		networkchaos.Status.Instances = make(map[string]int64)
@@ -200,6 +197,16 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		}
 
 		if podnetworkchaos.Status.FailedMessage != "" {
+			var pod v1.Pod
+			if err := impl.Client.Get(ctx, namespacedName, &pod); err != nil {
+				if k8sError.IsNotFound(err) {
+					return v1alpha1.NotInjected, nil
+				}
+				return waitForRecoverSync, err
+			}
+			if pod.Status.Phase == v1.PodSucceeded || pod.Status.Phase == v1.PodFailed {
+				return v1alpha1.NotInjected, nil
+			}
 			return waitForRecoverSync, errors.New(podnetworkchaos.Status.FailedMessage)
 		}
 
@@ -214,7 +221,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 	namespacedName, err := controller.ParseNamespacedName(record.Id)
 	if err != nil {
 		// This error is not expected to exist
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 	err = impl.Client.Get(ctx, namespacedName, &pod)
 	if err != nil {
@@ -228,7 +235,7 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 				return v1alpha1.NotInjected, nil
 			}
 		}
-		return v1alpha1.Injected, err
+		return phase, err
 	}
 
 	source := networkchaos.Namespace + "/" + networkchaos.Name
@@ -242,7 +249,15 @@ func (impl *Impl) Recover(ctx context.Context, index int, records []*v1alpha1.Re
 		if err == podnetworkchaosmanager.ErrPodNotFound || err == podnetworkchaosmanager.ErrPodNotRunning {
 			return v1alpha1.NotInjected, nil
 		}
-		return v1alpha1.Injected, err
+		if k8sError.IsForbidden(err) && strings.Contains(err.Error(), "because it is being terminated") {
+			return v1alpha1.NotInjected, nil
+		}
+		return phase, err
+	}
+
+	// Other experiments may still have rules, but the Pod's network namespace is gone.
+	if pod.Status.Phase == v1.PodSucceeded || pod.Status.Phase == v1.PodFailed {
+		return v1alpha1.NotInjected, nil
 	}
 
 	// Now modify the custom status and phase
@@ -294,23 +309,42 @@ func (impl *Impl) ApplyTc(ctx context.Context, m *podnetworkchaosmanager.PodNetw
 		targetPods = append(targetPods, pod)
 	}
 	ipSetWithTcPostFix := string(tcType[0:2]) + ipSetPostFix
-	dstIPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetWithTcPostFix, m.Source)
-	dstSetIPSet := ipset.BuildSetIPSet(dstIPSets, networkchaos, ipSetWithTcPostFix, m.Source)
-	impl.Log.Info("apply traffic control with filter", "sources", m.Source, "setIpset", dstSetIPSet, "ipSets", dstIPSets)
+	v4IPSets, v6IPSets := ipset.BuildIPSets(targetPods, externalCidrs, networkchaos, ipSetWithTcPostFix, m.Source)
+	v4DNSOnly, v6DNSOnly := ipset.FamilyFromDNSOnly(targetPods, externalCidrs)
 
-	for _, ipSet := range dstIPSets {
-		m.T.Append(ipSet)
+	var v4SetName, v6SetName string
+	if len(v4IPSets) > 0 {
+		v4SetIPSet := ipset.BuildSetIPSet(v4IPSets, networkchaos, ipSetWithTcPostFix, m.Source)
+		impl.Log.Info("apply traffic control with filter", "sources", m.Source, "v4SetIpset", v4SetIPSet, "v4IPSets", v4IPSets)
+		for _, s := range v4IPSets {
+			m.T.Append(s)
+		}
+		m.T.Append(v4SetIPSet)
+		v4SetName = v4SetIPSet.Name
 	}
 
-	m.T.Append(dstSetIPSet)
+	if len(v6IPSets) > 0 {
+		v6SetIPSet := ipset.BuildSetIPSet(v6IPSets, networkchaos, "6_"+ipSetWithTcPostFix, m.Source)
+		impl.Log.Info("apply traffic control with IPv6 filter", "sources", m.Source, "v6SetIpset", v6SetIPSet, "v6IPSets", v6IPSets)
+		for _, s := range v6IPSets {
+			m.T.Append(s)
+		}
+		m.T.Append(v6SetIPSet)
+		v6SetName = v6SetIPSet.Name
+	}
 
-	m.T.Append(v1alpha1.RawTrafficControl{
-		Type:        tcType,
-		TcParameter: spec.TcParameter,
-		Source:      m.Source,
-		IPSet:       dstSetIPSet.Name,
-		Device:      device,
-	})
+	if v4SetName != "" || v6SetName != "" {
+		m.T.Append(v1alpha1.RawTrafficControl{
+			Type:            tcType,
+			TcParameter:     spec.TcParameter,
+			Source:          m.Source,
+			IPSet:           v4SetName,
+			IPSetV6:         v6SetName,
+			Device:          device,
+			IPSetOptional:   v4DNSOnly,
+			IPSetV6Optional: v6DNSOnly,
+		})
+	}
 
 	return nil
 }

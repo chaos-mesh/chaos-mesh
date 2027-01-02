@@ -32,7 +32,7 @@ import (
 
 const testInit = `
 func init() {
-	faker.AddProvider("ioMethods", func(v reflect.Value) (interface{}, error) {
+	faker.AddProvider("ioMethods", func(v reflect.Value) (any, error) {
 		return []IoMethod{LookUp}, nil
 	})
 }
@@ -59,17 +59,6 @@ func Test{{.Type}}IsIsPaused(t *testing.T) {
 	g.Expect(err).To(BeNil())
 
 	chaos.IsPaused()
-}
-
-func Test{{.Type}}GetDuration(t *testing.T) {
-	g := NewGomegaWithT(t)
-
-	chaos := &{{.Type}}{}
-	err := faker.FakeData(chaos)
-
-	g.Expect(err).To(BeNil())
-
-	chaos.Spec.GetDuration()
 }
 
 func Test{{.Type}}GetStatus(t *testing.T) {

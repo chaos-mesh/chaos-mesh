@@ -5,7 +5,7 @@
 
 # UI
 
-A Web UI for Chaos Mesh. Powered by ⚛️ [Create React App](https://github.com/facebook/create-react-app).
+The Chaos Mesh dashboard UI, built with React and Vite.
 
 - [How to develop](#how-to-develop)
   - [Main technologies](#main-technologies)
@@ -29,16 +29,12 @@ The following content can help you understand the overall structure of UI and ho
   <a href="https://reactjs.org/" style="margin-left: 15px;">
     <img src="https://cdn.worldvectorlogo.com/logos/react-2.svg" height="50" alt="React" />
   </a>
-  <a href="https://redux.js.org/" style="margin-left: 15px;">
-    <img src="https://cdn.worldvectorlogo.com/logos/redux.svg" height="40" alt="Redux" />
-  </a>
   <a href="https://mui.com/" style="margin-left: 15px;">
     <img src="https://cdn.worldvectorlogo.com/logos/material-ui-1.svg" height="35" alt="Material UI" />
   </a>
 </div>
 
-We use Typescript + React + Redux + Material UI as the main technologies. If you are not familiar with them, please
-read their documentation first.
+The UI uses TypeScript, React, Vite, and Material UI. TanStack Query manages API queries, and Zustand manages shared UI state.
 
 Also, we use monorepo to manage the whole UI codebase. Here is the general structure:
 
@@ -49,12 +45,14 @@ ui
 │   │   ├── @types
 │   │   ├── api
 │   │   ├── components
+│   │   ├── formik - generated form data
 │   │   ├── i18n
 │   │   ├── images
 │   │   ├── lib
+│   │   ├── mui-extends
+│   │   ├── openapi - generated API client and schemas
 │   │   ├── pages - place all landing pages
-│   │   ├── reducers
-│   │   ├── slices
+│   │   ├── zustand - shared UI state
 ├── packages
 ```
 
@@ -64,61 +62,44 @@ One is **app**, which describe the whole UI interface, and the other is **packag
 
 #### Prepare
 
-If you don't have the nodejs and golang environments installed, see [https://nodejs.org/en/download/](https://nodejs.org/en/download/) and [https://golang.org/](https://golang.org/).
-
-And we use [pnpm](https://pnpm.io/) as the dependency management. Please also install it.
+CI uses Node.js 24 and [pnpm](https://pnpm.io/) 12. Go is needed only if you run the dashboard API server from source.
 
 #### Install deps
 
-Into the `ui` folder, run:
+In the `ui` folder, run:
 
 ```sh
-pnpm i
+pnpm install --frozen-lockfile
 ```
 
-This command will install all deps the UI needed.
+Set `VITE_API_BASE_URL` to the dashboard API server origin, such as `http://localhost:2333`. Vite proxies `/api` requests to this server (preserving the original `Host` header, so a host-based Ingress requires port-forwarding or `changeOrigin: true` in `app/vite.config.ts`). You can point it to:
 
-Then, you need to provide an API server as a proxy, it will pass into an env var which named: `REACT_APP_API_URL`. There are three ways to get it:
-
-- **From a remote deployed Chaos Mesh Dashboard**
-
-  If you have Chaos Mesh deployed in a remote cluster, you can use the dashboard service URL as the proxy.
-
-- **From a local deployed Chaos Mesh Dashboard**
-
-  When the cluster is local (E.g., [kind](https://kind.sigs.k8s.io/) or [minikube](https://minikube.sigs.k8s.io/)), you can use [Port Forwarding](https://kubernetes.io/docs/tasks/access-application-cluster/port-forward-access-application-cluster/) to access it:
+- **A remote Chaos Mesh Dashboard** — use a Service endpoint that does not route by `Host`, or port-forward as below with your remote kubeconfig.
+- **A local cluster Dashboard** (e.g., [kind](https://kind.sigs.k8s.io/) or [minikube](https://minikube.sigs.k8s.io/)) — use [Port Forwarding](https://kubernetes.io/docs/tasks/access-application-cluster/port-forward-access-application-cluster/):
 
   ```sh
   kubectl port-forward -n chaos-mesh svc/chaos-dashboard 2333:2333
   ```
 
-- **From local dashboard server**
-
-  Run chaos-dashboard server in your terminal:
+- **A local dashboard server** — requires a kubeconfig with Chaos Mesh CRDs and RBAC permissions (stores SQLite in the current directory by default). From the repository root:
 
   ```sh
-  cd ..
-  go run cmd/chaos-dashboard/main.go
+  go run ./cmd/chaos-dashboard
   ```
 
 #### Start
 
-We already place a one-step script to start the UI:
+From `ui/`, start Vite against the dashboard API server:
 
 ```sh
-# cross-env REACT_APP_API_URL=http://localhost:2333 BROWSER=none react-scripts start
-pnpm -F @ui/app start:default
+VITE_API_BASE_URL=http://localhost:2333 pnpm start
 ```
 
-Or if you want to specify the `API_URL`:
-
-```sh
-REACT_APP_API_URL=xxx BROWSER=none pnpm -F @ui/app start
-```
-
-Then open <http://localhost:3000> to view it in the browser.
+Then open <http://localhost:3000> in the browser.
 
 ### Packages
+
+[`@ui/openapi`](packages/openapi/README.md) generates the API client and form data used by `app/`.
 
 ## License
 

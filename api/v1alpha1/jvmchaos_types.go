@@ -20,6 +20,18 @@ import (
 )
 
 // JVMChaosSpec defines the desired state of JVMChaos
+// +kubebuilder:validation:XValidation:rule="self.action != 'stress' || (has(self.cpuCount) && self.cpuCount != 0) || (has(self.memType) && size(self.memType) > 0)",message="must set one of cpu-count and mem-type when action is 'stress'"
+// +kubebuilder:validation:XValidation:rule="self.action != 'stress' || !has(self.cpuCount) || self.cpuCount <= 0 || !has(self.memType) || size(self.memType) == 0",message="inject stress on both CPU and memory is not support now"
+// +kubebuilder:validation:XValidation:rule="self.action != 'stress' || !has(self.memType) || size(self.memType) == 0 || self.memType in ['stack', 'heap']",message="value should be 'stack' or 'heap'"
+// +kubebuilder:validation:XValidation:rule="!(self.action in ['exception', 'return', 'latency']) || (has(self.class) && size(self.class) > 0)",message="class not provided"
+// +kubebuilder:validation:XValidation:rule="!(self.action in ['exception', 'return', 'latency']) || (has(self.method) && size(self.method) > 0)",message="method not provided"
+// +kubebuilder:validation:XValidation:rule="self.action != 'exception' || (has(self.exception) && size(self.exception) > 0)",message="exception not provided"
+// +kubebuilder:validation:XValidation:rule="self.action != 'return' || (has(self.returnValue) && size(self.returnValue) > 0)",message="value not provided"
+// +kubebuilder:validation:XValidation:rule="self.action != 'latency' || (has(self.latency) && self.latency != 0)",message="latency not provided"
+// +kubebuilder:validation:XValidation:rule="self.action != 'ruleData' || (has(self.ruleData) && size(self.ruleData) > 0)",message="rule data not provide"
+// +kubebuilder:validation:XValidation:rule="self.action != 'mysql' || (has(self.mysqlConnectorVersion) && size(self.mysqlConnectorVersion) > 0)",message="MySQL connector version not provided"
+// +kubebuilder:validation:XValidation:rule="self.action != 'mysql' || !has(self.mysqlConnectorVersion) || size(self.mysqlConnectorVersion) == 0 || self.mysqlConnectorVersion in ['5', '8']",message="MySQL connector version only support 5.X.X(set to 5) and 8.X.X(set to 8)"
+// +kubebuilder:validation:XValidation:rule="self.action != 'mysql' || (has(self.exception) && size(self.exception) > 0) || (has(self.latency) && self.latency != 0)",message="must set one of exception or latency"
 type JVMChaosSpec struct {
 	ContainerSelector `json:",inline"`
 
@@ -84,20 +96,27 @@ type JVMParameter struct {
 
 	// the return value for action 'return'
 	// +optional
+	// +ui:form:when=action=='return'
+	// +ui:form:required
 	ReturnValue string `json:"returnValue"`
 
 	// the exception which needs to throw for action `exception`
 	// or the exception message needs to throw in action `mysql`
 	// +optional
+	// +ui:form:when=action=='exception'||action=='mysql'
 	ThrowException string `json:"exception"`
 
 	// the latency duration for action 'latency', unit ms
 	// or the latency duration in action `mysql`
 	// +optional
+	// +ui:form:when=action=='latency'||action=='mysql'
 	LatencyDuration int `json:"latency"`
 
 	// the byteman rule's data for action 'ruleData'
 	// +optional
+	// +ui:form:when=action=='ruleData'
+	// +ui:form:required
+	// +ui:form:multiline
 	RuleData string `json:"ruleData"`
 }
 
@@ -105,6 +124,7 @@ type JVMParameter struct {
 type JVMCommonSpec struct {
 	// the port of agent server, default 9277
 	// +optional
+	// +ui:form:default=9277
 	Port int32 `json:"port,omitempty"`
 
 	// the pid of Java process which needs to attach
@@ -113,23 +133,30 @@ type JVMCommonSpec struct {
 
 // JVMClassMethodSpec is the specification for class and method
 type JVMClassMethodSpec struct {
-	// Java class
-	// +optional
-	Class string `json:"class,omitempty"`
+	// Target class. Required for exception, latency and return.
+	// +kubebuilder:validation:Optional
+	// +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+	// +ui:form:required
+	Class string `json:"class,omitempty" trim:"true"`
 
-	// the method in Java class
-	// +optional
-	Method string `json:"method,omitempty"`
+	// Target method. Required for exception, latency and return.
+	// +kubebuilder:validation:Optional
+	// +ui:form:when=action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'
+	// +ui:form:required
+	Method string `json:"method,omitempty" trim:"true"`
 }
 
-// JVMStressSpec is the specification for stress
+// JVMStressCfgSpec configures CPU or memory stress in the JVM.
 type JVMStressCfgSpec struct {
 	// the CPU core number needs to use, only set it when action is stress
 	// +optional
+	// +ui:form:when=action=='stress'
 	CPUCount int `json:"cpuCount,omitempty"`
 
 	// the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'
 	// +optional
+	// +ui:form:when=action=='stress'
+	// +ui:form:enum=stack;heap
 	MemoryType string `json:"memType,omitempty"`
 }
 
@@ -141,20 +168,26 @@ type JVMStressCfgSpec struct {
 //	only when ((Database == "test" || Database == "") && (Table == "t1" || Table == "") && (SQLType == "select" || SQLType == "")) is true, JVMChaos will inject fault
 type JVMMySQLSpec struct {
 	// the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
-	MySQLConnectorVersion string `json:"mysqlConnectorVersion,omitempty"`
+	// +ui:form:when=action=='mysql'||action=='jvm-mysql'
+	// +ui:form:required
+	// +ui:form:enum=5;8
+	MySQLConnectorVersion string `json:"mysqlConnectorVersion,omitempty" trim:"true"`
 
 	// the match database
 	// default value is "", means match all database
+	// +ui:form:when=action=='mysql'||action=='jvm-mysql'
 	Database string `json:"database,omitempty"`
 
 	// the match table
 	// default value is "", means match all table
+	// +ui:form:when=action=='mysql'||action=='jvm-mysql'
 	Table string `json:"table,omitempty"`
 
 	// the match sql type
 	// default value is "", means match all SQL type.
 	// The value can be 'select', 'insert', 'update', 'delete', 'replace'.
-	SQLType string `json:"sqlType,omitempty"`
+	// +ui:form:when=action=='mysql'||action=='jvm-mysql'
+	SQLType string `json:"sqlType,omitempty" trim:"true"`
 }
 
 // JVMChaosStatus defines the observed state of JVMChaos
@@ -173,7 +206,7 @@ type JVMChaos struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	Spec   JVMChaosSpec   `json:"spec,omitempty"`
+	Spec   JVMChaosSpec   `json:"spec"`
 	Status JVMChaosStatus `json:"status,omitempty"`
 }
 
@@ -184,8 +217,8 @@ func init() {
 	SchemeBuilder.Register(&JVMChaos{}, &JVMChaosList{})
 }
 
-func (obj *JVMChaos) GetSelectorSpecs() map[string]interface{} {
-	return map[string]interface{}{
+func (obj *JVMChaos) GetSelectorSpecs() map[string]any {
+	return map[string]any{
 		".": &obj.Spec.ContainerSelector,
 	}
 }

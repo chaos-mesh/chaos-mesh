@@ -17,122 +17,27 @@
 
 package v1alpha1
 
-// this file tests the coupling with all kinds map and each TemplateType
-import (
-	. "github.com/onsi/gomega"
-	"testing"
-)
+import "testing"
 
-func TestChaosKindMapShouldContainsAWSChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeAWSChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
+func TestChaosKindMap(t *testing.T) {
+	for _, kind := range []TemplateType{
+		TypeAWSChaos,
+		TypeAzureChaos,
+		TypeBlockChaos,
+		TypeDNSChaos,
+		TypeGCPChaos,
+		TypeHTTPChaos,
+		TypeIOChaos,
+		TypeJVMChaos,
+		TypeKernelChaos,
+		TypeNetworkChaos,
+		TypePhysicalMachineChaos,
+		TypePodChaos,
+		TypeStressChaos,
+		TypeTimeChaos,
+	} {
+		if _, ok := all.kinds[string(kind)]; !ok {
+			t.Errorf("all.kinds is missing %s", kind)
+		}
+	}
 }
-func TestChaosKindMapShouldContainsAzureChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeAzureChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsBlockChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeBlockChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsDNSChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeDNSChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsGCPChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeGCPChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsHTTPChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeHTTPChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsIOChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeIOChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsJVMChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeJVMChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsKernelChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeKernelChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsNetworkChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeNetworkChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsPhysicalMachineChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypePhysicalMachineChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsPodChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypePodChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsStressChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeStressChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-func TestChaosKindMapShouldContainsTimeChaos(t *testing.T) {
-	g := NewGomegaWithT(t)
-	var requiredType TemplateType
-	requiredType = TypeTimeChaos
-
-	_, ok := all.kinds[string(requiredType)]
-	g.Expect(ok).To(Equal(true), "all kinds map should contains this type", requiredType)
-}
-

@@ -26,26 +26,21 @@ import MoreOptions from '@/components/MoreOptions'
 import typesData from '../data/types'
 
 const validate = (values: any) => {
-  let errors = {}
-
   const { cpu, memory } = values.stressors
+  if (values.stressngStressors?.trim() || cpu.workers > 0 || memory.workers > 0) return {}
 
-  if (cpu.workers <= 0 && memory.workers <= 0) {
-    const message = 'The CPU or Memory workers must have at least one greater than 0'
+  const message = 'Set a positive CPU or memory worker count or enter stress-ng arguments under More Options.'
 
-    errors = {
-      stressors: {
-        cpu: {
-          workers: message,
-        },
-        memory: {
-          workers: message,
-        },
+  return {
+    stressors: {
+      cpu: {
+        workers: message,
       },
-    }
+      memory: {
+        workers: message,
+      },
+    },
   }
-
-  return errors
 }
 
 interface StressProps {
@@ -117,7 +112,7 @@ const Stress: ReactFCWithChildren<StressProps> = ({ onSubmit }) => {
             <TextField
               name="stressngStressors"
               label="Options of stress-ng"
-              helperText="The options of stress-ng, treated as a string"
+              helperText="Space-separated stress-ng arguments override the CPU and memory settings above."
             />
             <LabelField
               name="containerNames"

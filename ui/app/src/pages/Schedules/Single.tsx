@@ -14,21 +14,17 @@
  * limitations under the License.
  *
  */
+import { useEventList } from '@/api/events'
+import { retryRead } from '@/api/interceptors'
 import Loading from '@/mui-extends/Loading'
 import Paper from '@/mui-extends/Paper'
 import PaperTop from '@/mui-extends/PaperTop'
 import Space from '@/mui-extends/Space'
-import {
-  useDeleteSchedulesUid,
-  useGetEvents,
-  useGetSchedulesUid,
-  usePutSchedulesPauseUid,
-  usePutSchedulesStartUid,
-} from '@/openapi'
+import { useDeleteSchedulesUid, useGetSchedulesUid, usePutSchedulesPauseUid, usePutSchedulesStartUid } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
-import { Box, Button, Grid, Grow } from '@mui/material'
+import { Alert, Box, Button, Grid, Grow } from '@mui/material'
 import yaml from 'js-yaml'
 import { lazy } from 'react'
 import { useIntl } from 'react-intl'
@@ -36,7 +32,8 @@ import { useNavigate, useParams } from 'react-router'
 
 import EventsTimeline from '@/components/EventsTimeline'
 import ObjectConfiguration from '@/components/ObjectConfiguration'
-import i18n from '@/components/T'
+import ReadError from '@/components/ReadError'
+import i18n, { T } from '@/components/T'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
@@ -48,9 +45,17 @@ const Single = () => {
 
   const { setConfirm, setAlert } = useComponentActions()
 
-  const { data: schedule, isLoading: isLoading1, refetch } = useGetSchedulesUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useGetEvents({ object_id: uuid, limit: 999 })
-  const loading = isLoading1 || isLoading2
+  const {
+    data: schedule,
+    isLoading: loading,
+    error,
+    refetch,
+  } = useGetSchedulesUid(uuid!, { query: { retry: retryRead } })
+  const { data: events, error: eventError } = useEventList(
+    { object_id: uuid, limit: 999, namespace: schedule?.namespace },
+    !!schedule?.namespace,
+  )
+
   const { mutateAsync: deleteSchedules } = useDeleteSchedulesUid()
   const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()
   const { mutateAsync: startSchedules } = usePutSchedulesStartUid()
@@ -124,6 +129,7 @@ const Single = () => {
     }
   }
 
+  if (error) return <ReadError error={error} />
   return (
     <>
       <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
@@ -153,9 +159,21 @@ const Single = () => {
 
             <Paper>{schedule && <ObjectConfiguration config={schedule} inSchedule />}</Paper>
 
+            {schedule?.children_forbidden && (
+              <Alert severity="warning">
+                <T
+                  id="common.childrenDenied"
+                  values={{ resource: schedule.kind === 'Workflow' ? 'workflows' : schedule.kind?.toLowerCase() }}
+                />
+              </Alert>
+            )}
             <Grid container>
               <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                {eventError ? (
+                  <ReadError error={eventError} />
+                ) : (
+                  events && <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
+                )}
               </Grid>
               <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
                 <Paper sx={{ height: 600, p: 0 }}>

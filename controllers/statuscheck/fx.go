@@ -26,12 +26,15 @@ import (
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 )
 
-func Bootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, recorderBuilder *recorder.RecorderBuilder) error {
+func Bootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, recorderBuilder *recorder.Builder) error {
 	if !config.ShouldSpawnController("statuscheck") {
 		return nil
 	}
 	eventRecorder := recorderBuilder.Build("statuscheck")
 	manager := NewManager(logger.WithName("statuscheck-manager"), eventRecorder, newExecutor)
+	if err := mgr.Add(manager); err != nil {
+		return err
+	}
 
 	return builder.Default(mgr).
 		For(&v1alpha1.StatusCheck{}).

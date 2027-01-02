@@ -20,16 +20,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/pkg/errors"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/bpm"
-	pb "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients"
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
+	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/tproxyconfig"
 )
 
@@ -44,68 +46,94 @@ type stdioTransport struct {
 	pipes  bpm.Pipes
 }
 
-func (t *stdioTransport) RoundTrip(req *http.Request) (resp *http.Response, err error) {
+// exchange keeps the process's stdin and stdout exclusive until the entire
+// response has been read, including its body.
+func (t *stdioTransport) exchange(req *http.Request) (int, []byte, error) {
 	if _, loaded := t.locker.LoadOrStore(t.uid, true); loaded {
-		return &http.Response{
-			StatusCode: http.StatusLocked,
-			Status:     http.StatusText(http.StatusLocked),
-			Body:       io.NopCloser(bytes.NewBufferString("")),
-			Request:    req,
-		}, nil
+		return http.StatusLocked, nil, nil
 	}
 	defer t.locker.Delete(t.uid)
 	if t.pipes.Stdin == nil {
-		return nil, errors.New("fail to get stdin of process")
+		return 0, nil, errors.New("fail to get stdin of process")
 	}
 	if t.pipes.Stdout == nil {
-		return nil, errors.New("fail to get stdout of process")
+		return 0, nil, errors.New("fail to get stdout of process")
 	}
 
-	err = req.Write(t.pipes.Stdin)
+	if err := req.Write(t.pipes.Stdin); err != nil {
+		return 0, nil, errors.Wrap(err, "write request")
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(t.pipes.Stdout), req)
 	if err != nil {
-		return
+		return 0, nil, errors.Wrap(err, "read response")
 	}
+	defer resp.Body.Close()
 
-	resp, err = http.ReadResponse(bufio.NewReader(t.pipes.Stdout), req)
-	return
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, nil, errors.Wrap(err, "read response body")
+	}
+	return resp.StatusCode, body, nil
 }
 
+//revive:disable-next-line:var-naming Preserve the generated protobuf RPC contract.
 func (s *DaemonServer) ApplyHttpChaos(ctx context.Context, in *pb.ApplyHttpChaosRequest) (*pb.ApplyHttpChaosResponse, error) {
 	log := s.getLoggerFromContext(ctx)
 	log.Info("applying http chaos")
 
-	if in.InstanceUid == "" {
-		if uid, ok := s.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(in.Instance), CreateTime: in.StartTime}); ok {
-			in.InstanceUid = uid
+	manager := s.backgroundProcessManager
+	identifier := "tproxy-" + in.ContainerId
+	podScoped := in.EnterNS && in.PodUid != ""
+	recovering := podScoped && len(in.ProxyPorts) == 0
+	if podScoped {
+		// PodHttpChaos status can contain stale PIDs or miss the result of a previous
+		// RPC. Only reuse the proxy registered for this exact Pod.
+		identifier = "tproxy-pod-" + in.PodUid
+		if _, busy := s.tproxyLocker.LoadOrStore(identifier, true); busy {
+			return &pb.ApplyHttpChaosResponse{StatusCode: http.StatusLocked}, nil
 		}
+		defer s.tproxyLocker.Delete(identifier)
+
+		proc, ok := manager.GetProcessByIdentifier(identifier)
+		if ok {
+			in.Instance, in.StartTime, in.InstanceUid = int64(proc.Pair.Pid), proc.Pair.CreateTime, proc.UID
+		} else {
+			in.InstanceUid = ""
+		}
+	} else if in.InstanceUid == "" {
+		in.InstanceUid, _ = manager.GetUID(bpm.ProcessPair{Pid: int(in.Instance), CreateTime: in.StartTime})
 	}
 
-	if _, ok := s.backgroundProcessManager.GetPipes(in.InstanceUid); !ok {
-		if in.InstanceUid != "" {
-			// chaos daemon may restart, create another tproxy instance
-			if err := s.backgroundProcessManager.KillBackgroundProcess(ctx, in.InstanceUid); err != nil {
-				// ignore this error
-				log.Error(err, "kill background process", "uid", in.InstanceUid)
-			}
+	if _, ok := manager.GetPipes(in.InstanceUid); !ok {
+		// Repeated recovery (including after Pod replacement) must never
+		// create a proxy in a new network namespace.
+		if recovering {
+			return &pb.ApplyHttpChaosResponse{StatusCode: http.StatusOK}, nil
 		}
-
-		// set uid internally
-		if err := s.createHttpChaos(ctx, in); err != nil {
+		if err := s.createHTTPChaos(ctx, in, identifier); err != nil {
 			return nil, errors.Wrap(err, "create http chaos")
 		}
 	}
 
-	resp, err := s.applyHttpChaos(ctx, in)
+	resp, err := s.applyHTTPChaos(ctx, in)
 	if err != nil {
-		if killError := s.backgroundProcessManager.KillBackgroundProcess(ctx, in.InstanceUid); killError != nil {
+		if killError := manager.KillBackgroundProcess(ctx, in.InstanceUid); killError != nil {
 			log.Error(killError, "kill tproxy", "uid", in.InstanceUid)
 		}
 		return nil, errors.Wrap(err, "apply config")
 	}
-	return resp, err
+	if recovering && resp.StatusCode == http.StatusOK {
+		// The original tproxy has restored the network. Reap its idle
+		// controller before allowing another apply for this Pod.
+		if err := manager.KillBackgroundProcess(ctx, in.InstanceUid); err != nil {
+			return nil, errors.Wrap(err, "stop tproxy")
+		}
+		return &pb.ApplyHttpChaosResponse{StatusCode: http.StatusOK}, nil
+	}
+	return resp, nil
 }
 
-func (s *DaemonServer) applyHttpChaos(ctx context.Context, in *pb.ApplyHttpChaosRequest) (*pb.ApplyHttpChaosResponse, error) {
+func (s *DaemonServer) applyHTTPChaos(ctx context.Context, in *pb.ApplyHttpChaosRequest) (*pb.ApplyHttpChaosResponse, error) {
 	log := s.getLoggerFromContext(ctx)
 
 	pipes, ok := s.backgroundProcessManager.GetPipes(in.InstanceUid)
@@ -119,7 +147,7 @@ func (s *DaemonServer) applyHttpChaos(ctx context.Context, in *pb.ApplyHttpChaos
 		pipes:  pipes,
 	}
 
-	var rules []tproxyconfig.PodHttpChaosBaseRule
+	var rules []tproxyconfig.PodHTTPChaosBaseRule
 	err := json.Unmarshal([]byte(in.Rules), &rules)
 	if err != nil {
 		return nil, errors.Wrap(err, "unmarshal rules")
@@ -145,58 +173,192 @@ func (s *DaemonServer) applyHttpChaos(ctx context.Context, in *pb.ApplyHttpChaos
 		return nil, err
 	}
 
-	log.Info("ready to apply", "config", string(config))
-
 	req, err := http.NewRequest(http.MethodPut, "/", bytes.NewReader(config))
 	if err != nil {
 		return nil, errors.Wrap(err, "create http request")
 	}
 
-	resp, err := transport.RoundTrip(req)
+	statusCode, body, err := transport.exchange(req)
 	if err != nil {
 		return nil, errors.Wrap(err, "send http request")
 	}
-
 	log.Info("http chaos applied")
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, errors.Wrap(err, "read response body")
-	}
 
 	return &pb.ApplyHttpChaosResponse{
 		Instance:    int64(in.Instance),
 		InstanceUid: in.InstanceUid,
 		StartTime:   in.StartTime,
-		StatusCode:  int32(resp.StatusCode),
+		StatusCode:  int32(statusCode),
 		Error:       string(body),
 	}, nil
 }
 
-func (s *DaemonServer) createHttpChaos(ctx context.Context, in *pb.ApplyHttpChaosRequest) error {
-	pid, err := s.crClient.GetPidFromContainerID(ctx, in.ContainerId)
-	if err != nil {
-		return errors.Wrapf(err, "get PID of container(%s)", in.ContainerId)
-	}
-	processBuilder := bpm.DefaultProcessBuilder(tproxyBin, "-i", "-vv").
-		EnableLocalMnt().
-		SetIdentifier(fmt.Sprintf("tproxy-%s", in.ContainerId)).
-		SetEnv(pathEnv, os.Getenv(pathEnv))
-
+func (s *DaemonServer) createHTTPChaos(ctx context.Context, in *pb.ApplyHttpChaosRequest, identifier string) error {
+	var target httpChaosTarget
 	if in.EnterNS {
-		processBuilder = processBuilder.SetNS(pid, bpm.PidNS).SetNS(pid, bpm.NetNS)
+		var err error
+		target, err = s.httpChaosTarget(ctx, in.ContainerId, in.PodUid)
+		if err != nil {
+			return err
+		}
 	}
-
-	cmd := processBuilder.Build(ctx)
+	cmd := target.command(in.EnterNS).SetIdentifier(identifier).SetEnv(pathEnv, os.Getenv(pathEnv)).Build(ctx)
 	cmd.Stderr = os.Stderr
-
 	proc, err := s.backgroundProcessManager.StartProcess(ctx, cmd)
 	if err != nil {
 		return errors.Wrapf(err, "execute command(%s)", cmd)
 	}
+	if target.alive != nil {
+		go s.watchHTTPChaos(proc, target.alive)
+	}
 
 	in.Instance = int64(proc.Pair.Pid)
 	in.StartTime = proc.Pair.CreateTime
-	in.InstanceUid = proc.Uid
+	in.InstanceUid = proc.UID
 	return nil
+}
+
+type httpChaosTarget struct {
+	pid       uint32
+	netNSPath string
+	// When the sandbox has no private PID namespace, monitor its lifetime explicitly.
+	alive func(context.Context) (bool, error)
+}
+
+func (t httpChaosTarget) command(enterNS bool) *bpm.CommandBuilder {
+	if !enterNS {
+		return bpm.DefaultProcessBuilder(tproxyBin, "-i", "-vv")
+	}
+	// PID namespace teardown sends SIGKILL, bypassing tproxy's cleanup.
+	// Keep the mounts and files created by ip netns add private to this
+	// proxy. They disappear when the proxy and its children exit.
+	const setup = `mkdir -p /run/netns; mount -t tmpfs tmpfs /run/netns; exec "$@"`
+	builder := bpm.DefaultProcessBuilder("unshare", "--mount", "--propagation", "private", "--",
+		"sh", "-ec", setup, "sh", tproxyBin, "-i", "-vv")
+	if t.alive == nil {
+		builder.SetNS(t.pid, bpm.PidNS)
+	}
+	netNSPath := t.netNSPath
+	if netNSPath == "" {
+		netNSPath = bpm.GetNsPath(t.pid, bpm.NetNS)
+	}
+	return builder.SetNSPath(netNSPath, bpm.NetNS)
+}
+
+func (s *DaemonServer) httpChaosTarget(ctx context.Context, containerID, podUID string) (httpChaosTarget, error) {
+	if podUID == "" {
+		// Older callers only supplied the application container ID.
+		if containerID == "" {
+			return httpChaosTarget{}, errors.New("container ID is empty")
+		}
+		pid, err := s.crClient.GetPidFromContainerID(ctx, containerID)
+		return httpChaosTarget{pid: pid}, err
+	}
+
+	if containerID != "" {
+		if _, err := s.crClient.FormatContainerID(ctx, containerID); err != nil {
+			return httpChaosTarget{}, err
+		}
+	}
+	pid, err := s.crClient.GetSandboxPidFromPodUID(ctx, podUID)
+	if errors.Is(err, crerrors.ErrNotSupported) {
+		return s.httpChaosPinnedTarget(ctx, podUID)
+	}
+	if err != nil {
+		return httpChaosTarget{}, errors.Wrapf(err, "get sandbox PID for pod(%s)", podUID)
+	}
+	pidNS, err := os.Stat(bpm.GetNsPath(pid, bpm.PidNS))
+	if err != nil {
+		return httpChaosTarget{}, err
+	}
+	host, err := os.Stat("/proc/self/ns/pid")
+	if err != nil {
+		return httpChaosTarget{}, err
+	}
+	target := httpChaosTarget{pid: pid}
+	if os.SameFile(host, pidNS) {
+		// hostPID Pods do not tear down a PID namespace. Check the original
+		// network namespace as well as the PID in case the PID is recycled.
+		path := bpm.GetNsPath(pid, bpm.NetNS)
+		netNS, err := os.Stat(path)
+		if err != nil {
+			return httpChaosTarget{}, err
+		}
+		target.netNSPath = path
+		target.alive = func(context.Context) (bool, error) {
+			current, err := os.Stat(path)
+			if os.IsNotExist(err) {
+				return false, nil
+			}
+			return os.SameFile(netNS, current), err
+		}
+	}
+	return target, nil
+}
+
+// Runtimes such as CRI-O with drop_infra_ctr pin the Pod's network namespace
+// without an infra PID. Enter that pinned netns directly and monitor the sandbox ID.
+func (s *DaemonServer) httpChaosPinnedTarget(ctx context.Context, podUID string) (httpChaosTarget, error) {
+	netNSClient, ok := s.crClient.(crclients.SandboxNetNSClient)
+	if !ok {
+		return httpChaosTarget{}, crerrors.ErrNotSupported
+	}
+	idClient, ok := s.crClient.(crclients.SandboxIDClient)
+	if !ok {
+		return httpChaosTarget{}, crerrors.ErrNotSupported
+	}
+	id, err := idClient.GetSandboxID(ctx, podUID)
+	if err != nil {
+		return httpChaosTarget{}, err
+	}
+	netNSPath, err := netNSClient.GetSandboxNetNSFromPodUID(ctx, podUID)
+	if err != nil {
+		return httpChaosTarget{}, err
+	}
+	return httpChaosTarget{
+		netNSPath: netNSPath,
+		alive: func(ctx context.Context) (bool, error) {
+			current, err := idClient.GetSandboxID(ctx, podUID)
+			if errors.Is(err, crerrors.ErrSandboxNotFound) {
+				return false, nil
+			}
+			return err == nil && current == id, err
+		},
+	}, nil
+}
+
+func (s *DaemonServer) watchHTTPChaos(proc *bpm.Process, alive func(context.Context) (bool, error)) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-proc.Stopped():
+			return
+		case <-ticker.C:
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		running, err := alive(ctx)
+		cancel()
+		if err != nil {
+			s.rootLogger.Error(err, "check tproxy sandbox", "uid", proc.UID)
+			continue
+		}
+		if running {
+			continue
+		}
+		// CNI may already have removed eth0. On a restore error tproxy can
+		// block on stdin during shutdown even after SIGTERM. EOF also tells
+		// the interactive server to stop, and is scoped to this process.
+		_ = proc.Pipes.Stdin.Close()
+		stopCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		err = s.backgroundProcessManager.KillBackgroundProcess(stopCtx, proc.UID)
+		stop()
+		if err == nil {
+			return
+		}
+		// EOF may have stopped the process before the signal.
+		if _, ok := s.backgroundProcessManager.GetPipes(proc.UID); ok {
+			s.rootLogger.Error(err, "stop tproxy for deleted sandbox", "uid", proc.UID)
+		}
+	}
 }

@@ -19,9 +19,7 @@ The current implementation does not populate a reason for these common condition
 
 ## Pipeline timing
 
-This step runs before the records step. Conditions therefore reflect the records read from the API server at the beginning of the pipeline run. When records later change, that status update triggers another reconciliation and the conditions converge on the new phases.
-
-Do not make this step inject, recover, or change desired phase. If a new condition depends on additional state, keep the derivation level-based and update the condition tests.
+This step runs before the records step, so conditions reflect the records persisted at the start of the pipeline run. When records change later in the run, the status update triggers another reconciliation and conditions converge.
 
 ## Persistence
 

@@ -14,6 +14,8 @@
  * limitations under the License.
  *
  */
+import { retryRead } from '@/api/interceptors'
+import { useReadAccess } from '@/api/readAccess'
 import Loading from '@/mui-extends/Loading'
 import Space from '@/mui-extends/Space'
 import {
@@ -44,6 +46,7 @@ import { FixedSizeList as RWList, ListChildComponentProps as RWListChildComponen
 
 import NotFound from '@/components/NotFound'
 import ObjectListItem from '@/components/ObjectListItem'
+import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
 import { transByKind } from '@/lib/byKind'
@@ -101,12 +104,19 @@ export default function Archives() {
 
   const { setAlert, setConfirm } = useComponentActions()
 
-  const [panel, setPanel] = useState<PanelType>(kind as PanelType)
+  const panel: PanelType = kind === 'schedule' || kind === 'workflow' ? kind : 'experiment'
   const [batch, setBatch] = useState<Record<uuid, boolean>>({})
   const batchLength = Object.keys(batch).length
   const isBatchEmpty = batchLength === 0
 
-  const { data: archives, isLoading: loading, refetch } = useGetArchivesWrap(kind)(undefined)
+  const access = useReadAccess()
+  const {
+    data: items,
+    error,
+    isLoading: loading,
+    refetch,
+  } = useGetArchivesWrap(kind)(undefined, { query: { enabled: access[panel], retry: retryRead } })
+  const archives = access[panel] ? items : undefined
   const { mutateAsync: deleteArchives } = useDeleteArchivesWrap(kind)()
   const { mutateAsync: deleteArchive } = useDeleteArchiveWrap(kind)()
 
@@ -203,7 +213,7 @@ export default function Archives() {
 
   const onTabChange = (_: any, newValue: PanelType) => {
     navigate(`/archives?kind=${newValue}`)
-    setPanel(newValue)
+    setBatch({})
   }
 
   return (
@@ -221,7 +231,7 @@ export default function Archives() {
           variant="outlined"
           startIcon={isBatchEmpty ? <FilterListIcon /> : <CloseIcon />}
           onClick={handleBatchSelect}
-          disabled={archives?.length === 0}
+          disabled={!archives?.length || !!error}
         >
           {i18n(`common.${isBatchEmpty ? 'batchOperation' : 'cancel'}`)}
         </Button>
@@ -237,7 +247,13 @@ export default function Archives() {
         )}
       </Space>
 
+      {access.error || error ? (
+        <ReadError error={access.error || error} />
+      ) : (
+        access.ready && !access[panel] && <ReadError denied />
+      )}
       {archives &&
+        !error &&
         Object.entries(_.groupBy(archives, 'kind')).map(([kind, archivesByKind]) => (
           <Box key={kind} mb={6}>
             <Typography variant="overline">{transByKind(kind as any)}</Typography>
@@ -253,7 +269,7 @@ export default function Archives() {
           </Box>
         ))}
 
-      {!loading && archives && (
+      {!error && !loading && archives?.length === 0 && (
         <NotFound illustrated textAlign="center">
           <Typography>{i18n('archives.notFound')}</Typography>
         </NotFound>

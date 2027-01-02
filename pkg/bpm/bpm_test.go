@@ -13,12 +13,17 @@
 // limitations under the License.
 //
 
+//go:build linux
+
 package bpm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -38,19 +43,51 @@ func RandomeIdentifier() string {
 	return string(s)
 }
 
-func WaitProcess(m *BackgroundProcessManager, proc *Process, exceedTime time.Duration) {
-	timeExceed := false
-	select {
-	case <-proc.Stopped():
-	case <-time.Tick(exceedTime):
-		timeExceed = true
-	}
-	Expect(timeExceed).To(BeFalse())
-}
-
 var _ = Describe("background process manager", func() {
 	logger := log.NewZapLoggerWithWriter(GinkgoWriter)
 	m := StartBackgroundProcessManager(nil, logger)
+
+	Context("failed process startup", func() {
+		It("should allow retrying the same identifier", func() {
+			ctx := context.Background()
+			manager := StartBackgroundProcessManager(nil, logger)
+			defer manager.Shutdown(ctx)
+
+			cmd := DefaultProcessBuilder(filepath.Join(GinkgoT().TempDir(), "missing-command")).
+				SetIdentifier("failed-start").
+				Build(ctx)
+			p, err := manager.StartProcess(ctx, cmd)
+			Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
+			Expect(p).To(BeNil())
+
+			cmd = DefaultProcessBuilder("sleep", "60").
+				SetIdentifier("failed-start").
+				Build(ctx)
+			p, err = manager.StartProcess(ctx, cmd)
+			Expect(err).To(BeNil())
+			Expect(manager.GetIdentifiers()).To(Equal([]string{"failed-start"}))
+
+			duplicate := DefaultProcessBuilder("sleep", "60").
+				SetIdentifier("failed-start").
+				Build(ctx)
+			_, err = manager.StartProcess(ctx, duplicate)
+			Expect(err).To(MatchError("process with identifier failed-start is running"))
+			Expect(manager.GetIdentifiers()).To(Equal([]string{"failed-start"}))
+
+			Expect(manager.KillBackgroundProcess(ctx, p.UID)).To(Succeed())
+		})
+
+		It("should return the startup error with a nil identifier", func() {
+			ctx := context.Background()
+			manager := StartBackgroundProcessManager(nil, logger)
+			defer manager.Shutdown(ctx)
+
+			cmd := DefaultProcessBuilder(filepath.Join(GinkgoT().TempDir(), "missing-command")).Build(ctx)
+			p, err := manager.StartProcess(ctx, cmd)
+			Expect(errors.Is(err, os.ErrNotExist)).To(BeTrue())
+			Expect(p).To(BeNil())
+		})
+	})
 
 	Context("normally exited process", func() {
 		It("should work", func() {
@@ -58,7 +95,7 @@ var _ = Describe("background process manager", func() {
 			p, err := m.StartProcess(context.Background(), cmd)
 			Expect(err).To(BeNil())
 
-			WaitProcess(m, p, time.Second*3)
+			Eventually(p.Stopped(), 3*time.Second).Should(BeClosed())
 		})
 
 		It("processes with the same identifier", func() {
@@ -78,62 +115,39 @@ var _ = Describe("background process manager", func() {
 			Expect(err).NotTo(BeNil())
 			Expect(strings.Contains(err.Error(), fmt.Sprintf("process with identifier %s is running", identifier))).To(BeTrue())
 
-			WaitProcess(m, p1, time.Second*3)
+			Eventually(p1.Stopped(), 3*time.Second).Should(BeClosed())
 			cmd3 := DefaultProcessBuilder("sleep", "2").
 				SetIdentifier(identifier).
 				Build(context.TODO())
 			p3, err := m.StartProcess(context.Background(), cmd3)
 			Expect(err).To(BeNil())
 
-			WaitProcess(m, p3, time.Second*3)
+			Eventually(p3.Stopped(), 3*time.Second).Should(BeClosed())
 		})
 	})
 
 	Context("kill process", func() {
-		It("should work", func() {
-			cmd := DefaultProcessBuilder("sleep", "2").Build(context.Background())
-			p, err := m.StartProcess(context.Background(), cmd)
-			Expect(err).To(BeNil())
+		It("looks up the UID and kills an anonymous process", func() {
+			ctx := context.Background()
+			cmd := DefaultProcessBuilder("sleep", "60").Build(ctx)
+			p, err := m.StartProcess(ctx, cmd)
+			Expect(err).NotTo(HaveOccurred())
 
-			err = m.KillBackgroundProcess(context.Background(), p.Uid)
-			Expect(err).To(BeNil())
-
-			WaitProcess(m, p, time.Second*0)
+			uid, loaded := m.GetUID(p.Pair)
+			Expect(loaded).To(BeTrue())
+			Expect(uid).To(Equal(p.UID))
+			Expect(m.KillBackgroundProcess(ctx, uid)).To(Succeed())
+			Expect(p.Stopped()).To(BeClosed())
 		})
 
-		It("process with the same identifier", func() {
-			identifier := RandomeIdentifier()
-
-			cmd := DefaultProcessBuilder("sleep", "2").
-				SetIdentifier(identifier).
-				Build(context.Background())
-			p1, err := m.StartProcess(context.Background(), cmd)
-			Expect(err).To(BeNil())
-
-			// get error
-			cmd2 := DefaultProcessBuilder("sleep", "2").
-				SetIdentifier(identifier).
-				Build(context.Background())
-			_, err = m.StartProcess(context.Background(), cmd2)
-			Expect(err).NotTo(BeNil())
-			Expect(strings.Contains(err.Error(), fmt.Sprintf("process with identifier %s is running", identifier))).To(BeTrue())
-			WaitProcess(m, p1, time.Second*3)
-
-			cmd3 := DefaultProcessBuilder("sleep", "2").
-				SetIdentifier(identifier).
-				Build(context.Background())
-			p3, err := m.StartProcess(context.Background(), cmd3)
-			Expect(err).To(BeNil())
-
-			err = m.KillBackgroundProcess(context.Background(), p3.Uid)
-			Expect(err).To(BeNil())
-
-			cmd4 := DefaultProcessBuilder("sleep", "2").
-				SetIdentifier(identifier).
-				Build(context.Background())
-			p4, err := m.StartProcess(context.Background(), cmd4)
-			Expect(err).To(BeNil())
-			WaitProcess(m, p4, time.Second*3)
+		It("allows reusing an identifier immediately after killing the process", func() {
+			ctx := context.Background()
+			builder := DefaultProcessBuilder("sleep", "60").SetIdentifier(RandomeIdentifier())
+			for range 2 {
+				p, err := m.StartProcess(ctx, builder.Build(ctx))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(m.KillBackgroundProcess(ctx, p.UID)).To(Succeed())
+			}
 		})
 	})
 
@@ -150,12 +164,9 @@ var _ = Describe("background process manager", func() {
 			ids := m.GetIdentifiers()
 			Expect(ids).To(Equal([]string{identifier}))
 
-			WaitProcess(m, p, time.Second*3)
+			Eventually(p.Stopped(), 3*time.Second).Should(BeClosed())
 
-			// wait for deleting identifier
-			time.Sleep(time.Second * 2)
-			ids = m.GetIdentifiers()
-			Expect(len(ids)).To(Equal(0))
+			Expect(m.GetIdentifiers()).To(BeEmpty())
 		})
 
 		It("should work with nil identifier", func() {
@@ -167,23 +178,7 @@ var _ = Describe("background process manager", func() {
 			ids := m.GetIdentifiers()
 			Expect(len(ids)).To(Equal(0))
 
-			WaitProcess(m, p, time.Second*5)
-		})
-	})
-
-	Context("get uid", func() {
-		It("kill process", func() {
-			cmd := DefaultProcessBuilder("sleep", "2").Build(context.Background())
-			p, err := m.StartProcess(context.Background(), cmd)
-			Expect(err).To(BeNil())
-
-			uid, loaded := m.GetUID(p.Pair)
-			Expect(loaded).To(BeTrue())
-
-			err = m.KillBackgroundProcess(context.Background(), uid)
-			Expect(err).To(BeNil())
-
-			WaitProcess(m, p, time.Second*0)
+			Eventually(p.Stopped(), 5*time.Second).Should(BeClosed())
 		})
 	})
 })

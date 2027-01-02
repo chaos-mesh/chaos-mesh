@@ -6,7 +6,6 @@ on:
       - master
     paths:
       - manifests/crd.yaml
-      - examples/web-show/deploy.sh
 
 permissions: read-all
 
@@ -14,7 +13,7 @@ jobs:
   run:
     if: github.repository_owner == 'chaos-mesh'
     name: Upload
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,4 +33,3 @@ jobs:
             GIT_TAG="latest"
           fi
           aws s3 cp manifests/crd.yaml ${{ secrets.AWS_BUCKET_NAME }}/${GIT_TAG}/crd.yaml
-          aws s3 cp examples/web-show/deploy.sh ${{ secrets.AWS_BUCKET_NAME }}/${GIT_TAG}/web-show/deploy.sh

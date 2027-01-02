@@ -59,7 +59,7 @@ func TestStatusCheck(t *testing.T) {
 	RunSpecs(t, "Status Check Suite")
 }
 
-var _ = BeforeSuite(func(ctx SpecContext) {
+var _ = BeforeSuite(func(_ SpecContext) {
 	logf.SetLogger(log.NewZapLoggerWithWriter(GinkgoWriter))
 	By("bootstrapping test environment")
 	t := true
@@ -97,7 +97,7 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 	startCtx, cancel := context.WithTimeout(context.Background(), app.StartTimeout())
 	defer cancel()
 
-	if err := app.Start(startCtx); err != nil {
+	if err = app.Start(startCtx); err != nil {
 		setupLog.Error(err, "fail to start manager")
 	}
 	Expect(err).ToNot(HaveOccurred())
@@ -116,12 +116,15 @@ var _ = AfterSuite(func() {
 	Expect(err).ToNot(HaveOccurred())
 })
 
-func testBootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, recorderBuilder *recorder.RecorderBuilder) error {
+func testBootstrap(mgr ctrl.Manager, client client.Client, logger logr.Logger, recorderBuilder *recorder.Builder) error {
 	if !config.ShouldSpawnController("statuscheck") {
 		return nil
 	}
 	eventRecorder := recorderBuilder.Build("statuscheck")
 	manager := NewManager(logger.WithName("statuscheck-manager"), eventRecorder, newFakeExecutor)
+	if err := mgr.Add(manager); err != nil {
+		return err
+	}
 
 	return builder.Default(mgr).
 		For(&v1alpha1.StatusCheck{}).

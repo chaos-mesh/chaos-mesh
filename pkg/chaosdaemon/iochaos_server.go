@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
+	"path"
 	"time"
 
 	"github.com/creachadair/jrpc2"
@@ -34,6 +34,9 @@ import (
 
 const (
 	todaBin = "/usr/local/bin/toda"
+
+	// DefaultTodaStartupTimeout covers the initial update and readiness check.
+	DefaultTodaStartupTimeout = 10 * time.Second
 )
 
 func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequest) (*pb.ApplyIOChaosResponse, error) {
@@ -73,12 +76,12 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	}
 
 	// TODO: make this log level configurable
-	args := fmt.Sprintf("--path %s --verbose info", in.Volume)
-	log.Info("executing", "cmd", todaBin+" "+args)
+	args := []string{"--path", in.Volume, "--verbose", "info"}
+	log.Info("executing", "cmd", todaBin, "args", args)
 
-	processBuilder := bpm.DefaultProcessBuilder(todaBin, strings.Split(args, " ")...).
+	processBuilder := bpm.DefaultProcessBuilder(todaBin, args...).
 		EnableLocalMnt().
-		SetIdentifier(fmt.Sprintf("toda-%s", in.ContainerId))
+		SetIdentifier(fmt.Sprintf("toda-%s:%s", in.ContainerId, path.Clean(in.Volume)))
 
 	if in.EnterNS {
 		processBuilder = processBuilder.SetNS(pid, bpm.MountNS).SetNS(pid, bpm.PidNS)
@@ -96,37 +99,40 @@ func (s *DaemonServer) ApplyIOChaos(ctx context.Context, in *pb.ApplyIOChaosRequ
 	ch := channel.Line(proc.Pipes.Stdout, proc.Pipes.Stdin)
 	client := jrpc2.NewClient(ch, nil)
 
-	var result string
-	log.Info("Waiting for toda to start")
-	var rpcError error
-	maxWaitTime := time.Millisecond * 2000
-	timeOut, cancel := context.WithTimeout(ctx, maxWaitTime)
-	defer cancel()
-	if err := client.CallResult(timeOut, "update", []any{actions}, &result); err != nil {
-		log.Error(err, "update RPC call failed")
+	log.Info("Waiting for toda to start", "timeout", s.todaStartupTimeout)
+	startupCtx, cancelStartup := context.WithTimeout(ctx, s.todaStartupTimeout)
+	defer cancelStartup()
 
-		if kerr := s.killIOChaos(ctx, proc.Uid); kerr != nil {
+	if err := waitForToda(startupCtx, client, actions); err != nil {
+		if startupCtx.Err() == context.DeadlineExceeded {
+			err = errors.Wrapf(err, "toda startup timed out after %s", s.todaStartupTimeout)
+		}
+		log.Error(err, "Failed to start toda")
+		if kerr := s.killIOChaos(ctx, proc.UID); kerr != nil {
 			log.Error(kerr, "kill toda", "request", in)
 		}
-
-		return nil, errors.Wrap(err, "toda update RPC failed")
-	}
-	rpcError = client.CallResult(timeOut, "get_status", []any{"ping"}, &result)
-	if rpcError != nil || result != "ok" {
-		log.Info("Starting toda takes too long or encounter an error")
-
-		if kerr := s.killIOChaos(ctx, proc.Uid); kerr != nil {
-			log.Error(kerr, "kill toda", "request", in)
-		}
-
-		return nil, errors.Errorf("toda startup takes too long or an error occurs: %s", result)
+		return nil, err
 	}
 
 	return &pb.ApplyIOChaosResponse{
 		Instance:    int64(proc.Pair.Pid),
 		StartTime:   proc.Pair.CreateTime,
-		InstanceUid: proc.Uid,
+		InstanceUid: proc.UID,
 	}, nil
+}
+
+func waitForToda(ctx context.Context, client *jrpc2.Client, actions []v1alpha1.IOChaosAction) error {
+	var result string
+	if err := client.CallResult(ctx, "update", todaUpdateParams(actions), &result); err != nil {
+		return errors.Wrap(err, "toda update RPC failed")
+	}
+	if err := client.CallResult(ctx, "get_status", []any{"ping"}, &result); err != nil {
+		return errors.Wrap(err, "toda get_status RPC failed")
+	}
+	if result != "ok" {
+		return errors.Errorf("toda startup takes too long or an error occurs: %s", result)
+	}
+	return nil
 }
 
 func (s *DaemonServer) killIOChaos(ctx context.Context, uid string) error {

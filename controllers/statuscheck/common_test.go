@@ -16,8 +16,6 @@
 package statuscheck
 
 import (
-	"time"
-
 	"github.com/go-logr/logr"
 	"github.com/pkg/errors"
 
@@ -29,11 +27,13 @@ type fakeHTTPExecutor struct {
 	logger logr.Logger
 
 	httpStatusCheck v1alpha1.HTTPStatusCheck
-	timeoutSeconds  int
 }
 
 func (e *fakeHTTPExecutor) Do() (bool, string, error) {
-	return e.handle()
+	if e.httpStatusCheck.RequestBody == "failure" {
+		return false, "failure", nil
+	}
+	return true, "", nil
 }
 
 func (e *fakeHTTPExecutor) Type() string {
@@ -51,22 +51,9 @@ func newFakeExecutor(logger logr.Logger, statusCheck v1alpha1.StatusCheck) (Exec
 		executor = &fakeHTTPExecutor{
 			logger:          logger.WithName("fake-http-executor"),
 			httpStatusCheck: *statusCheck.Spec.HTTPStatusCheck,
-			timeoutSeconds:  statusCheck.Spec.TimeoutSeconds,
 		}
 	default:
 		return nil, errors.New("unsupported type")
 	}
 	return executor, nil
-}
-
-func (e *fakeHTTPExecutor) handle() (bool, string, error) {
-	switch e.httpStatusCheck.RequestBody {
-	case "failure":
-		return false, "failure", nil
-	case "timeout":
-		time.Sleep(time.Duration(e.timeoutSeconds) * time.Second)
-		return false, "timeout", nil
-	default:
-		return true, "", nil
-	}
 }

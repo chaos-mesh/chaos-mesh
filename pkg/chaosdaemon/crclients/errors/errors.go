@@ -13,12 +13,16 @@
 // limitations under the License.
 //
 
+// Package errors defines sentinel errors for container runtime operations.
 package errors
 
 import "github.com/pkg/errors"
 
 // Errors for container runtime operations.
 var (
+	ErrContainerNotFound   = errors.New("container not found")
+	ErrContainerNotRunning = errors.New("container is not running")
+
 	// ErrSandboxNotFound indicates no sandbox/pause container found for the pod.
 	ErrSandboxNotFound = errors.New("sandbox container not found")
 

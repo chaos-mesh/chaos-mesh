@@ -25,6 +25,7 @@ import (
 	fxlogr "github.com/chaos-mesh/fx-logr"
 	"github.com/go-logr/logr"
 	"go.uber.org/fx"
+	"k8s.io/apimachinery/pkg/runtime"
 	authorizationv1 "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/gcp"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -74,6 +75,7 @@ func main() {
 
 	// set RPCTimeout config
 	grpcUtils.RPCTimeout = ccfg.ControllerCfg.RPCTimeout
+	var mgr ctrl.Manager
 	app := fx.New(
 		fx.WithLogger(fxlogr.WithLogr(&fxLogger)),
 		fx.Supply(controllermetrics.Registry),
@@ -86,13 +88,24 @@ func main() {
 			types.ChaosObjects,
 			types.WebhookObjects,
 		),
-		fx.Invoke(Run),
+		fx.Invoke(registerWebhooks),
+		fx.Populate(&mgr),
 	)
 
-	app.Run()
+	// Fx assembles the dependencies. The manager owns signal handling and shutdown.
+	if err := app.Err(); err != nil {
+		setupLog.Error(err, "unable to initialize controller manager")
+		os.Exit(1)
+	}
+
+	setupLog.Info("Starting manager")
+	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
+		setupLog.Error(err, "unable to start manager")
+		os.Exit(1)
+	}
 }
 
-// RunParams contains all the parameters needed to run the chaos-controller-manager
+// RunParams supplies the manager and its webhook dependencies.
 type RunParams struct {
 	fx.In
 	// Mgr is the controller-runtime Manager to register controllers and webhooks to.
@@ -102,7 +115,7 @@ type RunParams struct {
 	// AuthCli is the typed kubernetes authorization client. Required for the authentication webhooks.
 	AuthCli *authorizationv1.AuthorizationV1Client
 	// DaemonClientBuilder is the builder/factory for creating chaos daemon clients.
-	DaemonClientBuilder *chaosdaemon.ChaosDaemonClientBuilder
+	DaemonClientBuilder *chaosdaemon.ClientBuilder
 	// MetricsCollector collects metrics for observability.
 	MetricsCollector *metrics.ChaosControllerManagerMetricsCollector
 
@@ -112,10 +125,7 @@ type RunParams struct {
 	WebhookObjs []types.WebhookObject `group:"webhookObjs"`
 }
 
-// Run is the one of the entrypoints for fx application of chaos-controller-manager. It would bootstrap the
-// controller-runtime manager and register all the controllers and webhooks.
-// Please notice that Run is NOT the only one entrypoint, every other functions called by fx.Invoke are also entrypoint.
-func Run(params RunParams) error {
+func registerWebhooks(params RunParams) error {
 	mgr := params.Mgr
 	authCli := params.AuthCli
 
@@ -125,11 +135,7 @@ func Run(params RunParams) error {
 			continue
 		}
 
-		err = ctrl.NewWebhookManagedBy(mgr).
-			For(obj.Object).
-			WithValidator(obj.Object).
-			WithDefaulter(obj.Object).
-			Complete()
+		err = registerWebhook(mgr, obj.Object)
 		if err != nil {
 			return err
 		}
@@ -140,11 +146,7 @@ func Run(params RunParams) error {
 			continue
 		}
 
-		err = ctrl.NewWebhookManagedBy(mgr).
-			For(obj.Object).
-			WithValidator(obj.Object).
-			WithDefaulter(obj.Object).
-			Complete()
+		err = registerWebhook(mgr, obj.Object)
 		if err != nil {
 			return err
 		}
@@ -152,22 +154,14 @@ func Run(params RunParams) error {
 
 	if ccfg.ShouldStartWebhook("schedule") {
 		// setup schedule webhook
-		err = ctrl.NewWebhookManagedBy(mgr).
-			For(&v1alpha1.Schedule{}).
-			WithValidator(&v1alpha1.Schedule{}).
-			WithDefaulter(&v1alpha1.Schedule{}).
-			Complete()
+		err = registerWebhook(mgr, &v1alpha1.Schedule{})
 		if err != nil {
 			return err
 		}
 	}
 
 	if ccfg.ShouldStartWebhook("workflow") {
-		err = ctrl.NewWebhookManagedBy(mgr).
-			For(&v1alpha1.Workflow{}).
-			WithValidator(&v1alpha1.Workflow{}).
-			WithDefaulter(&v1alpha1.Workflow{}).
-			Complete()
+		err = registerWebhook(mgr, &v1alpha1.Workflow{})
 		if err != nil {
 			return err
 		}
@@ -175,8 +169,6 @@ func Run(params RunParams) error {
 
 	setupLog.Info("Setting up webhook server")
 	hookServer := mgr.GetWebhookServer()
-
-	controllerRuntimeSignalHandler := ctrl.SetupSignalHandler()
 
 	if ccfg.ControllerCfg.PprofAddr != "0" {
 		go func() {
@@ -195,12 +187,12 @@ func Run(params RunParams) error {
 	},
 	)
 
-	setupLog.Info("Starting manager")
-	if err := mgr.Start(controllerRuntimeSignalHandler); err != nil {
-		setupLog.Error(err, "unable to start manager")
-		// TODO: return the error instead of exit
-		os.Exit(1)
-	}
-
 	return nil
+}
+
+func registerWebhook(mgr ctrl.Manager, obj v1alpha1.WebhookObject) error {
+	return ctrl.NewWebhookManagedBy[runtime.Object](mgr, obj).
+		WithCustomValidator(obj).
+		WithCustomDefaulter(obj).
+		Complete()
 }

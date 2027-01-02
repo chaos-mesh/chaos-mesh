@@ -26,19 +26,12 @@ import (
 func TestLabelString(t *testing.T) {
 	g := NewGomegaWithT(t)
 
-	la := Label(make(map[string]string))
-	la["test-label-1"] = "t1"
-	la["test-label-2"] = "t2"
-
-	g.Expect(strings.Contains(la.String(), "test-label-1=t1")).To(Equal(true))
-	g.Expect(strings.Contains(la.String(), "test-label-2=t2")).To(Equal(true))
-	g.Expect(strings.Contains(la.String(), ",")).To(Equal(true))
-
-	g.Expect(len(la.String())).To(Equal(len("test-label-1=t1,test-label-2=t2")))
+	la := Label{"test-label-1": "t1", "test-label-2": "t2"}
+	want := []string{"test-label-1=t1", "test-label-2=t2"}
+	g.Expect(strings.Split(la.String(), ",")).To(ConsistOf(want))
 
 	la[""] = "t3"
-	g.Expect(len(la.String())).To(Equal(len("test-label-1=t1,test-label-2=t2")))
-	g.Expect(strings.Contains(la.String(), "t3")).To(Equal(false))
+	g.Expect(strings.Split(la.String(), ",")).To(ConsistOf(want))
 }
 
 func TestParseLabel(t *testing.T) {

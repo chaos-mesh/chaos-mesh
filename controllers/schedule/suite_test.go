@@ -34,7 +34,6 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
-	"github.com/chaos-mesh/chaos-mesh/controllers/schedule/utils"
 	"github.com/chaos-mesh/chaos-mesh/controllers/types"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/test"
@@ -47,7 +46,6 @@ import (
 
 var app *fx.App
 var k8sClient client.Client
-var lister *utils.ActiveLister
 var config *rest.Config
 var testEnv *envtest.Environment
 var setupLog = ctrl.Log.WithName("setup")
@@ -58,7 +56,7 @@ func TestSchedule(t *testing.T) {
 	RunSpecs(t, "Schedule suit")
 }
 
-var _ = BeforeSuite(func(ctx SpecContext) {
+var _ = BeforeSuite(func(_ SpecContext) {
 	logf.SetLogger(log.NewZapLoggerWithWriter(GinkgoWriter))
 	By("bootstrapping test environment")
 	t := true
@@ -98,7 +96,7 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 	startCtx, cancel := context.WithTimeout(context.Background(), app.StartTimeout())
 	defer cancel()
 
-	if err := app.Start(startCtx); err != nil {
+	if err = app.Start(startCtx); err != nil {
 		setupLog.Error(err, "fail to start manager")
 	}
 	Expect(err).ToNot(HaveOccurred())
@@ -122,17 +120,12 @@ type RunParams struct {
 
 	Mgr             ctrl.Manager
 	Logger          logr.Logger
-	RecorderBuilder *recorder.RecorderBuilder
+	RecorderBuilder *recorder.Builder
 
 	Controllers []types.Controller `group:"controller"`
 	Objs        []types.Object     `group:"objs"`
 }
 
 func Run(params RunParams) error {
-	lister = utils.NewActiveLister(k8sClient, params.Logger)
-	err := controllers.BootstrapWorkflowControllers(params.Mgr, params.Logger, params.RecorderBuilder)
-	if err != nil {
-		return err
-	}
-	return nil
+	return controllers.BootstrapWorkflowControllers(params.Mgr, params.Logger, params.RecorderBuilder)
 }

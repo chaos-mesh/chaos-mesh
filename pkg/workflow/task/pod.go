@@ -16,6 +16,7 @@
 package task
 
 import (
+	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -28,18 +29,35 @@ const (
 )
 
 func SpawnPodForTask(task v1alpha1.Task) (corev1.PodSpec, error) {
+	if task.Container == nil {
+		return corev1.PodSpec{}, errors.New("task container is required")
+	}
 	deepCopiedContainer := task.Container.DeepCopy()
 	if len(deepCopiedContainer.Resources.Limits) == 0 {
 		deepCopiedContainer.Resources.Limits.Cpu().SetMilli(1000)
 		deepCopiedContainer.Resources.Limits.Memory().Set(1000)
 	}
 	result := corev1.PodSpec{
-		RestartPolicy: corev1.RestartPolicyNever,
-		Volumes:       attachVolumes(task),
+		ServiceAccountName: task.ServiceAccountName,
+		RestartPolicy:      corev1.RestartPolicyNever,
+		Volumes:            attachVolumes(task),
 		Containers: []corev1.Container{
 			*deepCopiedContainer,
 		},
 	}
+
+	if task.NodeSelector != nil && len(task.NodeSelector) > 0 {
+		result.NodeSelector = make(map[string]string)
+		for k, v := range task.NodeSelector {
+			result.NodeSelector[k] = v
+		}
+	}
+
+	if task.Tolerations != nil && len(task.Tolerations) > 0 {
+		result.Tolerations = make([]corev1.Toleration, len(task.Tolerations))
+		copy(result.Tolerations, task.Tolerations)
+	}
+
 	return result, nil
 }
 

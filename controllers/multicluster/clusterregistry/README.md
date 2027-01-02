@@ -11,19 +11,26 @@ The common local chaos pipeline filters out objects whose remote-cluster field i
 
 ## Registry lifecycle
 
-`RemoteClusterRegistry` exposes three operations:
+`RemoteClusterRegistry` exposes:
 
-- `Spawn(name, restConfig)` starts a remote manager;
-- `Stop(ctx, name)` stops it and removes it from the registry;
-- `WithClient(name, callback)` runs a callback with that manager's remote-cluster client.
+- `Ensure(ctx, name, kubeconfig)` — starts a manager or replaces it when the decoded kubeconfig changes;
+- `Spawn(name, restConfig)` — starts a manager only when its name is unregistered;
+- `Stop(ctx, name)` — stops the manager and removes it from the registry;
+- `WithClient(name, callback)` — runs a callback with a live, uncached remote-cluster client.
 
-Registrations are keyed by remote-cluster name. `Spawn` returns `ErrAlreadyExist` rather than replacing a running manager, and `Stop` or `WithClient` returns `ErrNotExist` for an unknown name. A changed REST configuration is not applied to an existing entry; callers that need to replace it must stop the old manager before spawning another one.
+Entries are keyed by remote-cluster name:
 
-The registry is provided from `controllers.Module`. The `remotecluster` reconciler obtains the REST configuration from the referenced kubeconfig Secret and controls the registry entry together with the remote Helm release and the `chaos-mesh/remotecluster-controllers` finalizer.
+- `Ensure` stores an independent kubeconfig snapshot, keeps a ready manager running when the configuration is unchanged, and validates a changed configuration before replacing the old manager (invalid config leaves the existing manager running).
+- Starting or stopping entries reject `Ensure`, `Spawn`, and `WithClient` with `ErrBusy`; `Spawn` returns `ErrAlreadyExist` for a ready entry; `Stop` and `WithClient` return `ErrNotExist` for an unknown name.
+- Failed startup cleans up and permits retry; a shutdown error keeps the name unavailable and is returned by subsequent `Ensure` and `Stop` calls.
+
+The `remotecluster` reconciler ensures its cleanup finalizer before external operations and calls `Ensure` for every live `RemoteCluster`, rebuilding managers after a controller restart. Helm install/upgrade runs only when `.metadata.generation` advances; Secret changes refresh the connection without migrating an existing Helm release. Deletion sets `Ready=False`, stops the manager, runs Helm cleanup, and removes only its own finalizer once cleanup succeeds.
+
+`RemoteCluster` sets `Ready=True` once setup for the current generation and manager registration succeed, and `Ready=False` with a stable reason on setup failure (preserving the last successful installation status and observed generation). `Ready` reflects the latest reconciliation rather than continuous API connectivity or remote workload health.
 
 ## Remote Fx application
 
-`Spawn` constructs a separate Fx application for the remote cluster. It supplies:
+The shared startup path constructs a separate Fx application for the remote cluster. It supplies:
 
 - the remote `*rest.Config`;
 - the remote cluster name as `name:"cluster-name"`;
@@ -35,6 +42,7 @@ The remote manager currently:
 
 - disables metrics serving;
 - disables leader election;
+- permits reuse of stable controller names after a manager stops;
 - does not register admission webhooks; and
 - loads `remotechaosmonitor.Module` to watch remote chaos objects.
 
@@ -60,7 +68,9 @@ err := registry.WithClient(clusterName, func(remoteClient client.Client) error {
 })
 ```
 
-`WithClient` currently holds the registry mutex for the entire callback. Do not perform long-running work or call `Spawn`, `Stop`, or another `WithClient` from that callback.
+`WithClient` serializes callbacks per cluster (without blocking other clusters) and returns `ErrBusy` if a callback is already active. The registry lock is released before running callbacks or lifecycle transitions. Callbacks must not perform unbounded work, stop the same cluster, or recursively call `WithClient` on it.
+
+Remote chaos forwarding runs 4 workers per chaos kind with a 10-second reconciliation context and an uncached HTTP client/discovery mapper capped at 10 seconds (preserving any stricter REST timeout). The remote manager and monitor controllers keep the original REST timeout and cached client. API failures, missing registrations, and `ErrBusy` trigger rate-limited retries; deletion rechecks after 1 second. Local finalizers remain until a live remote read confirms absence or forwarding no longer owns the remote experiment.
 
 ## Registering another remote reconciler
 
@@ -69,18 +79,20 @@ To add a controller that runs in every remote manager:
 1. create a package with an Fx module that provides its reconciler and invokes its bootstrap;
 2. accept the unnamed client for remote-cluster operations;
 3. request the named management client or cluster name only when required;
-4. add the module to the Fx application in `RemoteClusterRegistry.Spawn`, alongside `remotechaosmonitor.Module`; and
+4. add the module to the Fx application in the registry startup path, alongside `remotechaosmonitor.Module`; and
 5. add tests that prove resources are read from and written to the intended cluster.
 
-Use `controllers/multicluster/remotechaosmonitor/fx.go` as the active registration example. `remotepodreconciler.Module` exists in the tree but is not currently included in `Spawn`, so it is not an example of an active remote controller.
+Use `controllers/multicluster/remotechaosmonitor/fx.go` as the active registration example. `remotepodreconciler.Module` exists in the tree but is not currently included in the remote application, so it is not an example of an active remote controller.
 
 If the new controller requires webhooks, metrics, leader election, a no-cache reader, or another typed client, add those dependencies deliberately to the remote application; they are not inherited automatically from the main manager.
 
 ## Security and shutdown
 
-The kubeconfig referenced by `RemoteCluster` must authorize the Helm operations performed by the management controller and every read/write/watch performed by remote reconcilers. Grant only the permissions the configured features require.
+With `clusterScoped=false`, the kubeconfig Secret must live in the installation namespace or `controllerManager.targetNamespace` (both are watched for credential changes). References to other namespaces fail with `Ready=False` (`SecretNamespaceNotAllowed`) and stop any active connection; restore an allowed reference before deleting the `RemoteCluster` so Helm cleanup can run.
 
-Stopping a registry entry cancels the remote manager and waits for it to exit. Controller code must honor the reconcile context and avoid unbounded operations so shutdown can complete.
+Grant the referenced kubeconfig only the permissions needed for Helm operations and remote reconcilers.
+
+`Stop` closes admission, waits for any active callback, cancels the remote manager, and waits for it to exit. Concurrent callers share one shutdown operation. If a caller's context expires before shutdown finishes, the cluster name remains reserved until shutdown completes (or stays unavailable if shutdown errors). The manager starts in the Fx `OnStart` hook, and controller code should honor its reconcile context so shutdown completes promptly.
 
 Focused validation:
 

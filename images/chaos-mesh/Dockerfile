@@ -1,8 +1,10 @@
-FROM alpine:3.23
+# syntax=docker/dockerfile:1
+
+FROM alpine:3.25
 
 ARG HTTPS_PROXY
 ARG HTTP_PROXY
 
-RUN apk upgrade --no-cache && apk add tzdata --no-cache
+RUN apk upgrade --no-cache && apk add --no-cache tzdata
 
 COPY bin/chaos-controller-manager /usr/local/bin/chaos-controller-manager

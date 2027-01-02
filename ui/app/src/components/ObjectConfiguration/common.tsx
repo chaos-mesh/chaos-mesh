@@ -204,7 +204,7 @@ const IO = ({ data }: any) => (
 
 export const Stress = ({ data: { stressors, stressngStressors, containerName } }: any) => (
   <>
-    {stressors.cpu && stressors.cpu.workers > 0 && (
+    {!stressngStressors?.trim() && stressors?.cpu && stressors.cpu.workers > 0 && (
       <TableRow>
         <TableCell>CPU</TableCell>
         <TableCell>
@@ -217,7 +217,7 @@ export const Stress = ({ data: { stressors, stressngStressors, containerName } }
         </TableCell>
       </TableRow>
     )}
-    {stressors.memory && stressors.memory.workers > 0 && (
+    {!stressngStressors?.trim() && stressors?.memory && stressors.memory.workers > 0 && (
       <TableRow>
         <TableCell>Memory</TableCell>
         <TableCell>
@@ -230,19 +230,13 @@ export const Stress = ({ data: { stressors, stressngStressors, containerName } }
         </TableCell>
       </TableRow>
     )}
-    {stressngStressors && (
+    {stressngStressors?.trim() && (
       <TableRow>
         <TableCell>Options of stress-ng</TableCell>
         <TableCell>
-          <List>
-            {objToArrBySep(stressngStressors, ': ').map((d) => (
-              <ListItem key={d}>
-                <Typography variant="body2" color="textSecondary">
-                  {d}
-                </Typography>
-              </ListItem>
-            ))}
-          </List>
+          <Typography variant="body2" color="textSecondary">
+            {stressngStressors}
+          </Typography>
         </TableCell>
       </TableRow>
     )}

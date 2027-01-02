@@ -95,7 +95,7 @@ func (r *Reconciler) updateStatus(ctx context.Context, req ctrl.Request, result 
 		statusCheck.Status.Count = result.Count
 		statusCheck.Status.Records = result.Records
 
-		conditions, err := r.generateConditions(*statusCheck)
+		conditions, err := r.generateConditions(*statusCheck, result)
 		if err != nil {
 			return errors.Wrapf(err, "generate conditions for status check '%s'", req.NamespacedName.String())
 		}
@@ -125,14 +125,14 @@ func (r *Reconciler) updateStatus(ctx context.Context, req ctrl.Request, result 
 	}
 }
 
-func (r *Reconciler) generateConditions(statusCheck v1alpha1.StatusCheck) (conditionMap, error) {
+func (r *Reconciler) generateConditions(statusCheck v1alpha1.StatusCheck, result Result) (conditionMap, error) {
 	conditions := toConditionMap(statusCheck.Status.Conditions)
 
 	if err := setDurationExceedCondition(statusCheck, conditions); err != nil {
 		return nil, errors.Wrapf(err, "set duration exceed condition for status check '%s'", fmt.Sprintf("%s/%s", statusCheck.Namespace, statusCheck.Name))
 	}
-	setFailureThresholdExceedCondition(statusCheck, conditions)
-	setSuccessThresholdExceedCondition(statusCheck, conditions)
+	setFailureThresholdExceedCondition(statusCheck, result, conditions)
+	setSuccessThresholdExceedCondition(statusCheck, result, conditions)
 
 	// this condition must be placed after the above three conditions
 	setCompletedCondition(statusCheck, conditions)

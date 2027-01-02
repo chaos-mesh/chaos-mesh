@@ -64,7 +64,7 @@ type ScheduleSpec struct {
 	// +optional
 	// +kubebuilder:default=Forbid
 	// +kubebuilder:validation:Enum=Forbid;Allow
-	ConcurrencyPolicy ConcurrencyPolicy `json:"concurrencyPolicy"`
+	ConcurrencyPolicy ConcurrencyPolicy `json:"concurrencyPolicy,omitempty"`
 
 	// +optional
 	// +kubebuilder:validation:Minimum=1
@@ -106,7 +106,6 @@ type ScheduleList struct {
 func (in *ScheduleList) GetItems() []GenericChaos {
 	var result []GenericChaos
 	for _, item := range in.Items {
-		item := item
 		result = append(result, &item)
 	}
 	return result

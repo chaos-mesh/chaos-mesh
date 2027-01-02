@@ -14,47 +14,31 @@
  * limitations under the License.
  *
  */
-import { applyNSParam } from '@/api/interceptors'
-import { Stale } from '@/api/queryUtils'
+import { isNamespacedRequest } from '@/api/interceptors'
 import Paper from '@/mui-extends/Paper'
-import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { useAuthStore } from '@/zustand/auth'
 import { Autocomplete, TextField } from '@mui/material'
-import { useLocation, useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 
 import i18n from '@/components/T'
 
-const Namespace = () => {
-  const navigate = useNavigate()
-  const { pathname } = useLocation()
-
-  const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
-    query: {
-      staleTime: Stale.DAY,
-    },
-  })
-
+const Namespace = ({ options }: { options: string[] }) => {
+  const queryClient = useQueryClient()
   const namespace = useAuthStore((state) => state.namespace)
-  const setNameSpace = useAuthStore((state) => state.actions.setNameSpace)
-
-  const handleSelectGlobalNamespace = (_: any, newVal: any) => {
-    const ns = newVal
-
-    applyNSParam(ns)
-    setNameSpace(ns)
-
-    navigate('/namespaceSetted', { replace: true })
-    setTimeout(() => navigate(pathname, { replace: true }))
-  }
+  const setNamespace = useAuthStore((state) => state.actions.setNamespace)
 
   return (
     <Autocomplete
       className="tutorial-namespace"
       sx={{ minWidth: 180 }}
       value={namespace}
-      options={['All', ...(namespaces || [])]}
-      onChange={handleSelectGlobalNamespace}
-      disableClearable={true}
+      options={options}
+      onChange={(_, ns) => {
+        // Generated query keys do not include the namespace added by the interceptor.
+        queryClient.removeQueries({ predicate: ({ queryKey }) => isNamespacedRequest(String(queryKey[0])) })
+        setNamespace(ns)
+      }}
+      disableClearable
       renderInput={(params) => <TextField {...params} size="small" label={i18n('common.chooseNamespace')} />}
       PaperComponent={(props) => <Paper {...props} sx={{ p: 0 }} />}
     />
