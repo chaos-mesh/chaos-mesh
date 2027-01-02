@@ -85,6 +85,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Prevent a Dashboard API panic when validating or parsing a Workflow Task template that has no container. [#5426](https://github.com/chaos-mesh/chaos-mesh/pull/5426)
 - Keep HTTPChaos active across container restarts, and handle deleted or replaced Pods without leaking proxies or getting stuck. [#5404](https://github.com/chaos-mesh/chaos-mesh/pull/5404), [#5392](https://github.com/chaos-mesh/chaos-mesh/pull/5392)
 - Allow HTTPChaos, IOChaos and NetworkChaos experiments to be paused or deleted when injection fails or stalls. [#5403](https://github.com/chaos-mesh/chaos-mesh/pull/5403), [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396), [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Prevent NetworkChaos partitions from blocking traffic between target Pods and external targets. [#5398](https://github.com/chaos-mesh/chaos-mesh/pull/5398)
