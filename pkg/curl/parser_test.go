@@ -20,7 +20,58 @@ import (
 	"testing"
 
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 )
+
+func TestIsValidRenderedTask(t *testing.T) {
+	tests := []struct {
+		name     string
+		template *v1alpha1.Template
+		want     bool
+	}{
+		{
+			name:     "task type with nil Task",
+			template: &v1alpha1.Template{Type: v1alpha1.TypeTask},
+			want:     false,
+		},
+		{
+			name:     "task type with nil Container",
+			template: &v1alpha1.Template{Type: v1alpha1.TypeTask, Task: &v1alpha1.Task{}},
+			want:     false,
+		},
+		{
+			name: "rendered task",
+			template: &v1alpha1.Template{
+				Type: v1alpha1.TypeTask,
+				Task: &v1alpha1.Task{Container: &corev1.Container{Name: "foo" + nameSuffix}},
+			},
+			want: true,
+		},
+		{
+			name: "task type with unrelated container name",
+			template: &v1alpha1.Template{
+				Type: v1alpha1.TypeTask,
+				Task: &v1alpha1.Task{Container: &corev1.Container{Name: "foo"}},
+			},
+			want: false,
+		},
+		{
+			name:     "non-task type",
+			template: &v1alpha1.Template{Type: v1alpha1.TypeSerial},
+			want:     false,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			g := NewWithT(t)
+			var got bool
+			g.Expect(func() { got = IsValidRenderedTask(test.template) }).ShouldNot(Panic())
+			g.Expect(got).Should(Equal(test.want))
+		})
+	}
+}
 
 func Example_parseCommands() {
 	cmd := []string{"curl", "-i", "-s", "-L", "https://github.com/chaos-mesh/chaos-mesh"}
