@@ -31,7 +31,8 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
-- Make Workflow specs immutable and remove the Dashboard `PUT /workflows/{uid}` endpoint. Create a new Workflow or update the Schedule for future runs.
+- Make Workflow specs immutable and remove the Dashboard `PUT /workflows/{uid}` endpoint. Create a new Workflow or update the Schedule for future runs. [#5430](https://github.com/chaos-mesh/chaos-mesh/pull/5430)
+- Apply and recover TimeChaos `clock_gettime` and `gettimeofday` patches atomically in a single `ptrace` pause. [#5428](https://github.com/chaos-mesh/chaos-mesh/pull/5428)
 - Upgrade to [chaos-tproxy v0.7.0](https://github.com/chaos-mesh/chaos-tproxy/releases/tag/v0.7.0) for native nftables HTTP interception, recovery fixes and improved HTTP handling. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394), [#5242](https://github.com/chaos-mesh/chaos-mesh/pull/5242), [#5170](https://github.com/chaos-mesh/chaos-mesh/pull/5170), [#5113](https://github.com/chaos-mesh/chaos-mesh/pull/5113)
 - Group [examples](https://github.com/chaos-mesh/chaos-mesh/tree/master/examples) by resource kind. Update scripts that use the old paths. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Align PhysicalMachineChaos with [chaosd v1.7.1](https://github.com/chaos-mesh/chaosd/releases/tag/v1.7.1). Recover incompatible experiments and update CRDs before upgrading. [#5362](https://github.com/chaos-mesh/chaos-mesh/pull/5362), [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
@@ -80,16 +81,18 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 - Remove the legacy demo and its deployment script. The RemoteCluster example now uses nginx. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Remove Dashboard StatusCheck template helpers from `api/v1alpha1`. The ConfigMap format is unchanged. [#5309](https://github.com/chaos-mesh/chaos-mesh/pull/5309)
+- Remove partial controller, webhook, and CRD enablement, superseding its fix. Install every CRD in `helm/chaos-mesh/crds/` before upgrading. [#5108](https://github.com/chaos-mesh/chaos-mesh/pull/5108), [#4980](https://github.com/chaos-mesh/chaos-mesh/pull/4980)
 - Remove unused `source_port` and `egress_port` fields from the daemon's `Tc` protobuf message. [#5056](https://github.com/chaos-mesh/chaos-mesh/pull/5056)
 - Remove the unused `CopyTaskMap` function. [#4983](https://github.com/chaos-mesh/chaos-mesh/pull/4983)
 - Remove `install.sh`, superseding its version check fix. [#4853](https://github.com/chaos-mesh/chaos-mesh/pull/4853), [#4796](https://github.com/chaos-mesh/chaos-mesh/pull/4796)
 
 ### Fixed
 
+- Remove unused RemoteCluster webhook rules from Helm templates and allow RemoteCluster spec updates. [#5429](https://github.com/chaos-mesh/chaos-mesh/pull/5429)
+- Keep HTTPChaos active across container restarts, and handle deleted or replaced Pods without leaking proxies or getting stuck. [#5404](https://github.com/chaos-mesh/chaos-mesh/pull/5404), [#5392](https://github.com/chaos-mesh/chaos-mesh/pull/5392)
+- Allow HTTPChaos, IOChaos and NetworkChaos experiments to be paused or deleted when injection fails or stalls. [#5403](https://github.com/chaos-mesh/chaos-mesh/pull/5403), [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396), [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Prevent NetworkChaos partitions from blocking traffic between target Pods and external targets. [#5398](https://github.com/chaos-mesh/chaos-mesh/pull/5398)
-- Allow IOChaos and HTTPChaos experiments to be paused or deleted when injection fails or stalls. [#5396](https://github.com/chaos-mesh/chaos-mesh/pull/5396), [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394)
 - Prevent stopped or missing containers from blocking chaos experiment recovery. [#5395](https://github.com/chaos-mesh/chaos-mesh/pull/5395)
-- Keep HTTPChaos active across container restarts, and handle deleted or replaced Pods without leaking proxies or getting stuck. [#5392](https://github.com/chaos-mesh/chaos-mesh/pull/5392)
 - Record the real error instead of a literal string in the finalizer update failure event. [#5390](https://github.com/chaos-mesh/chaos-mesh/pull/5390)
 - Preserve explicit zero and false values in Dashboard experiments, schedules and workflows. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
 - Recover HTTPChaos after its TLS Secret is deleted and clear TLS settings left on Pods. [#5386](https://github.com/chaos-mesh/chaos-mesh/pull/5386)
@@ -108,6 +111,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - The Dashboard requires a Workflow node deadline for scheduled PodChaos `pod-kill` and `container-kill` actions. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Forward `jvm-mysql` settings `mysqlConnectorVersion` and `sqlType` to chaosd. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Preserve selectors, JVM return values, network source ports and Workflow settings in Dashboard forms. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
+- Roll back TimeChaos `clock_gettime` patches when `gettimeofday` injection fails. [#5350](https://github.com/chaos-mesh/chaos-mesh/pull/5350)
 - Enforce resource and namespace permissions in the Dashboard. Direct experiment links still work with `get` alone. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347), [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345), [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
 - Reject Workflow StatusCheck templates with missing or invalid `statusCheck` specs on admission. [#5342](https://github.com/chaos-mesh/chaos-mesh/pull/5342)
 - Shut down the Controller Manager and Dashboard gracefully on a single termination signal. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
@@ -188,7 +192,6 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Fix Dashboard crashes when opening Workflow Schedule details. [#5034](https://github.com/chaos-mesh/chaos-mesh/pull/5034)
 - Fix serving the Dashboard under a subpath. [#5016](https://github.com/chaos-mesh/chaos-mesh/pull/5016)
 - Add missing `omitempty` tags to optional API fields. [#5006](https://github.com/chaos-mesh/chaos-mesh/pull/5006)
-- Honor `controllerManager.enabledControllers` for experiment controllers. [#4980](https://github.com/chaos-mesh/chaos-mesh/pull/4980)
 - Report cloud target ID encoding errors. Go clients must call `Id()` on the target returned by `Select()`. [#4964](https://github.com/chaos-mesh/chaos-mesh/pull/4964)
 - Improve the Dashboard RBAC token generator's copy buttons. [#4941](https://github.com/chaos-mesh/chaos-mesh/pull/4941)
 - Prevent StressChaos panics when both stressor fields are empty. [#4936](https://github.com/chaos-mesh/chaos-mesh/pull/4936)

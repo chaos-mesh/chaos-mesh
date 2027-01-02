@@ -33,7 +33,7 @@
     "formik": "^2.2.6",
     "js-cookie": "^3.0.8",
     "js-file-download": "^0.4.12",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "lodash": "^4.18.1",
     "luxon": "^1.28.1",
     "re-resizable": "^6.9.9",

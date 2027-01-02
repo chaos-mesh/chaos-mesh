@@ -17,6 +17,7 @@ package records
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -69,9 +70,11 @@ func TestReconcilePassesContext(t *testing.T) {
 		phase     v1alpha1.Phase
 	}{
 		{Apply, v1alpha1.RunningPhase, v1alpha1.NotInjected},
+		{Recover, v1alpha1.RunningPhase, "Injected/Wait"},
+		{Recover, v1alpha1.StoppedPhase, "Not Injected/Wait"},
 		{Recover, v1alpha1.StoppedPhase, v1alpha1.Injected},
 	} {
-		t.Run(string(tc.operation), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/%s/%s", tc.desired, tc.phase, tc.operation), func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			if err := v1alpha1.AddToScheme(scheme); err != nil {
 				t.Fatal(err)
@@ -280,4 +283,38 @@ func TestRecordReadErrorRequeuesWithoutApplying(t *testing.T) {
 	g.Expect(impl.calls).To(Equal(1))
 	g.Expect(kube.Get(ctx, req.NamespacedName, obj)).To(Succeed())
 	g.Expect(obj.Status.Experiment.Records[0].Phase).To(Equal(v1alpha1.Injected))
+}
+
+func TestStoppingPendingInjectionRunsRecover(t *testing.T) {
+	g := NewWithT(t)
+	ctx := t.Context()
+	obj, kube := recordFixture(t, 5)
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(obj)}
+	obj.Status.Experiment.DesiredPhase = v1alpha1.StoppedPhase
+	obj.Status.Experiment.Records[0].Phase = "Not Injected/Wait"
+	g.Expect(kube.Update(ctx, obj)).To(Succeed())
+
+	impl := &contextImpl{phase: "Not Injected/Wait", err: errors.New("withdraw failed")}
+	r := recordsReconciler(kube, impl)
+
+	g.Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{Requeue: true}))
+	g.Expect(impl.operation).To(Equal(Recover))
+	g.Expect(kube.Get(ctx, req.NamespacedName, obj)).To(Succeed())
+	record := obj.Status.Experiment.Records[0]
+	g.Expect(record.Phase).To(Equal(v1alpha1.Phase("Not Injected/Wait")))
+	g.Expect(record.Events).To(HaveLen(1))
+	g.Expect(record.Events[0].Operation).To(Equal(v1alpha1.Recover))
+	g.Expect(record.Events[0].Type).To(Equal(v1alpha1.TypeFailed))
+
+	impl.phase, impl.err = v1alpha1.NotInjected, nil
+	g.Expect(r.Reconcile(ctx, req)).To(Equal(ctrl.Result{}))
+	g.Expect(impl.operation).To(Equal(Recover))
+	g.Expect(kube.Get(ctx, req.NamespacedName, obj)).To(Succeed())
+	record = obj.Status.Experiment.Records[0]
+	g.Expect(record.Phase).To(Equal(v1alpha1.NotInjected))
+	g.Expect(record.InjectedCount).To(BeZero())
+	g.Expect(record.RecoveredCount).To(Equal(1))
+	g.Expect(record.Events).To(HaveLen(2))
+	g.Expect(record.Events[1].Operation).To(Equal(v1alpha1.Recover))
+	g.Expect(record.Events[1].Type).To(Equal(v1alpha1.TypeSucceeded))
 }

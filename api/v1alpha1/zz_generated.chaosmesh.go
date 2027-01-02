@@ -2246,10 +2246,7 @@ func (in *RemoteCluster) ValidateUpdate(ctx context.Context, oldObj, newObj runt
 	}
 
 	RemoteClusterWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, nil
-	}
-	return nil, ErrCanNotUpdateChaos
+	return typedNewObj.Validate()
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2274,9 +2271,6 @@ func (in *RemoteCluster) Validate() ([]string, error) {
 var _ webhook.CustomDefaulter = &RemoteCluster{}
 
 func (in *RemoteCluster) Default(ctx context.Context, obj runtime.Object) error {
-	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
-		return nil
-	}
 	gw.Default(obj)
 	return nil
 }

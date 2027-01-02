@@ -142,8 +142,10 @@ type processImage interface {
 // We locked Skew injecting and recovering to avoid conflict.
 type Skew struct {
 	SkewConfig   Config
-	clockGetTime processImage
-	getTimeOfDay processImage
+	clockGetTime *FakeImage
+	getTimeOfDay *FakeImage
+	trace        traceProcessFunc
+	mockImage    processImage
 
 	locker sync.Mutex
 	logger logr.Logger
@@ -151,8 +153,11 @@ type Skew struct {
 
 func GetSkew(logger logr.Logger, c Config) (Skew, error) {
 	if fixture := mock.On("MockTimeSkewProcessImage"); fixture != nil {
-		image := fixture.(processImage)
-		return Skew{SkewConfig: c, clockGetTime: image, getTimeOfDay: image, logger: logger}, nil
+		return Skew{
+			SkewConfig: c,
+			mockImage:  fixture.(processImage),
+			logger:     logger,
+		}, nil
 	}
 
 	clockGetTimeImage, err := LoadFakeImageFromEmbedFs(clockGettimeSkewFakeImage, clockGettime, logger)
@@ -160,7 +165,7 @@ func GetSkew(logger logr.Logger, c Config) (Skew, error) {
 		return Skew{}, errors.Wrap(err, "load fake image")
 	}
 
-	getTimeOfDayimage, err := LoadFakeImageFromEmbedFs(timeOfDaySkewFakeImage, getTimeOfDay, logger)
+	getTimeOfDayImage, err := LoadFakeImageFromEmbedFs(timeOfDaySkewFakeImage, getTimeOfDay, logger)
 	if err != nil {
 		return Skew{}, errors.Wrap(err, "load fake image")
 	}
@@ -168,7 +173,8 @@ func GetSkew(logger logr.Logger, c Config) (Skew, error) {
 	return Skew{
 		SkewConfig:   c,
 		clockGetTime: clockGetTimeImage,
-		getTimeOfDay: getTimeOfDayimage,
+		getTimeOfDay: getTimeOfDayImage,
+		trace:        defaultTraceProcess,
 		locker:       sync.Mutex{},
 		logger:       logger,
 	}, nil
@@ -193,6 +199,28 @@ func (s *Skew) Assign(injectable tasks.Injectable) error {
 	return cerr.NotType[*Skew]().WrapInput(injectable).Err()
 }
 
+func (s *Skew) clockVars() map[string]uint64 {
+	return map[string]uint64{
+		externVarClockIDsMask: s.SkewConfig.clockIDsMask,
+		externVarTvSecDelta:   uint64(s.SkewConfig.deltaSeconds),
+		externVarTvNsecDelta:  uint64(s.SkewConfig.deltaNanoSeconds),
+	}
+}
+
+func (s *Skew) timeOfDayVars() map[string]uint64 {
+	return map[string]uint64{
+		externVarTvSecDelta:  uint64(s.SkewConfig.deltaSeconds),
+		externVarTvNsecDelta: uint64(s.SkewConfig.deltaNanoSeconds),
+	}
+}
+
+func (s *Skew) attachments() []imageAttachment {
+	return []imageAttachment{
+		{image: s.clockGetTime, variables: s.clockVars()},
+		{image: s.getTimeOfDay, variables: s.timeOfDayVars()},
+	}
+}
+
 func (s *Skew) Inject(pid tasks.IsID) error {
 	s.locker.Lock()
 	defer s.locker.Unlock()
@@ -203,28 +231,19 @@ func (s *Skew) Inject(pid tasks.IsID) error {
 
 	s.logger.Info("injecting time skew", "pid", pid)
 
-	err := s.clockGetTime.AttachToProcess(int(sysPID), map[string]uint64{
-		externVarClockIDsMask: s.SkewConfig.clockIDsMask,
-		externVarTvSecDelta:   uint64(s.SkewConfig.deltaSeconds),
-		externVarTvNsecDelta:  uint64(s.SkewConfig.deltaNanoSeconds),
-	})
-	if err != nil {
-		return err
+	if s.mockImage != nil {
+		if err := s.mockImage.AttachToProcess(int(sysPID), s.clockVars()); err != nil {
+			return err
+		}
+		return s.mockImage.AttachToProcess(int(sysPID), s.timeOfDayVars())
 	}
 
-	err = s.getTimeOfDay.AttachToProcess(int(sysPID), map[string]uint64{
-		externVarTvSecDelta:  uint64(s.SkewConfig.deltaSeconds),
-		externVarTvNsecDelta: uint64(s.SkewConfig.deltaNanoSeconds),
-	})
-	if err != nil {
-		return err
-	}
-	return nil
+	return attachImages(int(sysPID), s.logger, s.trace, s.attachments())
 }
 
-// Recover clock_get_time & get_time_of_day one by one ,
-// if error comes from clock_get_time.Recover we will continue recover another fake image
-// and merge errors.
+// Recover restores clock_gettime and gettimeofday in a single ptrace session.
+// If recovering clock_gettime fails, it still attempts to recover gettimeofday
+// and merges both errors.
 func (s *Skew) Recover(pid tasks.IsID) error {
 	s.locker.Lock()
 	defer s.locker.Unlock()
@@ -235,29 +254,16 @@ func (s *Skew) Recover(pid tasks.IsID) error {
 
 	s.logger.Info("recovering time skew", "pid", pid)
 
-	err1 := s.clockGetTime.Recover(int(sysPID), map[string]uint64{
-		externVarClockIDsMask: s.SkewConfig.clockIDsMask,
-		externVarTvSecDelta:   uint64(s.SkewConfig.deltaSeconds),
-		externVarTvNsecDelta:  uint64(s.SkewConfig.deltaNanoSeconds),
-	})
-	if err1 != nil {
-		err2 := s.getTimeOfDay.Recover(int(sysPID), map[string]uint64{
-			externVarTvSecDelta:  uint64(s.SkewConfig.deltaSeconds),
-			externVarTvNsecDelta: uint64(s.SkewConfig.deltaNanoSeconds),
-		})
-		if err2 != nil {
-			return errors.Wrapf(err1, "time skew all failed %v", err2)
+	if s.mockImage != nil {
+		var firstErr error
+		if err := s.mockImage.Recover(int(sysPID), s.clockVars()); err != nil {
+			firstErr = err
 		}
-		return err1
+		if err := s.mockImage.Recover(int(sysPID), s.timeOfDayVars()); err != nil {
+			firstErr = mergeRecoverErrors(firstErr, err)
+		}
+		return firstErr
 	}
 
-	err2 := s.getTimeOfDay.Recover(int(sysPID), map[string]uint64{
-		externVarTvSecDelta:  uint64(s.SkewConfig.deltaSeconds),
-		externVarTvNsecDelta: uint64(s.SkewConfig.deltaNanoSeconds),
-	})
-	if err2 != nil {
-		return err2
-	}
-
-	return nil
+	return recoverImages(int(sysPID), s.logger, s.trace, s.attachments())
 }
