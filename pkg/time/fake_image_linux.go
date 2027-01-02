@@ -102,6 +102,7 @@ func (it *FakeImage) AttachToProcess(pid int, variables map[string]uint64) (err 
 				}
 				it.OriginFuncCode = nil
 				it.OriginAddress = 0
+				it.fakeEntry = nil
 			}
 		}()
 	}
@@ -169,7 +170,6 @@ func (it *FakeImage) InjectFakeImage(program *ptrace.TracedProgram,
 	if err != nil {
 		return nil, errors.Wrapf(err, "mmap fake image")
 	}
-	it.fakeEntry = fakeEntry
 	originAddr, size, err := program.FindSymbolInEntry(it.symbolName, vdsoEntry)
 	if err != nil {
 		return nil, errors.Wrapf(err, "find origin %s in vdso", it.symbolName)
@@ -189,6 +189,7 @@ func (it *FakeImage) InjectFakeImage(program *ptrace.TracedProgram,
 
 	it.OriginFuncCode = *funcBytes
 	it.OriginAddress = originAddr
+	it.fakeEntry = fakeEntry
 	return fakeEntry, nil
 }
 
@@ -200,6 +201,7 @@ func (it *FakeImage) TryReWriteFakeImage(program *ptrace.TracedProgram) error {
 		}
 		it.OriginFuncCode = nil
 		it.OriginAddress = 0
+		it.fakeEntry = nil
 	}
 	return nil
 }

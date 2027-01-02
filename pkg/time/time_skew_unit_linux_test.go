@@ -127,6 +127,16 @@ var _ = Describe("Dispatching time skew to the clock images", func() {
 			{"gettimeofday", "attach", int(pid), timeOfDayVariables},
 		}))
 
+		// A new PID (e.g., after an in-place container restart) still rolls back on failure.
+		restartedPID := tasks.SysPID(99)
+		calls = nil
+		Expect(skew.Inject(restartedPID)).To(MatchError(failure))
+		Expect(calls).To(Equal([]clockImageCall{
+			{"clock_gettime", "attach", int(restartedPID), clockVariables},
+			{"gettimeofday", "attach", int(restartedPID), timeOfDayVariables},
+			{"clock_gettime", "recover", int(restartedPID), clockVariables},
+		}))
+
 		// After a successful Recover, a subsequent failed initial injection rolls back again.
 		timeOfDay.attachErr = nil
 		Expect(skew.Recover(pid)).To(Succeed())
