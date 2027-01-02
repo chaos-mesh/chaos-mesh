@@ -36,6 +36,16 @@ var _ = Describe("statuscheck_webhook", func() {
 		Expect(check.ValidateCreate(ctx, check)).Error().To(MatchError(ContainSubstring("unrecognized type")))
 	})
 
+	It("rejects spec changes while allowing metadata-only updates", func(ctx SpecContext) {
+		check := &StatusCheck{Spec: StatusCheckSpec{Type: TypeHTTP, Mode: StatusCheckSynchronous}}
+		updated := check.DeepCopy()
+		updated.Annotations = map[string]string{"note": "unchanged-spec"}
+		Expect(check.ValidateUpdate(ctx, check, updated)).Error().NotTo(HaveOccurred())
+
+		updated.Spec.Mode = StatusCheckContinuous
+		Expect(check.ValidateUpdate(ctx, check, updated)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new StatusCheck to change it"))
+	})
+
 	const url = "http://1.1.1.1"
 	DescribeTable("validates HTTP status checks",
 		func(ctx SpecContext, requestURL, code, expression, wantErr string) {

@@ -34,7 +34,6 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
-	"github.com/chaos-mesh/chaos-mesh/controllers/config"
 	"github.com/chaos-mesh/chaos-mesh/controllers/types"
 )
 
@@ -47,32 +46,11 @@ func TestBootstrapMultipleClusters(t *testing.T) {
 	require.NoError(t, app.Err())
 	require.NotEmpty(t, registered.Objs)
 
-	var allowlist []string
-	for _, obj := range registered.Objs {
-		allowlist = append(allowlist, obj.Name+"-remotechaos-monitor")
-	}
-
-	enabledControllers := config.ControllerCfg.EnabledControllers
-	t.Cleanup(func() {
-		config.ControllerCfg.EnabledControllers = enabledControllers
-	})
-
-	for _, tc := range []struct {
-		name    string
-		enabled []string
-	}{
-		{name: "all controllers", enabled: []string{"*"}},
-		{name: "legacy allowlist", enabled: allowlist},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			config.ControllerCfg.EnabledControllers = tc.enabled
-			// Controller names remain registered globally across repeated test runs.
-			runID := uuid.NewString()
-			for _, clusterName := range []string{"cluster-a-" + runID, "cluster-b-" + runID} {
-				registrations := bootstrapRegistrations(t, registered.Objs, clusterName)
-				require.Equal(t, len(registered.Objs), registrations)
-			}
-		})
+	// Controller names remain registered globally across repeated test runs.
+	runID := uuid.NewString()
+	for _, clusterName := range []string{"cluster-a-" + runID, "cluster-b-" + runID} {
+		registrations := bootstrapRegistrations(t, registered.Objs, clusterName)
+		require.Equal(t, len(registered.Objs), registrations)
 	}
 }
 

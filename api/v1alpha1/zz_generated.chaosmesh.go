@@ -27,15 +27,13 @@ import (
 	admissionv1 "k8s.io/api/admission/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	gw "github.com/chaos-mesh/chaos-mesh/api/genericwebhook"
 )
-
-// updating spec of a chaos will have no effect, we'd better reject it
-var ErrCanNotUpdateChaos = errors.New("Cannot update chaos spec")
 
 const KindAWSChaos = "AWSChaos"
 
@@ -170,7 +168,7 @@ func (in *AWSChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new AWSChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -335,7 +333,7 @@ func (in *AzureChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new AzureChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -496,7 +494,7 @@ func (in *BlockChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new BlockChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -657,7 +655,7 @@ func (in *DNSChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new DNSChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -822,7 +820,7 @@ func (in *GCPChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new GCPChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -983,7 +981,7 @@ func (in *HTTPChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new HTTPChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1144,7 +1142,7 @@ func (in *IOChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.Ob
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new IOChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1305,7 +1303,7 @@ func (in *JVMChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new JVMChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1466,7 +1464,7 @@ func (in *KernelChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtim
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new KernelChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1627,7 +1625,7 @@ func (in *NetworkChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runti
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new NetworkChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1792,7 +1790,7 @@ func (in *PhysicalMachineChaos) ValidateUpdate(ctx context.Context, oldObj, newO
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new PhysicalMachineChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -1854,7 +1852,7 @@ func (in *PhysicalMachine) ValidateUpdate(ctx context.Context, oldObj, newObj ru
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new PhysicalMachine to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2019,7 +2017,7 @@ func (in *PodChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.O
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new PodChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2246,10 +2244,7 @@ func (in *RemoteCluster) ValidateUpdate(ctx context.Context, oldObj, newObj runt
 	}
 
 	RemoteClusterWebhookLog.Info("validate update", "name", typedOldObj.GetName())
-	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, nil
-	}
-	return nil, ErrCanNotUpdateChaos
+	return typedNewObj.Validate()
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2274,9 +2269,6 @@ func (in *RemoteCluster) Validate() ([]string, error) {
 var _ webhook.CustomDefaulter = &RemoteCluster{}
 
 func (in *RemoteCluster) Default(ctx context.Context, obj runtime.Object) error {
-	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
-		return nil
-	}
 	gw.Default(obj)
 	return nil
 }
@@ -2311,7 +2303,7 @@ func (in *StatusCheck) ValidateUpdate(ctx context.Context, oldObj, newObj runtim
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new StatusCheck to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2472,7 +2464,7 @@ func (in *StressChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtim
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new StressChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type
@@ -2633,7 +2625,7 @@ func (in *TimeChaos) ValidateUpdate(ctx context.Context, oldObj, newObj runtime.
 	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
 		return nil, nil
 	}
-	return nil, ErrCanNotUpdateChaos
+	return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new TimeChaos to change it")
 }
 
 // ValidateDelete implements webhook.CustomValidator so a webhook will be registered for the type

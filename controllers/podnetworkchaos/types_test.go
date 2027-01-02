@@ -28,7 +28,6 @@ import (
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	"github.com/chaos-mesh/chaos-mesh/cmd/chaos-controller-manager/provider"
-	"github.com/chaos-mesh/chaos-mesh/controllers/test"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/recorder"
 	"github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/pb"
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
@@ -128,26 +127,72 @@ func TestBuildIptablesChain(t *testing.T) {
 }
 
 func TestHostNetworkOption(t *testing.T) {
-	defer mock.With("MockChaosDaemonClient", &test.MockChaosDaemonClient{})()
-
 	pod := &v1.Pod{
 		ObjectMeta: metav1.ObjectMeta{Namespace: metav1.NamespaceDefault, Name: "p0"},
 		Spec:       v1.PodSpec{HostNetwork: true},
 		Status:     v1.PodStatus{ContainerStatuses: []v1.ContainerStatus{{ContainerID: "containerd://p0"}}},
 	}
 	req := ctrl.Request{Namespace: pod.Namespace, Name: pod.Name}
+	activeSpec := v1alpha1.PodNetworkChaosSpec{
+		Iptables: []v1alpha1.RawIptables{{Name: "OUTPUT/test", Direction: v1alpha1.Output}},
+	}
 
 	for _, tt := range []struct {
 		name        string
 		allow       bool
+		spec        v1alpha1.PodNetworkChaosSpec
+		status      v1alpha1.PodNetworkChaosStatus
+		generation  int64
+		reconciles  int
 		wantMessage types.GomegaMatcher
+		wantCalls   []string
 	}{
-		{"disabled", false, ContainSubstring("It's dangerous to inject network chaos on a pod")},
-		{"enabled", true, BeEmpty()},
+		{
+			name:        "disabled with rules",
+			allow:       false,
+			spec:        activeSpec,
+			generation:  1,
+			wantMessage: ContainSubstring("It's dangerous to inject network chaos on a pod"),
+		},
+		{
+			name:        "disabled with empty rules clears prior failure without calling daemon",
+			allow:       false,
+			status:      v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1, FailedMessage: "It's dangerous to inject network chaos on a pod(default/p0) with `hostNetwork`"},
+			generation:  2,
+			wantMessage: BeEmpty(),
+		},
+		{
+			name:        "disabled with empty rules before first reconcile succeeds without calling daemon",
+			allow:       false,
+			generation:  2,
+			wantMessage: BeEmpty(),
+		},
+		{
+			name:        "disabled with empty rules after prior successful apply retains failure across reconciles",
+			allow:       false,
+			status:      v1alpha1.PodNetworkChaosStatus{ObservedGeneration: 1},
+			generation:  2,
+			reconciles:  2,
+			wantMessage: ContainSubstring("cannot recover network chaos on a pod"),
+		},
+		{
+			name:        "enabled with rules",
+			allow:       true,
+			spec:        activeSpec,
+			generation:  1,
+			wantMessage: BeEmpty(),
+			wantCalls:   []string{"ipsets", "iptables", "tc"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			g := NewWithT(t)
-			chaos := &v1alpha1.PodNetworkChaos{Namespace: pod.Namespace, Name: pod.Name, Generation: 1}
+			daemon := &recordingNetworkClient{}
+			defer mock.With("MockChaosDaemonClient", daemon)()
+			chaos := &v1alpha1.PodNetworkChaos{
+				ObjectMeta: metav1.ObjectMeta{Namespace: pod.Namespace, Name: pod.Name, Generation: tt.generation},
+				Spec:       tt.spec,
+				Status:     tt.status,
+			}
 			fakeClient := fake.NewClientBuilder().
 				WithScheme(provider.NewScheme()).
 				WithObjects(pod, chaos).
@@ -160,10 +205,19 @@ func TestHostNetworkOption(t *testing.T) {
 				AllowHostNetworkTesting: tt.allow,
 			}
 
-			_, err := r.Reconcile(t.Context(), req)
-			g.Expect(err).NotTo(HaveOccurred())
-			g.Expect(fakeClient.Get(t.Context(), req.NamespacedName, chaos)).To(Succeed())
-			g.Expect(chaos.Status.FailedMessage).To(tt.wantMessage)
+			runs := max(tt.reconciles, 1)
+			for range runs {
+				_, err := r.Reconcile(t.Context(), req)
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(fakeClient.Get(t.Context(), req.NamespacedName, chaos)).To(Succeed())
+				g.Expect(chaos.Status.ObservedGeneration).To(Equal(tt.generation))
+				g.Expect(chaos.Status.FailedMessage).To(tt.wantMessage)
+			}
+			if len(tt.wantCalls) == 0 {
+				g.Expect(daemon.calls).To(BeEmpty())
+			} else {
+				g.Expect(daemon.calls).To(Equal(tt.wantCalls))
+			}
 		})
 	}
 }

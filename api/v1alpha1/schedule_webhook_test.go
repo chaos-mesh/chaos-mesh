@@ -45,6 +45,13 @@ var _ = Describe("schedule_webhook", func() {
 		Entry("cron with seconds", ScheduleSpec{Type: ScheduleTypeWorkflow, Schedule: "*/1 * * * * *", ScheduleItem: workflow}, ""),
 	)
 
+	It("allows changes to the workflow template for future runs", func(ctx SpecContext) {
+		schedule := &Schedule{Spec: ScheduleSpec{Type: ScheduleTypeWorkflow, Schedule: "@every 5s", ScheduleItem: workflow}}
+		next := schedule.DeepCopy()
+		next.Spec.Workflow.Templates[0].Deadline = new("2s")
+		Expect(schedule.ValidateUpdate(ctx, schedule, next)).Error().NotTo(HaveOccurred())
+	})
+
 	It("defaults the concurrency policy on the admitted schedule", func() {
 		s := &Schedule{}
 		Expect((&Schedule{}).Default(context.Background(), s)).To(Succeed())

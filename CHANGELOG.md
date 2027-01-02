@@ -14,7 +14,9 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
-- Nothing
+- Return per-kind `spec` immutability errors on admission updates and remove `v1alpha1.ErrCanNotUpdateChaos`. [#5431](https://github.com/chaos-mesh/chaos-mesh/pull/5431)
+- Make Workflow specs immutable and remove the Dashboard `PUT /workflows/{uid}` endpoint. Create a new Workflow or update the Schedule for future runs. [#5430](https://github.com/chaos-mesh/chaos-mesh/pull/5430)
+- Apply and recover TimeChaos `clock_gettime` and `gettimeofday` patches atomically in a single `ptrace` pause. [#5428](https://github.com/chaos-mesh/chaos-mesh/pull/5428)
 
 ### Deprecated
 
@@ -22,11 +24,14 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Removed
 
-- Nothing
+- Remove partial controller, webhook, and CRD enablement. Install all CRDs in `helm/chaos-mesh/crds/` before upgrading. [#5108](https://github.com/chaos-mesh/chaos-mesh/pull/5108)
 
 ### Fixed
 
-- Nothing
+- Remove unused RemoteCluster webhook rules from Helm templates and allow RemoteCluster spec updates. [#5429](https://github.com/chaos-mesh/chaos-mesh/pull/5429)
+- Allow HTTPChaos to start during container restarts when CRI-O pins the Pod network namespace. [#5404](https://github.com/chaos-mesh/chaos-mesh/pull/5404)
+- Allow NetworkChaos to be paused or deleted when injection fails or stalls. [#5403](https://github.com/chaos-mesh/chaos-mesh/pull/5403)
+- Roll back TimeChaos `clock_gettime` patches when `gettimeofday` injection fails. [#5350](https://github.com/chaos-mesh/chaos-mesh/pull/5350)
 
 ### Security
 

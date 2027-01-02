@@ -44,7 +44,7 @@ import {
   scopeInitialValues,
   workflowNodeInfoInitialValues,
 } from './data'
-import { chooseSchemaByBelong, formFieldName, isInstant, selectValue, validateFields } from './validation'
+import { chooseSchemaByBelong, formFieldName, isInstant, validateFields } from './validation'
 
 export interface AutoFormProps {
   belong?: Belong
@@ -121,6 +121,29 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
       }, {} as FormikValues)
     }
 
+    function normalizeSelectValues(fields: AtomFormData[], values: FormikValues, nested = false): FormikValues {
+      let next = values
+      for (const field of fields) {
+        const key = nested ? field.label : formFieldName(kind, field.label)
+        const raw = next[key]
+        if (field.field === 'ref' && raw) {
+          const normalized =
+            field.multiple && Array.isArray(raw)
+              ? raw.map((item) => (_.isPlainObject(item) ? normalizeSelectValues(field.children!, item, true) : item))
+              : _.isPlainObject(raw)
+                ? normalizeSelectValues(field.children!, raw, true)
+                : raw
+          if (normalized !== raw) next = { ...next, [key]: normalized }
+        } else if (field.field === 'select' && typeof field.items?.[0] === 'string' && typeof raw === 'string') {
+          const trimmed = raw.trim()
+          if (trimmed !== raw && (trimmed === '' || field.items.includes(trimmed))) {
+            next = { ...next, [key]: trimmed }
+          }
+        }
+      }
+      return next
+    }
+
     async function loadData() {
       if (
         kind === SpecialTemplateType.Suspend ||
@@ -166,7 +189,10 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
           })
         : data
 
-      setInitialValues((oldValues) => _.merge({}, oldValues, formikProps.initialValues || formToRecords(form)))
+      const loaded = formikProps.initialValues
+        ? normalizeSelectValues(form, formikProps.initialValues)
+        : formToRecords(form)
+      setInitialValues((oldValues) => _.merge({}, oldValues, loaded))
       setForm(form)
     }
 
@@ -212,7 +238,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
           const fallback =
             serverDefault ?? (kind === 'PhysicalMachineChaos' && label === 'flushConfig' ? true : undefined)
           return (
-            <SelectField key={_label} {...fieldProps} value={selectValue(kind, items, value) ?? ''} displayEmpty>
+            <SelectField key={_label} {...fieldProps} value={value ?? ''} displayEmpty>
               <MenuItem value="">{fallback === undefined ? 'Unset' : `Default (${fallback})`}</MenuItem>
               {items!.map((option) => (
                 <MenuItem key={option.toString()} value={option}>
@@ -316,7 +342,9 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
       enableReinitialize
       initialValues={initialValues}
       validationSchema={chooseSchemaByBelong(belong, kind, action)}
-      validate={(values) => validateFields(form, values, kind, formikProps.initialValues)}
+      validate={(values) =>
+        validateFields(form, values, kind, kind === 'PhysicalMachineChaos' ? formikProps.initialValues : undefined)
+      }
       onSubmit={(values, helpers) => {
         if (kind === 'PhysicalMachineChaos' && action) {
           values = { ...values, [action]: physicalMachineParams(values[action], formikProps.initialValues?.[action]) }

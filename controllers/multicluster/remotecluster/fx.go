@@ -43,10 +43,6 @@ type Params struct {
 }
 
 func Bootstrap(p Params) error {
-	if !config.ShouldSpawnController("remotecluster") {
-		return nil
-	}
-
 	r := &Reconciler{Client: p.Client, Log: p.Logger.WithName("remotecluster"), registry: p.Registry}
 	return r.setupWithManager(p.Mgr, p.ControlPlaneCache)
 }

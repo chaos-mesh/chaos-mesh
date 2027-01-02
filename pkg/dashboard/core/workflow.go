@@ -38,7 +38,6 @@ type WorkflowRepository interface {
 	Create(ctx context.Context, workflow v1alpha1.Workflow) (WorkflowDetail, error)
 	Get(ctx context.Context, namespace, name string) (WorkflowDetail, error)
 	Delete(ctx context.Context, namespace, name string) error
-	Update(ctx context.Context, namespace, name string, workflow v1alpha1.Workflow) (WorkflowDetail, error)
 }
 
 type WorkflowStatus string
@@ -175,22 +174,6 @@ func (it *KubeWorkflowRepository) getWorkflow(ctx context.Context, namespace, na
 
 func (it *KubeWorkflowRepository) Create(ctx context.Context, workflow v1alpha1.Workflow) (WorkflowDetail, error) {
 	err := it.kubeclient.Create(ctx, &workflow)
-	if err != nil {
-		return WorkflowDetail{}, err
-	}
-
-	return it.Get(ctx, workflow.Namespace, workflow.Name)
-}
-
-func (it *KubeWorkflowRepository) Update(ctx context.Context, namespace, name string, workflow v1alpha1.Workflow) (WorkflowDetail, error) {
-	current, err := it.getWorkflow(ctx, namespace, name)
-	if err != nil {
-		return WorkflowDetail{}, err
-	}
-	workflow.ResourceVersion = current.ResourceVersion
-	workflow.UID = current.UID
-
-	err = it.kubeclient.Update(ctx, &workflow)
 	if err != nil {
 		return WorkflowDetail{}, err
 	}

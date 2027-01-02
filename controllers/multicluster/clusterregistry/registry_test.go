@@ -31,15 +31,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
-	"github.com/chaos-mesh/chaos-mesh/controllers/config"
 	"github.com/chaos-mesh/chaos-mesh/controllers/multicluster/remotechaosmonitor"
 	"github.com/chaos-mesh/chaos-mesh/controllers/types"
 )
 
 func TestRemoteManagerNameReuse(t *testing.T) {
-	enabled := config.ControllerCfg.EnabledControllers
-	t.Cleanup(func() { config.ControllerCfg.EnabledControllers = enabled })
-	config.ControllerCfg.EnabledControllers = []string{"*"}
 	scheme := runtime.NewScheme()
 	require.NoError(t, v1alpha1.AddToScheme(scheme))
 	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{v1alpha1.SchemeGroupVersion})

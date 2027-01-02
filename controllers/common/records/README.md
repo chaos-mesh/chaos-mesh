@@ -22,7 +22,7 @@ For every record, the reconciler compares `record.Phase` with `DesiredPhase` to 
 - `Run` drives the record toward `Injected`;
 - `Stop` drives the record toward `Not Injected`.
 
-Implementations may return intermediate phases prefixed by `Not Injected` or `Injected`. The records controller preserves the transition cycle and may call the opposite operation first when required to move safely through an intermediate state.
+Implementations may return intermediate phases prefixed by `Not Injected` or `Injected`. While `DesiredPhase` is `Run`, the records controller finishes any in-progress `Injected/*` recovery before calling `Apply` again. While `DesiredPhase` is `Stop`, any phase other than `Not Injected` calls `Recover` directly so an unconfirmed injection can be withdrawn without waiting for `Apply` to succeed.
 
 A chaos implementation should operate on one selected record. It must not select targets, iterate over the full target set, or persist the common records field; those responsibilities belong here.
 

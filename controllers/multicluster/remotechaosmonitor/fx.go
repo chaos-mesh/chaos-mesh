@@ -23,7 +23,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
-	"github.com/chaos-mesh/chaos-mesh/controllers/config"
 	"github.com/chaos-mesh/chaos-mesh/controllers/types"
 	"github.com/chaos-mesh/chaos-mesh/controllers/utils/builder"
 )
@@ -46,12 +45,6 @@ func Bootstrap(params Params) error {
 	setupLog := logger.WithName("setup-remotechaosmonitor")
 
 	for _, obj := range objs {
-		name := obj.Name + "-remotechaos-monitor"
-
-		if !config.ShouldSpawnController(name) {
-			continue
-		}
-
 		setupLog.Info("setting up controller", "resource-name", obj.Name)
 
 		builder := builder.Default(mgr).

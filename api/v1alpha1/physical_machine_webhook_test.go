@@ -75,5 +75,15 @@ var _ = Describe("physicalmachine_webhook", func() {
 				}
 			}
 		})
+
+		It("rejects spec changes while allowing metadata-only updates", func(ctx SpecContext) {
+			machine := &PhysicalMachine{Spec: PhysicalMachineSpec{Address: "http://123.123.123.123:123"}}
+			updated := machine.DeepCopy()
+			updated.Annotations = map[string]string{"note": "unchanged-spec"}
+			Expect(machine.ValidateUpdate(ctx, machine, updated)).Error().NotTo(HaveOccurred())
+
+			updated.Spec.Address = "http://123.123.123.123:456"
+			Expect(machine.ValidateUpdate(ctx, machine, updated)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new PhysicalMachine to change it"))
+		})
 	})
 })

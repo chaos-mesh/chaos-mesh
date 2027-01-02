@@ -23,7 +23,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
@@ -155,21 +154,6 @@ func TestKubeWorkflowRepositoryLifecycleAndIsolation(t *testing.T) {
 	if err != nil || len(all) != 2 {
 		t.Fatalf("all workflows = %#v, error = %v", all, err)
 	}
-	wf.Spec.Entry = "updated"
-	updated, err := repository.Update(ctx, "default", "sample", wf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.Entry != "updated" {
-		t.Fatalf("updated workflow = %#v", updated)
-	}
-	stored := &v1alpha1.Workflow{}
-	if err := kube.Get(ctx, client.ObjectKeyFromObject(&wf), stored); err != nil {
-		t.Fatal(err)
-	}
-	if stored.Spec.Entry != "updated" {
-		t.Fatalf("persisted entry = %q", stored.Spec.Entry)
-	}
 	if err := repository.Delete(ctx, "default", "sample"); err != nil {
 		t.Fatal(err)
 	}
@@ -178,9 +162,6 @@ func TestKubeWorkflowRepositoryLifecycleAndIsolation(t *testing.T) {
 	}
 	if err := repository.Delete(ctx, "default", "sample"); !apierrors.IsNotFound(err) {
 		t.Fatalf("missing workflow delete error = %v", err)
-	}
-	if _, err := repository.Update(ctx, "default", "sample", wf); !apierrors.IsNotFound(err) {
-		t.Fatalf("missing workflow update error = %v", err)
 	}
 	if _, err := repository.Get(ctx, "other", "unrelated"); err != nil {
 		t.Fatalf("unrelated workflow lost: %v", err)

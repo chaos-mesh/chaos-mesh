@@ -16,6 +16,7 @@ package containerd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -37,6 +38,8 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
+
+	crerrors "github.com/chaos-mesh/chaos-mesh/pkg/chaosdaemon/crclients/errors"
 )
 
 type testNamespacesServer struct {
@@ -274,6 +277,7 @@ var _ = Describe("containerd RPC", func() {
 				Expect(pid).To(Equal(uint32(9876)))
 			} else {
 				Expect(pid).To(BeZero())
+				Expect(errors.Is(err, crerrors.ErrSandboxNotFound)).To(BeTrue())
 				Expect(errdefs.IsNotFound(err)).To(BeTrue())
 			}
 		},

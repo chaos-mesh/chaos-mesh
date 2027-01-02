@@ -76,7 +76,7 @@ var _ = Describe("Chaos API contracts", func() {
 			Expect(expected.ValidateDelete(ctx, expected)).Error().NotTo(HaveOccurred())
 
 			Expect(json.Unmarshal([]byte(`{"spec":{"duration":"3m"}}`), updated)).To(Succeed())
-			Expect(expected.ValidateUpdate(ctx, expected, updated)).Error().To(MatchError(ErrCanNotUpdateChaos))
+			Expect(expected.ValidateUpdate(ctx, expected, updated)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new " + kind + " to change it"))
 
 			unrelated := &corev1.Pod{}
 			Expect(expected.ValidateCreate(ctx, unrelated)).Error().To(MatchError(ContainSubstring("expected type")))
@@ -148,5 +148,20 @@ var _ = Describe("Chaos API contracts", func() {
 		Expect(schedule.SpawnNewObject(ScheduleTemplateType(TypeTask))).Error().To(MatchError(ContainSubstring("unknown template type Task")))
 		Expect(workflow.RestoreChaosSpec(&corev1.Pod{})).To(MatchError(ContainSubstring("unknown chaos")))
 		Expect(schedule.RestoreChaosSpec(&corev1.Pod{})).To(MatchError(ContainSubstring("unknown chaos")))
+	})
+
+	It("allows RemoteCluster spec updates for remote Helm upgrades", func(ctx SpecContext) {
+		oldObj := &RemoteCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "remote-a"},
+			Spec: RemoteClusterSpec{
+				Namespace: "chaos-mesh",
+				Version:   "2.7.0",
+			},
+		}
+		newObj := oldObj.DeepCopy()
+		newObj.Spec.Version = "2.8.0"
+		newObj.Spec.ConfigOverride = json.RawMessage(`{"dashboard":{"create":false}}`)
+
+		Expect(newObj.ValidateUpdate(ctx, oldObj, newObj)).Error().NotTo(HaveOccurred())
 	})
 })

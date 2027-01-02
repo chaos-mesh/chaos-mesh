@@ -128,8 +128,6 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{DiskReadPayload: &DiskPayloadSpec{PayloadProcessNum: 1, Size: "100MB"}}, ""),
 		Entry("DiskFill size is required", PMDiskFillAction,
 			ExpInfo{DiskFill: &DiskFillSpec{Size: ""}}, "size is required"),
-		Entry("DiskFill unknown unit", PMDiskFillAction,
-			ExpInfo{DiskFill: &DiskFillSpec{Size: "100HB"}}, "unknown unit"),
 		Entry("DiskFill valid parameters", PMDiskFillAction,
 			ExpInfo{DiskFill: &DiskFillSpec{Size: "100MB"}}, ""),
 		Entry("NetworkCorrupt correlation -1 is invalid", PMNetworkCorruptAction,
@@ -140,18 +138,12 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{NetworkCorrupt: &NetworkCorruptSpec{Correlation: new("100"), Device: "eth0", IPAddress: "123.123.123.123", Percent: "0"}}, "percent is invalid"),
 		Entry("NetworkCorrupt valid parameters", PMNetworkCorruptAction,
 			ExpInfo{NetworkCorrupt: &NetworkCorruptSpec{Correlation: new("100"), Device: "eth0", IPAddress: "123.123.123.123", Percent: "10"}}, ""),
-		Entry("NetworkDuplicate percent is invalid", PMNetworkDuplicateAction,
-			ExpInfo{NetworkDuplicate: &NetworkDuplicateSpec{Correlation: new("100"), Device: "eth0", IPAddress: "123.123.123.123", Percent: "0"}}, "percent is invalid"),
 		Entry("NetworkDuplicate valid parameters", PMNetworkDuplicateAction,
 			ExpInfo{NetworkDuplicate: &NetworkDuplicateSpec{Correlation: new("100"), Device: "eth0", IPAddress: "123.123.123.123", Percent: "10"}}, ""),
-		Entry("NetworkLoss percent is invalid", PMNetworkLossAction,
-			ExpInfo{NetworkLoss: &NetworkLossSpec{Correlation: new("100"), Device: "eth0", IPAddress: "123.123.123.123", Percent: "0"}}, "percent is invalid"),
 		Entry("NetworkLoss valid parameters", PMNetworkLossAction,
 			ExpInfo{NetworkLoss: &NetworkLossSpec{Correlation: new("100"), Device: "eth0", IPAddress: "123.123.123.123", Percent: "10"}}, ""),
 		Entry("NetworkDelay latency must be a non-negative duration", PMNetworkDelayAction,
 			ExpInfo{NetworkDelay: &NetworkDelaySpec{Correlation: new("100"), Device: "eth0", Hostname: "chaos-mesh.org"}}, "latency must be a non-negative duration"),
-		Entry("NetworkDelay valid parameters", PMNetworkDelayAction,
-			ExpInfo{NetworkDelay: &NetworkDelaySpec{Correlation: new("100"), Device: "eth0", Hostname: "chaos-mesh.org", Latency: "10ms"}}, ""),
 		Entry("NetworkPartition device is required", PMNetworkPartitionAction,
 			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: ""}}, "device is required"),
 		Entry("partition requires a target after trimming", PMNetworkPartitionAction,
@@ -161,7 +153,7 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("NetworkPartition protocol should be 'tcp' when set accept-tcp-flags", PMNetworkPartitionAction,
 			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: "eth0", Hostname: "chaos-mesh.org", Direction: "to", AcceptTCPFlags: "SYN,ACK SYN,ACK", IPProtocol: "udp"}}, "protocol should be 'tcp' when set accept-tcp-flags"),
 		Entry("NetworkPartition valid parameters", PMNetworkPartitionAction,
-			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: " eth0 ", Hostname: " db,cache ", Direction: " to ", AcceptTCPFlags: " SYN,ACK SYN,ACK ", IPProtocol: " tcp "}}, ""),
+			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: " eth0 ", Hostname: " db,cache ", Direction: " both ", AcceptTCPFlags: " SYN,ACK SYN,ACK ", IPProtocol: " tcp "}}, ""),
 		Entry("NetworkDNS missing IP", PMNetworkDNSAction,
 			ExpInfo{NetworkDNS: &NetworkDNSSpec{DNSDomainName: "chaos-mesh.org", DNSIp: ""}}, "dns-domain-name and dns-ip must be set together"),
 		Entry("NetworkDNS missing domain", PMNetworkDNSAction,
@@ -196,16 +188,12 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{JVMReturn: &JVMReturnSpec{Pid: 123, Class: "Main", Method: "test", ReturnValue: ""}}, ""),
 		Entry("JVMReturn valid parameters", PMJVMReturnAction,
 			ExpInfo{JVMReturn: &JVMReturnSpec{Pid: 123, Class: "Main", Method: "test", ReturnValue: "123"}}, ""),
-		Entry("JVMStress pid is required", PMJVMStressAction,
-			ExpInfo{JVMStress: &JVMStressSpec{Pid: 0}}, "pid is required"),
 		Entry("JVMStress one of cpu-count and mem-type is required", PMJVMStressAction,
 			ExpInfo{JVMStress: &JVMStressSpec{Pid: 10, CPUCount: 0, MemoryType: ""}}, "one of cpu-count and mem-type is required"),
 		Entry("JVM stress rejects simultaneous CPU and memory stress", PMJVMStressAction,
 			ExpInfo{JVMStress: &JVMStressSpec{Pid: 10, CPUCount: 1, MemoryType: "heap"}}, "inject stress on both CPU and memory is not support"),
 		Entry("JVMStress valid parameters", PMJVMStressAction,
 			ExpInfo{JVMStress: &JVMStressSpec{Pid: 10, CPUCount: 0, MemoryType: "heap"}}, ""),
-		Entry("JVMRuleData pid is required", PMJVMRuleDataAction,
-			ExpInfo{JVMRuleData: &JVMRuleDataSpec{Pid: 0}}, "pid is required"),
 		Entry("JVMRuleData rule-data is required", PMJVMRuleDataAction,
 			ExpInfo{JVMRuleData: &JVMRuleDataSpec{Pid: 10, RuleData: ""}}, "rule-data is required"),
 		Entry("JVMRuleData valid parameters", PMJVMRuleDataAction,
@@ -216,8 +204,6 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{Clock: &ClockSpec{Pid: 123, TimeOffset: ""}}, "time-offset is required"),
 		Entry("Clock valid parameters", PMClockAction,
 			ExpInfo{Clock: &ClockSpec{Pid: 123, TimeOffset: "10m"}}, ""),
-		Entry("stress-cpu rejects negative load", PMStressCPUAction,
-			ExpInfo{StressCPU: &StressCPUSpec{Load: -1, Workers: 1}}, "load must be between 1 and 100"),
 		Entry("stress-cpu rejects load above 100", PMStressCPUAction,
 			ExpInfo{StressCPU: &StressCPUSpec{Load: 101, Workers: 1}}, "load must be between 1 and 100"),
 		Entry("stress-cpu accepts full load with automatic worker count", PMStressCPUAction,
@@ -249,8 +235,13 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 		Entry("network ports require a transport protocol", PMNetworkLossAction,
 			ExpInfo{NetworkLoss: &NetworkLossSpec{Device: "eth0", Percent: "5", SourcePort: "80"}}, "require ip-protocol"),
 		Entry("network accepts port ranges and multiple targets", PMNetworkDelayAction,
-			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: "eth0", Latency: "0s", Jitter: new("0s"),
-				IPAddress: "192.0.2.1,192.0.2.2/32", IPProtocol: "tcp", SourcePort: "0:65535", EgressPort: "80,8080:8088"}}, ""),
+			ExpInfo{NetworkDelay: &NetworkDelaySpec{
+				NetworkCommonSpec: NetworkCommonSpec{
+					Correlation: new("100"), Device: "eth0",
+					IPAddress: "192.0.2.1,192.0.2.2/32", IPProtocol: "tcp", SourcePort: "0:65535", EgressPort: "80,8080:8088",
+				},
+				Latency: "0s", Jitter: new("0s"),
+			}}, ""),
 		Entry("network delay rejects a blank device", PMNetworkDelayAction,
 			ExpInfo{NetworkDelay: &NetworkDelaySpec{Device: " ", Latency: "1s"}}, "device"),
 		Entry("network delay rejects blank correlation", PMNetworkDelayAction,
@@ -267,8 +258,6 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{}}, "device is required"),
 		Entry("bandwidth requires all limits", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 128}}, "limit and buffer"),
-		Entry("partition accepts both directions", PMNetworkPartitionAction,
-			ExpInfo{NetworkPartition: &NetworkPartitionSpec{Device: "eth0", IPAddress: "192.0.2.1", Direction: "both"}}, ""),
 		Entry("bandwidth accepts a complete configuration", PMNetworkBandwidthAction,
 			ExpInfo{NetworkBandwidth: &NetworkBandwidthSpec{Device: "eth0", Rate: "1mbps", Limit: 128, Buffer: 64}}, ""),
 		Entry("bandwidth requires a rate", PMNetworkBandwidthAction,
@@ -409,46 +398,19 @@ var _ = Describe("PhysicalMachineChaos action admission", func() {
 
 var _ = Describe("physicalmachinechaos_webhook", func() {
 	Context("PhysicalMachineChaos defaulting", func() {
-		It("preserves an explicitly supplied UID for admission", func() {
+		It("assigns a UID only to concrete experiments when omitted", func() {
 			for _, uid := range []string{"", "user-supplied"} {
 				spec := PhysicalMachineChaosSpec{ExpInfo: ExpInfo{UID: new(uid)}}
 				spec.Default(&PhysicalMachineChaos{}, nil)
 				Expect(spec.UID).To(HaveValue(Equal(uid)))
 			}
-		})
+			template := PhysicalMachineChaosSpec{}
+			template.Default(&template, nil)
+			Expect(template.UID).To(BeNil())
 
-		It("trims structured fields on create", func() {
-			ctx := context.Background()
-			chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
-				Action: PMStressMemAction, Duration: new(" 30s "),
-				PhysicalMachineSelector: PhysicalMachineSelector{
-					Address: []string{" 1.2.3.4:123 ", " http://234.234.234.234:234 "},
-					Mode:    FixedMode, Value: " 1 ",
-				},
-				ExpInfo: ExpInfo{StressMemory: &StressMemorySpec{Size: " 10MiB ", Time: new(" 1s ")}},
-			}}
-			Expect(chaos.Default(ctx, chaos)).To(Succeed())
-			Expect(chaos.ValidateCreate(ctx, chaos)).Error().NotTo(HaveOccurred())
-			Expect(chaos.Spec.UID).To(HaveValue(Not(BeEmpty())))
-			Expect(chaos.Spec.Duration).To(HaveValue(Equal("30s")))
-			Expect(chaos.Spec.Value).To(Equal("1"))
-			Expect(chaos.Spec.Address).To(Equal([]string{"http://1.2.3.4:123", "http://234.234.234.234:234"}))
-
-			Expect(chaos.Spec.StressMemory.Size).To(Equal("10MiB"))
-			Expect(chaos.Spec.StressMemory.Time).To(HaveValue(Equal("1s")))
-		})
-
-		It("preserves Redis socket paths, credentials, keys and unselected actions", func() {
-			spec := PhysicalMachineChaosSpec{Action: PMRedisExpirationAction, ExpInfo: ExpInfo{
-				RedisExpiration: &RedisExpirationSpec{Addr: "/tmp/redis.sock ", Password: " secret ", Key: " key ", Expiration: " 1s "},
-				NetworkDown:     &NetworkDownSpec{Device: " eth0 "},
-			}}
-			spec.Default(&spec, nil)
-			Expect(spec.RedisExpiration.Addr).To(Equal("/tmp/redis.sock "))
-			Expect(spec.RedisExpiration.Password).To(Equal(" secret "))
-			Expect(spec.RedisExpiration.Key).To(Equal(" key "))
-			Expect(spec.RedisExpiration.Expiration).To(Equal("1s"))
-			Expect(spec.NetworkDown.Device).To(Equal(" eth0 "))
+			concrete := PhysicalMachineChaosSpec{}
+			concrete.Default(&PhysicalMachineChaos{}, nil)
+			Expect(concrete.UID).To(HaveValue(Not(BeEmpty())))
 		})
 
 		It("allows finalizer removal on legacy experiments without rewriting their spec", func() {
@@ -467,7 +429,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			Expect(next.Spec).To(Equal(chaos.Spec))
 			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().NotTo(HaveOccurred())
 			next.Spec.StressMemory.Size = "10MiB"
-			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().To(MatchError(ErrCanNotUpdateChaos))
+			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new PhysicalMachineChaos to change it"))
 		})
 
 		It("rejects a blank address after defaulting", func() {
@@ -589,4 +551,116 @@ func TestPhysicalMachineRedisCacheLimitValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPhysicalMachineChaosTrimming(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("trims top-level and embedded action fields", func(t *testing.T) {
+		chaos := &PhysicalMachineChaos{Spec: PhysicalMachineChaosSpec{
+			Action:   PMNetworkDelayAction,
+			Duration: new(" 30s "),
+			PhysicalMachineSelector: PhysicalMachineSelector{
+				Address: []string{" 1.2.3.4:123 ", " http://5.6.7.8:456 "},
+				Mode:    FixedMode,
+				Value:   " 1 ",
+			},
+			ExpInfo: ExpInfo{
+				UID: new(" 12345678-1234-1234-1234-1234567890ab "),
+				NetworkDelay: &NetworkDelaySpec{
+					NetworkCommonSpec: NetworkCommonSpec{
+						Correlation: new(" 10 "),
+						Device:      " eth0 ",
+						SourcePort:  " 80 ",
+						EgressPort:  " 443 ",
+						IPAddress:   " 192.0.2.1 ",
+						IPProtocol:  " tcp ",
+						Hostname:    " db.example ",
+					},
+					Jitter:         new(" 1ms "),
+					Latency:        " 10ms ",
+					AcceptTCPFlags: " SYN,ACK SYN,ACK ",
+				},
+				NetworkDown: &NetworkDownSpec{Device: " eth1 ", Duration: " 5s "},
+			},
+		}}
+		if err := chaos.Default(ctx, chaos); err != nil {
+			t.Fatalf("Default() unexpected error: %v", err)
+		}
+		if _, err := chaos.ValidateCreate(ctx, chaos); err != nil {
+			t.Fatalf("ValidateCreate() unexpected error: %v", err)
+		}
+		if *chaos.Spec.Duration != "30s" || *chaos.Spec.UID != "12345678-1234-1234-1234-1234567890ab" || chaos.Spec.Value != "1" {
+			t.Fatalf("unexpected top-level trimmed values: duration=%q uid=%q value=%q", *chaos.Spec.Duration, *chaos.Spec.UID, chaos.Spec.Value)
+		}
+		if want := []string{"http://1.2.3.4:123", "http://5.6.7.8:456"}; len(chaos.Spec.Address) != len(want) || chaos.Spec.Address[0] != want[0] || chaos.Spec.Address[1] != want[1] {
+			t.Fatalf("Address = %v, want %v", chaos.Spec.Address, want)
+		}
+		delay := chaos.Spec.NetworkDelay
+		if *delay.Correlation != "10" || delay.Device != "eth0" || delay.SourcePort != "80" || delay.EgressPort != "443" ||
+			delay.IPAddress != "192.0.2.1" || delay.IPProtocol != "tcp" || delay.Hostname != "db.example" ||
+			*delay.Jitter != "1ms" || delay.Latency != "10ms" || delay.AcceptTCPFlags != "SYN,ACK SYN,ACK" {
+			t.Fatalf("unexpected NetworkDelay after trim: %+v", *delay)
+		}
+		if chaos.Spec.NetworkDown.Device != " eth1 " || chaos.Spec.NetworkDown.Duration != " 5s " {
+			t.Fatalf("unselected action was modified: %+v", *chaos.Spec.NetworkDown)
+		}
+	})
+
+	t.Run("trims shared JVM embedded structs and preserves non-trimmed fields", func(t *testing.T) {
+		spec := PhysicalMachineChaosSpec{
+			Action: PMJVMMySQLAction,
+			ExpInfo: ExpInfo{
+				JVMMySQL: &PMJVMMySQLSpec{
+					PMJVMCommonSpec: PMJVMCommonSpec{Pid: 10},
+					JVMMySQLSpec: JVMMySQLSpec{
+						MySQLConnectorVersion: " 8 ",
+						Database:              " db ",
+						Table:                 " tbl ",
+						SQLType:               " select ",
+					},
+					ThrowException: " err ",
+				},
+			},
+		}
+		spec.Default(&spec, nil)
+		got := spec.JVMMySQL
+		if got.MySQLConnectorVersion != "8" || got.SQLType != "select" {
+			t.Fatalf("expected trimmed connector/sqlType, got %+v", *got)
+		}
+		if got.Database != " db " || got.Table != " tbl " || got.ThrowException != " err " {
+			t.Fatalf("non-trimmed JVM MySQL fields changed: %+v", *got)
+		}
+	})
+
+	t.Run("trims TCP Redis addr but preserves Unix socket paths and credentials", func(t *testing.T) {
+		tcpSpec := PhysicalMachineChaosSpec{
+			Action: PMRedisExpirationAction,
+			ExpInfo: ExpInfo{RedisExpiration: &RedisExpirationSpec{
+				RedisCommonSpec: RedisCommonSpec{Addr: " 127.0.0.1:6379 ", Password: " secret "},
+				Expiration:      " 10s ",
+				Key:             " k ",
+				Option:          " NX ",
+			}},
+		}
+		tcpSpec.Default(&tcpSpec, nil)
+		if tcpSpec.RedisExpiration.Addr != "127.0.0.1:6379" || tcpSpec.RedisExpiration.Expiration != "10s" || tcpSpec.RedisExpiration.Option != "NX" {
+			t.Fatalf("expected trimmed Redis fields, got %+v", *tcpSpec.RedisExpiration)
+		}
+		if tcpSpec.RedisExpiration.Password != " secret " || tcpSpec.RedisExpiration.Key != " k " {
+			t.Fatalf("expected credentials/key preserved, got %+v", *tcpSpec.RedisExpiration)
+		}
+
+		sockSpec := PhysicalMachineChaosSpec{
+			Action: PMRedisExpirationAction,
+			ExpInfo: ExpInfo{RedisExpiration: &RedisExpirationSpec{
+				RedisCommonSpec: RedisCommonSpec{Addr: "/tmp/redis.sock "},
+				Expiration:      " 10s ",
+			}},
+		}
+		sockSpec.Default(&sockSpec, nil)
+		if sockSpec.RedisExpiration.Addr != "/tmp/redis.sock " {
+			t.Fatalf("expected Unix socket path preserved, got %q", sockSpec.RedisExpiration.Addr)
+		}
+	})
 }

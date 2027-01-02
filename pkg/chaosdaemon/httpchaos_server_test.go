@@ -46,17 +46,18 @@ import (
 )
 
 type httpChaosRuntimeClientStub struct {
-	containerPID   uint32
-	containerErr   error
-	formatErr      error
-	sandboxPID     uint32
-	sandboxErr     error
-	containerCalls int
-	sandboxCalls   int
-	receivedPodUID string
-	podUID         string
-	sandboxID      string
-	listErr        error
+	containerPID    uint32
+	containerErr    error
+	formatErr       error
+	sandboxPID      uint32
+	sandboxErr      error
+	sandboxNetNS    string
+	sandboxNetNSErr error
+	containerCalls  int
+	sandboxCalls    int
+	receivedPodUID  string
+	sandboxID       string
+	listErr         error
 }
 
 func (s *httpChaosRuntimeClientStub) GetPidFromContainerID(context.Context, string) (uint32, error) {
@@ -83,11 +84,15 @@ func (s *httpChaosRuntimeClientStub) ListContainerIDs(context.Context) ([]string
 }
 
 func (s *httpChaosRuntimeClientStub) GetLabelsFromContainerID(context.Context, string) (map[string]string, error) {
-	return map[string]string{"io.kubernetes.pod.uid": s.podUID}, nil
+	return nil, nil
 }
 
 func (s *httpChaosRuntimeClientStub) GetSandboxID(context.Context, string) (string, error) {
 	return s.sandboxID, s.listErr
+}
+
+func (s *httpChaosRuntimeClientStub) GetSandboxNetNSFromPodUID(context.Context, string) (string, error) {
+	return s.sandboxNetNS, s.sandboxNetNSErr
 }
 
 var _ = Describe("HTTPChaos Pod lifetime", func() {
@@ -148,16 +153,30 @@ var _ = Describe("HTTPChaos Pod lifetime", func() {
 		Expect(server.httpChaosTarget(ctx, "", "")).Error().To(HaveOccurred())
 	})
 
-	It("tracks the original sandbox when there is no sandbox PID", func() {
+	It("uses the pinned sandbox netns and tracks sandbox ID when there is no sandbox PID", func() {
 		client.sandboxErr = crerrors.ErrNotSupported
 		client.sandboxID = "sandbox"
-		client.podUID = "other"
-		Expect(server.httpChaosTarget(ctx, "cri-o://app", "pod")).Error().To(HaveOccurred())
-		client.podUID = "pod"
+		client.containerErr = crerrors.ErrContainerNotRunning
+		client.sandboxNetNSErr = crerrors.ErrSandboxNotFound
+		Expect(server.httpChaosTarget(ctx, "cri-o://app", "pod")).Error().To(MatchError(crerrors.ErrSandboxNotFound))
+
+		client.sandboxNetNSErr = nil
+		client.sandboxNetNS = "/proc/1/root/run/netns/pod"
+		for _, container := range []string{"cri-o://app", ""} {
+			target, err := server.httpChaosTarget(ctx, container, "pod")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.containerCalls).To(BeZero())
+			Expect(target.netNSPath).To(Equal(client.sandboxNetNS))
+			if runtime.GOOS == "linux" {
+				cmd := target.command(true).Build(ctx)
+				Expect(cmd.Args).To(ContainElement(client.sandboxNetNS))
+				Expect(cmd.Args).NotTo(ContainElement("-p"))
+			}
+			Expect(target.alive(ctx)).To(BeTrue())
+		}
+
 		target, err := server.httpChaosTarget(ctx, "cri-o://app", "pod")
 		Expect(err).NotTo(HaveOccurred())
-		client.containerErr = errors.New("app exited")
-		Expect(target.alive(ctx)).To(BeTrue())
 		client.listErr = errors.New("runtime unavailable")
 		Expect(target.alive(ctx)).Error().To(MatchError(client.listErr))
 		client.listErr = nil
