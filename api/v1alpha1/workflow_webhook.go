@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	admissionv1 "k8s.io/api/admission/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -57,7 +58,7 @@ func (spec *WorkflowSpec) validate(path *field.Path) field.ErrorList {
 	return append(errs, validateTemplates(path.Child("templates"), spec.Templates)...)
 }
 
-func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, newObj runtime.Object) (admission.Warnings, error) {
+func (in *Workflow) ValidateUpdate(_ context.Context, oldObj runtime.Object, newObj runtime.Object) (admission.Warnings, error) {
 	typedOldObj, ok := oldObj.(*Workflow)
 	if !ok {
 		return nil, errors.Errorf("expected type *Workflow, got %T", oldObj)
@@ -69,12 +70,10 @@ func (in *Workflow) ValidateUpdate(ctx context.Context, oldObj runtime.Object, n
 	}
 
 	workflowlog.Info("validate update", "name", typedOldObj.GetName())
-	// Metadata-only updates (finalizers, labels) must keep working for a workflow
-	// that was admitted before a validation rule existed.
-	if reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, nil
+	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
+		return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new Workflow to change it")
 	}
-	return in.ValidateCreate(ctx, typedNewObj)
+	return nil, nil
 }
 
 func (in *Workflow) ValidateDelete(_ context.Context, obj runtime.Object) (admission.Warnings, error) {
@@ -336,7 +335,11 @@ func shouldBeNoSchedule(path *field.Path, template Template) field.ErrorList {
 
 var _ webhook.CustomDefaulter = &Workflow{}
 
-func (in *Workflow) Default(_ context.Context, obj runtime.Object) error {
+func (in *Workflow) Default(ctx context.Context, obj runtime.Object) error {
+	// New defaults must not turn metadata-only updates of older Workflows into spec changes.
+	if req, err := admission.RequestFromContext(ctx); err == nil && req.Operation == admissionv1.Update {
+		return nil
+	}
 	gw.Default(obj)
 	return nil
 }

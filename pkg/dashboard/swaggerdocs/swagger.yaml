@@ -10144,38 +10144,6 @@ paths:
       summary: Get detailed information about the specified workflow.
       tags:
       - workflows
-    put:
-      description: Update a workflow.
-      parameters:
-      - description: uid
-        in: path
-        name: uid
-        required: true
-        type: string
-      - description: Request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.Workflow'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.WorkflowDetail'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
-      summary: Update a workflow.
-      tags:
-      - workflows
   /workflows/parse-task/http:
     post:
       description: Parse the rendered task back to the original request

@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,22 +69,21 @@ func TestExperimentUIDRoutesRejectReplacementBeforeLookup(t *testing.T) {
 
 func TestUIDScopedWritesRejectReplacementAfterLookup(t *testing.T) {
 	for _, resource := range apiResources() {
-		for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		methods := []string{http.MethodDelete}
+		if resource.endpoint != "workflows" {
+			methods = append(methods, http.MethodPut)
+		}
+		for _, method := range methods {
 			t.Run(resource.endpoint+"/"+method, func(t *testing.T) {
 				original := resource.object.DeepCopyObject().(client.Object)
 				require.NoError(t, json.Unmarshal([]byte(resource.body), original))
 				original.SetAnnotations(nil)
 				key := client.ObjectKeyFromObject(original)
 				path := "/" + resource.endpoint + "/uid"
-				body := ""
 				expectedStatus := http.StatusInternalServerError
 				if method == http.MethodPut {
-					if resource.endpoint == "workflows" {
-						body = strings.Replace(resource.body, `"entry":"wait"`, `"entry":"other"`, 1)
-					} else {
-						path = "/" + resource.endpoint + "/pause/uid"
-						expectedStatus = http.StatusNotFound
-					}
+					path = "/" + resource.endpoint + "/pause/uid"
+					expectedStatus = http.StatusNotFound
 				}
 
 				var replacement client.Object
@@ -102,10 +100,6 @@ func TestUIDScopedWritesRejectReplacementAfterLookup(t *testing.T) {
 					require.NotEqual(t, observed.GetResourceVersion(), replacement.GetResourceVersion())
 				}
 				router, kube := apiRouter(t, []client.Object{original}, interceptor.Funcs{
-					Update: func(ctx context.Context, kube client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
-						replace(ctx, kube, obj)
-						return kube.Update(ctx, obj, opts...)
-					},
 					Patch: func(ctx context.Context, kube client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
 						replace(ctx, kube, obj)
 						return kube.Patch(ctx, obj, patch, opts...)
@@ -121,7 +115,7 @@ func TestUIDScopedWritesRejectReplacementAfterLookup(t *testing.T) {
 					},
 				}, nil)
 
-				apiRequest(t, router, method, path, body, expectedStatus)
+				apiRequest(t, router, method, path, "", expectedStatus)
 				require.NotNil(t, replacement, "request must reach the Kubernetes mutation")
 				actual := replacement.DeepCopyObject().(client.Object)
 				require.NoError(t, kube.Get(t.Context(), key, actual))

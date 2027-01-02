@@ -19,7 +19,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
+	webhookadmission "sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 )
 
 var _ = Describe("Workflow admission", func() {
@@ -57,24 +59,60 @@ var _ = Describe("Workflow admission", func() {
 
 		invalid := workflow.DeepCopy()
 		invalid.Spec.Templates[0].Children = []string{"removed"}
-		Expect(admission.ValidateUpdate(ctx, workflow, invalid)).Error().To(MatchError(ContainSubstring("spec.templates[0].children[0]")))
+		Expect(admission.ValidateCreate(ctx, invalid)).Error().To(MatchError(ContainSubstring("spec.templates[0].children[0]")))
 	})
 
-	It("allows metadata-only updates of a workflow admitted with an invalid spec", func() {
-		legacy := &Workflow{Spec: WorkflowSpec{
-			Entry:     "check",
-			Templates: []Template{{Name: "check", Type: TypeStatusCheck}},
+	It("rejects changes to the entry or a pending template even when the new spec is valid", func() {
+		workflow := &Workflow{Spec: WorkflowSpec{
+			Entry: "sequence",
+			Templates: []Template{
+				{Name: "sequence", Type: TypeSerial, Children: []string{"a", "b"}},
+				{Name: "a", Type: TypeSuspend, Deadline: new("1s")},
+				{Name: "b", Type: TypeSuspend, Deadline: new("2s")},
+			},
 		}}
-		Expect(admission.ValidateCreate(ctx, legacy)).Error().To(HaveOccurred())
+		changedEntry := workflow.DeepCopy()
+		changedEntry.Spec.Entry = "b"
+		changedStep := workflow.DeepCopy()
+		changedStep.Spec.Templates[2].Deadline = new("3s")
+		for _, changed := range []*Workflow{changedEntry, changedStep} {
+			Expect(admission.ValidateCreate(ctx, changed)).Error().NotTo(HaveOccurred())
+			Expect(admission.ValidateUpdate(ctx, workflow, changed)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new Workflow to change it"))
+		}
+	})
 
+	It("allows abort and status updates without changing the spec", func() {
+		workflow := &Workflow{Spec: WorkflowSpec{
+			Entry:     "wait",
+			Templates: []Template{{Name: "wait", Type: TypeSuspend, Deadline: new("1s")}},
+		}}
+		next := workflow.DeepCopy()
+		next.Annotations = map[string]string{WorkflowAnnotationAbort: "true"}
+		next.Status.EntryNode = new("wait-123")
+		Expect(admission.ValidateUpdate(ctx, workflow, next)).Error().NotTo(HaveOccurred())
+	})
+
+	It("allows finalizer removal without defaulting or revalidating a legacy workflow", func() {
+		legacy := &Workflow{Spec: WorkflowSpec{
+			Entry: "check",
+			Templates: []Template{{
+				Name: "check", Type: TypeStatusCheck, StatusCheck: &StatusCheckSpec{Type: TypeHTTP},
+			}},
+		}}
+		legacy.Finalizers = []string{"example.com/finalizer"}
+		asNew := legacy.DeepCopy()
+		Expect(admission.Default(ctx, asNew)).To(Succeed())
+		Expect(asNew.Spec.Templates[0].StatusCheck.Mode).To(Equal(StatusCheckSynchronous))
+		Expect(admission.ValidateCreate(ctx, asNew)).Error().To(HaveOccurred())
+
+		updateCtx := webhookadmission.NewContextWithRequest(ctx, webhookadmission.Request{
+			AdmissionRequest: admissionv1.AdmissionRequest{Operation: admissionv1.Update},
+		})
 		cleaned := legacy.DeepCopy()
-		cleaned.Finalizers = []string{"example.com/finalizer"}
-		Expect(admission.ValidateUpdate(ctx, legacy, cleaned)).Error().NotTo(HaveOccurred())
-
-		changed := legacy.DeepCopy()
-		changed.Spec.Templates[0].Name = "other"
-		changed.Spec.Entry = "other"
-		Expect(admission.ValidateUpdate(ctx, legacy, changed)).Error().To(HaveOccurred())
+		cleaned.Finalizers = nil
+		Expect(admission.Default(updateCtx, cleaned)).To(Succeed())
+		Expect(cleaned.Spec).To(Equal(legacy.Spec))
+		Expect(admission.ValidateUpdate(updateCtx, legacy, cleaned)).Error().NotTo(HaveOccurred())
 	})
 
 	DescribeTable("rejects malformed templates during creation",

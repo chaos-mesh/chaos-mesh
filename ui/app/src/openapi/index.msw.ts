@@ -65,7 +65,6 @@ import {
   getPutSchedulesPauseUidResponseMock,
   getPutSchedulesStartUidResponseMock,
   getPutTemplatesStatuschecksStatuscheckResponseMock,
-  getPutWorkflowsUidResponseMock,
 } from './index.faker'
 import type {
   ConfigChaosDashboardConfig,
@@ -149,7 +148,6 @@ export {
   getPostWorkflowsResponseMock,
   getDeleteWorkflowsUidResponseMock,
   getGetWorkflowsUidResponseMock,
-  getPutWorkflowsUidResponseMock,
   getPostWorkflowsParseTaskHttpResponseMock,
   getPostWorkflowsRenderTaskHttpResponseMock,
   getPostWorkflowsValidateTaskHttpResponseMock,
@@ -1461,30 +1459,6 @@ export const getGetWorkflowsUidMockHandler = (
   )
 }
 
-export const getPutWorkflowsUidMockHandler = (
-  overrideResponse?:
-    | CoreWorkflowDetail
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
-  options?: RequestHandlerOptions,
-) => {
-  return http.put(
-    '*/workflows/:uid',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
-      await delay(0)
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === 'function'
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getPutWorkflowsUidResponseMock(),
-        { status: 200 },
-      )
-    },
-    options,
-  )
-}
-
 export const getPostWorkflowsParseTaskHttpMockHandler = (
   overrideResponse?:
     | CurlRequestForm
@@ -1609,7 +1583,6 @@ export const getChaosMeshDashboardAPIMock = () => [
   getPostWorkflowsMockHandler(),
   getDeleteWorkflowsUidMockHandler(),
   getGetWorkflowsUidMockHandler(),
-  getPutWorkflowsUidMockHandler(),
   getPostWorkflowsParseTaskHttpMockHandler(),
   getPostWorkflowsRenderTaskHttpMockHandler(),
   getPostWorkflowsValidateTaskHttpMockHandler(),

@@ -269,32 +269,16 @@ func TestResourceLookupErrors(t *testing.T) {
 						apiRequest(t, router, request.method, request.path, "", want)
 					})
 				}
-				if resource.endpoint == "workflows" {
-					t.Run(http.MethodPut, func(t *testing.T) {
-						apiRequest(t, router, http.MethodPut, "/workflows/"+scenario.uid, resource.body, scenario.want)
-					})
-				}
 			})
 		}
 	}
 }
 
-func TestWorkflowUpdate(t *testing.T) {
+func TestWorkflowUpdateRouteRemoved(t *testing.T) {
 	resource := apiResources()[2]
 	require.NoError(t, json.Unmarshal([]byte(resource.body), resource.object))
-	router, kube := apiRouter(t, []client.Object{resource.object}, interceptor.Funcs{}, nil)
-	key := types.NamespacedName{Namespace: "target", Name: "example"}
-	for _, body := range []string{strings.Replace(resource.body, `"namespace":"target"`, `"namespace":"other"`, 1), strings.Replace(resource.body, `"name":"example"`, `"name":"other"`, 1)} {
-		apiRequest(t, router, http.MethodPut, "/workflows/uid", body, http.StatusBadRequest)
-		var current v1alpha1.Workflow
-		require.NoError(t, kube.Get(context.Background(), key, &current))
-		require.Equal(t, "1s", *current.Spec.Templates[0].Deadline)
-	}
-	apiRequest(t, router, http.MethodPut, "/workflows/uid", strings.Replace(resource.body, `"deadline":"1s"`, `"deadline":"2s"`, 1), http.StatusOK)
-	var updated v1alpha1.Workflow
-	require.NoError(t, kube.Get(context.Background(), key, &updated))
-	require.Equal(t, "2s", *updated.Spec.Templates[0].Deadline)
-	apiRequest(t, router, http.MethodPut, "/workflows/uid", `{"spec":`, http.StatusBadRequest)
+	router, _ := apiRouter(t, []client.Object{resource.object}, interceptor.Funcs{}, nil)
+	apiRequest(t, router, http.MethodPut, "/workflows/uid", resource.body, http.StatusNotFound)
 }
 
 const statusCheckBody = `{"name":"probe","namespace":"target","description":"health probe","spec":{"type":"HTTP","http":{"url":"http://service/health","criteria":{"statusCode":"200"}}}}`
@@ -430,23 +414,16 @@ func TestCommonPodSelectionAndMetadata(t *testing.T) {
 	require.JSONEq(t, `[]`, response.Body.String())
 }
 
-func TestResourceMutationFailuresPreserveObject(t *testing.T) {
-	for _, resource := range apiResources() {
+func TestPauseFailuresPreserveObject(t *testing.T) {
+	for _, resource := range apiResources()[:2] {
 		t.Run(resource.endpoint, func(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(resource.body), resource.object))
 			router, kube := apiRouter(t, []client.Object{resource.object}, interceptor.Funcs{
 				Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
 					return errors.New("patch unavailable")
 				},
-				Update: func(context.Context, client.WithWatch, client.Object, ...client.UpdateOption) error {
-					return errors.New("update unavailable")
-				},
 			}, nil)
-			if resource.endpoint == "workflows" {
-				apiRequest(t, router, http.MethodPut, "/workflows/uid", resource.body, http.StatusInternalServerError)
-			} else {
-				apiRequest(t, router, http.MethodPut, "/"+resource.endpoint+"/pause/uid", "", http.StatusInternalServerError)
-			}
+			apiRequest(t, router, http.MethodPut, "/"+resource.endpoint+"/pause/uid", "", http.StatusInternalServerError)
 			require.NoError(t, kube.Get(context.Background(), types.NamespacedName{Namespace: "target", Name: "example"}, resource.object))
 			require.Equal(t, map[string]string{"keep": "value"}, resource.object.GetAnnotations())
 		})

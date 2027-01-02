@@ -40,7 +40,6 @@ func Register(r *gin.RouterGroup, s *Service) {
 	endpoint.GET("", s.listWorkflows)
 	endpoint.POST("", s.createWorkflow)
 	endpoint.GET("/:uid", s.getWorkflowDetailByUID)
-	endpoint.PUT("/:uid", s.updateWorkflow)
 	endpoint.DELETE("/:uid", s.deleteWorkflow)
 	endpoint.POST("/render-task/http", s.renderHTTPTask)
 	endpoint.POST("/parse-task/http", s.parseHTTPTask)
@@ -315,67 +314,4 @@ func (it *Service) deleteWorkflow(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, utils.ResponseSuccess)
-}
-
-// @Summary Update a workflow.
-// @Description Update a workflow.
-// @Tags workflows
-// @Produce json
-// @Param uid path string true "uid"
-// @Param request body v1alpha1.Workflow true "Request body"
-// @Success 200 {object} core.WorkflowDetail
-// @Failure 400 {object} utils.APIError
-// @Failure 500 {object} utils.APIError
-// @Router /workflows/{uid} [put]
-func (it *Service) updateWorkflow(c *gin.Context) {
-	payload := v1alpha1.Workflow{}
-
-	err := utils.ShouldBindBodyWithJSON(c, &payload)
-	if err != nil {
-		return
-	}
-	uid := c.Param("uid")
-	entity, err := it.store.FindByUID(c.Request.Context(), uid)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			utils.SetAPIError(c, utils.ErrNotFound.New("Workflow %s not found", uid))
-		} else {
-			utils.SetAPImachineryError(c, err)
-		}
-		return
-	}
-
-	namespace := entity.Namespace
-	name := entity.Name
-
-	if namespace != payload.Namespace {
-		utils.SetAPIError(c, utils.ErrBadRequest.New(
-			"namespace is not consistent, pathParameter: %s, metaInRaw: %s",
-			namespace,
-			payload.Namespace))
-		return
-	}
-	if name != payload.Name {
-		utils.SetAPIError(c, utils.ErrBadRequest.New(
-			"name is not consistent, pathParameter: %s, metaInRaw: %s",
-			name,
-			payload.Name))
-		return
-	}
-
-	kubeClient, err := clientpool.ExtractTokenAndGetClient(c.Request.Header)
-	if err != nil {
-		utils.SetAPImachineryError(c, err)
-		return
-	}
-
-	repo := core.NewKubeWorkflowRepositoryForUID(kubeClient, types.UID(uid))
-
-	result, err := repo.Update(c.Request.Context(), namespace, name, payload)
-	if err != nil {
-		utils.SetAPImachineryError(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, result)
 }

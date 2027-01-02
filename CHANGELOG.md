@@ -31,6 +31,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Changed
 
+- Make Workflow specs immutable and remove the Dashboard `PUT /workflows/{uid}` endpoint. Create a new Workflow or update the Schedule for future runs. [#5430](https://github.com/chaos-mesh/chaos-mesh/pull/5430)
 - Apply and recover TimeChaos `clock_gettime` and `gettimeofday` patches atomically in a single `ptrace` pause. [#5428](https://github.com/chaos-mesh/chaos-mesh/pull/5428)
 - Upgrade to [chaos-tproxy v0.7.0](https://github.com/chaos-mesh/chaos-tproxy/releases/tag/v0.7.0) for native nftables HTTP interception, recovery fixes and improved HTTP handling. [#5394](https://github.com/chaos-mesh/chaos-mesh/pull/5394), [#5242](https://github.com/chaos-mesh/chaos-mesh/pull/5242), [#5170](https://github.com/chaos-mesh/chaos-mesh/pull/5170), [#5113](https://github.com/chaos-mesh/chaos-mesh/pull/5113)
 - Group [examples](https://github.com/chaos-mesh/chaos-mesh/tree/master/examples) by resource kind. Update scripts that use the old paths. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
