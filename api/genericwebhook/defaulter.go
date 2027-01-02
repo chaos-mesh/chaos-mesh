@@ -70,6 +70,9 @@ func getDefaulter(obj any, webhook string, nilable bool) Defaulter {
 	// 2. The field is a pointer to a value or a slice, then the obj is itself.
 
 	val := reflect.ValueOf(obj)
+	if !val.IsValid() {
+		return nil
+	}
 
 	if defaulter, ok := obj.(Defaulter); ok {
 		if nilable || !val.IsZero() {
@@ -79,11 +82,12 @@ func getDefaulter(obj any, webhook string, nilable bool) Defaulter {
 
 	if webhook != "" {
 		webhookImpl := webhooks[webhook]
-
-		v := val.Convert(webhookImpl).Interface()
-		if defaulter, ok := v.(Defaulter); ok {
-			if nilable || !val.IsZero() {
-				return defaulter
+		if webhookImpl != nil && val.Type().ConvertibleTo(webhookImpl) {
+			v := val.Convert(webhookImpl).Interface()
+			if defaulter, ok := v.(Defaulter); ok {
+				if nilable || !val.IsZero() {
+					return defaulter
+				}
 			}
 		}
 	}
