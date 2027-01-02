@@ -79,6 +79,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 - Remove the legacy demo and its deployment script. The RemoteCluster example now uses nginx. [#5372](https://github.com/chaos-mesh/chaos-mesh/pull/5372)
 - Remove Dashboard StatusCheck template helpers from `api/v1alpha1`. The ConfigMap format is unchanged. [#5309](https://github.com/chaos-mesh/chaos-mesh/pull/5309)
+- Remove partial controller, webhook, and CRD enablement, superseding its fix. Install every CRD in `helm/chaos-mesh/crds/` before upgrading. [#5108](https://github.com/chaos-mesh/chaos-mesh/pull/5108), [#4980](https://github.com/chaos-mesh/chaos-mesh/pull/4980)
 - Remove unused `source_port` and `egress_port` fields from the daemon's `Tc` protobuf message. [#5056](https://github.com/chaos-mesh/chaos-mesh/pull/5056)
 - Remove the unused `CopyTaskMap` function. [#4983](https://github.com/chaos-mesh/chaos-mesh/pull/4983)
 - Remove `install.sh`, superseding its version check fix. [#4853](https://github.com/chaos-mesh/chaos-mesh/pull/4853), [#4796](https://github.com/chaos-mesh/chaos-mesh/pull/4796)
@@ -188,7 +189,6 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - Fix Dashboard crashes when opening Workflow Schedule details. [#5034](https://github.com/chaos-mesh/chaos-mesh/pull/5034)
 - Fix serving the Dashboard under a subpath. [#5016](https://github.com/chaos-mesh/chaos-mesh/pull/5016)
 - Add missing `omitempty` tags to optional API fields. [#5006](https://github.com/chaos-mesh/chaos-mesh/pull/5006)
-- Honor `controllerManager.enabledControllers` for experiment controllers. [#4980](https://github.com/chaos-mesh/chaos-mesh/pull/4980)
 - Report cloud target ID encoding errors. Go clients must call `Id()` on the target returned by `Select()`. [#4964](https://github.com/chaos-mesh/chaos-mesh/pull/4964)
 - Improve the Dashboard RBAC token generator's copy buttons. [#4941](https://github.com/chaos-mesh/chaos-mesh/pull/4941)
 - Prevent StressChaos panics when both stressor fields are empty. [#4936](https://github.com/chaos-mesh/chaos-mesh/pull/4936)

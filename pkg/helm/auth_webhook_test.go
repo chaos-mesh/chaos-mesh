@@ -64,19 +64,16 @@ var _ = Describe("Auth webhook and controller-manager RBAC rendering", func() {
 		return clusterRole
 	}
 
-	DescribeTable("grants remote cluster access to namespace-scoped controllers only when enabled",
-		func(controllers []any, enabled bool) {
-			values := map[string]any{"clusterScoped": false, "dashboard": map[string]any{"securityMode": false}}
-			if controllers != nil {
-				values["controllerManager"] = map[string]any{"enabledControllers": controllers}
-			}
+	DescribeTable("grants remote cluster access on the cluster-level role only in namespace-scoped mode",
+		func(clusterScoped bool, expectRemoteClusterRules bool) {
+			values := map[string]any{"clusterScoped": clusterScoped, "dashboard": map[string]any{"securityMode": false}}
 			var rules []rbacv1.PolicyRule
 			for _, rule := range controllerClusterRole(values).Rules {
 				if slices.Contains(rule.APIGroups, "chaos-mesh.org") {
 					rules = append(rules, rule)
 				}
 			}
-			if !enabled {
+			if !expectRemoteClusterRules {
 				Expect(rules).To(BeEmpty())
 				return
 			}
@@ -85,9 +82,8 @@ var _ = Describe("Auth webhook and controller-manager RBAC rendering", func() {
 				rbacv1.PolicyRule{APIGroups: []string{"chaos-mesh.org"}, Resources: []string{"remoteclusters/status"}, Verbs: []string{"update"}},
 			))
 		},
-		Entry("default controllers", []any(nil), true),
-		Entry("explicitly enabled", []any{"remotecluster"}, true),
-		Entry("disabled", []any{"workflow"}, false),
+		Entry("namespace-scoped", false, true),
+		Entry("cluster-scoped", true, false),
 	)
 
 	DescribeTable("grants cluster-wide use permissions to namespace-scoped controller-manager only when securityMode is enabled",

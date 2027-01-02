@@ -131,10 +131,6 @@ func registerWebhooks(params RunParams) error {
 
 	var err error
 	for _, obj := range params.Objs {
-		if !ccfg.ShouldStartWebhook(obj.Name) {
-			continue
-		}
-
 		err = registerWebhook(mgr, obj.Object)
 		if err != nil {
 			return err
@@ -142,29 +138,21 @@ func registerWebhooks(params RunParams) error {
 	}
 
 	for _, obj := range params.WebhookObjs {
-		if !ccfg.ShouldStartWebhook(obj.Name) {
-			continue
-		}
-
 		err = registerWebhook(mgr, obj.Object)
 		if err != nil {
 			return err
 		}
 	}
 
-	if ccfg.ShouldStartWebhook("schedule") {
-		// setup schedule webhook
-		err = registerWebhook(mgr, &v1alpha1.Schedule{})
-		if err != nil {
-			return err
-		}
+	// setup schedule webhook
+	err = registerWebhook(mgr, &v1alpha1.Schedule{})
+	if err != nil {
+		return err
 	}
 
-	if ccfg.ShouldStartWebhook("workflow") {
-		err = registerWebhook(mgr, &v1alpha1.Workflow{})
-		if err != nil {
-			return err
-		}
+	err = registerWebhook(mgr, &v1alpha1.Workflow{})
+	if err != nil {
+		return err
 	}
 
 	setupLog.Info("Setting up webhook server")

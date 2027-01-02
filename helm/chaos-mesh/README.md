@@ -414,7 +414,7 @@ extraObjects:
 
 The CRDs in [`crds/`](crds/) are installed before chart templates on the first `helm install`. If a CRD already exists, Helm leaves it in place. Helm does not template, upgrade, or delete CRDs from this directory.
 
-Chaos Mesh requires every CRD in [`crds/`](crds/). Installing only a subset of the CRDs is not supported, because every controller and webhook always runs.
+Chaos Mesh requires every CRD in [`crds/`](crds/). Installing only a subset of the CRDs is not supported, because every controller and webhook always runs. To restrict which chaos types users can create, use Kubernetes RBAC or admission policies (such as `ValidatingAdmissionPolicy`, Kyverno, or OPA Gatekeeper).
 
 Consequences for operators:
 
