@@ -137,8 +137,6 @@ func TestWorkflowRoutesKeepArchivedUIDSeparateFromReplacement(t *testing.T) {
 	g.Expect(detail.KubeObject.Spec).To(HaveKeyWithValue("entry", "live-entry"))
 	request(http.MethodGet, "/missing", nil, http.StatusNotFound)
 
-	update := []byte(`{"metadata":{"name":"repeat","namespace":"team"},"spec":{"entry":"updated"}}`)
-	request(http.MethodPut, "/old", update, http.StatusNotFound)
 	request(http.MethodDelete, "/old", nil, http.StatusNotFound)
 	var stored v1alpha1.Workflow
 	key := client.ObjectKeyFromObject(live)
@@ -146,12 +144,6 @@ func TestWorkflowRoutesKeepArchivedUIDSeparateFromReplacement(t *testing.T) {
 	g.Expect(stored.UID).To(Equal(types.UID("live")))
 	g.Expect(stored.Spec.Entry).To(Equal("live-entry"))
 
-	request(http.MethodPut, "/live", []byte(`{"metadata":{"name":"repeat","namespace":"foreign"}}`), http.StatusBadRequest)
-	request(http.MethodPut, "/live", []byte(`{"metadata":{"name":"different","namespace":"team"}}`), http.StatusBadRequest)
-	request(http.MethodPut, "/live", update, http.StatusOK)
-	g.Expect(kube.Get(ctx, key, &stored)).To(Succeed())
-	g.Expect(stored.UID).To(Equal(types.UID("live")))
-	g.Expect(stored.Spec.Entry).To(Equal("updated"))
 	request(http.MethodDelete, "/live", nil, http.StatusOK)
 	request(http.MethodDelete, "/live", nil, http.StatusNotFound)
 	g.Expect(kube.Get(ctx, client.ObjectKeyFromObject(foreign), &stored)).To(Succeed())

@@ -5557,59 +5557,6 @@ export const getGetWorkflowsUidResponseMock = (
   ...overrideResponse,
 })
 
-export const getPutWorkflowsUidResponseMock = (
-  overrideResponse: Partial<Extract<CoreWorkflowDetail, object>> = {},
-): CoreWorkflowDetail => ({
-  created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  end_time: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  entry: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  finish_time: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  id: faker.number.int(),
-  kube_object: {
-    apiVersion: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    metadata: {
-      annotations: {
-        [faker.string.alphanumeric(5)]: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      },
-      labels: {
-        [faker.string.alphanumeric(5)]: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      },
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    },
-    spec: {},
-  },
-  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  status: faker.helpers.arrayElement(Object.values(CoreWorkflowStatus)),
-  topology: {
-    forbidden: faker.datatype.boolean(),
-    nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-      conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-        expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        template: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      })),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      parallel: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        template: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      })),
-      serial: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
-        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        template: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      })),
-      state: faker.helpers.arrayElement(Object.values(CoreNodeState)),
-      template: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      type: faker.helpers.arrayElement(Object.values(CoreNodeType)),
-      uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    })),
-  },
-  uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  ...overrideResponse,
-})
-
 export const getPostWorkflowsParseTaskHttpResponseMock = (
   overrideResponse: Partial<Extract<CurlRequestForm, object>> = {},
 ): CurlRequestForm => ({

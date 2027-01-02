@@ -48,20 +48,6 @@ func TestResourceJSONBoundaryNoMutation(t *testing.T) {
 			})
 		}
 	}
-	for _, body := range []string{"null", "[]", apiResources()[2].body + " garbage", apiResources()[2].body + " {}"} {
-		t.Run("workflow update/"+body, func(t *testing.T) {
-			resource := apiResources()[2]
-			require.NoError(t, json.Unmarshal([]byte(resource.body), resource.object))
-			router, kube := apiRouter(t, []client.Object{resource.object}, interceptor.Funcs{}, nil)
-			before := resource.object.DeepCopyObject().(client.Object)
-			require.NoError(t, kube.Get(context.Background(), client.ObjectKeyFromObject(before), before))
-			response := apiRequest(t, router, http.MethodPut, "/workflows/uid", body, 400)
-			assertAPIError(t, response, 400)
-			after := resource.object.DeepCopyObject().(client.Object)
-			require.NoError(t, kube.Get(context.Background(), client.ObjectKeyFromObject(before), after))
-			require.Equal(t, before, after)
-		})
-	}
 }
 
 func TestResourceDeleteFailurePreservesObject(t *testing.T) {
