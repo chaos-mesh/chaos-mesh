@@ -170,7 +170,6 @@ It returns the names joined by spaces.
   "physicalmachinechaos"
   "physicalmachine"
   "statuscheck"
-  "remotecluster"
 | join " " -}}
 {{- end -}}
 

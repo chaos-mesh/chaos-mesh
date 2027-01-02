@@ -149,4 +149,19 @@ var _ = Describe("Chaos API contracts", func() {
 		Expect(workflow.RestoreChaosSpec(&corev1.Pod{})).To(MatchError(ContainSubstring("unknown chaos")))
 		Expect(schedule.RestoreChaosSpec(&corev1.Pod{})).To(MatchError(ContainSubstring("unknown chaos")))
 	})
+
+	It("allows RemoteCluster spec updates for remote Helm upgrades", func(ctx SpecContext) {
+		oldObj := &RemoteCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "remote-a"},
+			Spec: RemoteClusterSpec{
+				Namespace: "chaos-mesh",
+				Version:   "2.7.0",
+			},
+		}
+		newObj := oldObj.DeepCopy()
+		newObj.Spec.Version = "2.8.0"
+		newObj.Spec.ConfigOverride = json.RawMessage(`{"dashboard":{"create":false}}`)
+
+		Expect(newObj.ValidateUpdate(ctx, oldObj, newObj)).Error().NotTo(HaveOccurred())
+	})
 })

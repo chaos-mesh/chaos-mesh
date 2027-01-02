@@ -16,20 +16,27 @@
 package helm
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.uber.org/fx"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chartutil "helm.sh/helm/v4/pkg/chart/common/util"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 	"helm.sh/helm/v4/pkg/engine"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/yaml"
+
+	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	controllertypes "github.com/chaos-mesh/chaos-mesh/controllers/types"
 )
 
 var _ = Describe("Auth webhook and controller-manager RBAC rendering", func() {
@@ -159,5 +166,95 @@ var _ = Describe("Auth webhook and controller-manager RBAC rendering", func() {
 		Expect(authWebhook.Webhooks).To(HaveLen(1))
 		Expect(authWebhook.Webhooks[0].Rules).To(HaveLen(1))
 		Expect(authWebhook.Webhooks[0].Rules[0].Resources).To(Equal([]string{"*", "workflownodes/status"}))
+	})
+
+	It("renders mutating and validating webhooks matching registered webhook kinds and CRD plurals", func() {
+		apiScheme := runtime.NewScheme()
+		Expect(v1alpha1.AddToScheme(apiScheme)).To(Succeed())
+
+		var registered struct {
+			fx.In
+			Objs        []controllertypes.Object        `group:"objs"`
+			WebhookObjs []controllertypes.WebhookObject `group:"webhookObjs"`
+		}
+		app := fx.New(
+			controllertypes.ChaosObjects,
+			controllertypes.WebhookObjects,
+			fx.Populate(&registered),
+			fx.NopLogger,
+		)
+		Expect(app.Err()).NotTo(HaveOccurred())
+
+		expectedKinds := sets.New[string]("schedule", "workflow")
+		for _, obj := range registered.Objs {
+			gvks, _, err := apiScheme.ObjectKinds(obj.Object)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gvks).To(HaveLen(1))
+			expectedKinds.Insert(strings.ToLower(gvks[0].Kind))
+		}
+		for _, obj := range registered.WebhookObjs {
+			gvks, _, err := apiScheme.ObjectKinds(obj.Object)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gvks).To(HaveLen(1))
+			expectedKinds.Insert(strings.ToLower(gvks[0].Kind))
+		}
+
+		crdPaths, err := filepath.Glob("../../helm/chaos-mesh/crds/*.yaml")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(crdPaths).NotTo(BeEmpty())
+
+		crdPlurals := map[string]string{}
+		for _, path := range crdPaths {
+			raw, err := os.ReadFile(path)
+			Expect(err).NotTo(HaveOccurred())
+			var crd struct {
+				Spec struct {
+					Names struct {
+						Singular string `json:"singular"`
+						Plural   string `json:"plural"`
+					} `json:"names"`
+				} `json:"spec"`
+			}
+			Expect(yaml.Unmarshal(raw, &crd)).To(Succeed())
+			crdPlurals[crd.Spec.Names.Singular] = crd.Spec.Names.Plural
+		}
+
+		rendered := renderTemplates(nil)
+
+		var mutatingCfg admissionregistrationv1.MutatingWebhookConfiguration
+		Expect(yaml.Unmarshal([]byte(rendered["chaos-mesh/templates/mutating-admission-webhooks.yaml"]), &mutatingCfg)).To(Succeed())
+		mutatingKinds := sets.New[string]()
+		for _, hook := range mutatingCfg.Webhooks {
+			Expect(hook.ClientConfig.Service).NotTo(BeNil())
+			Expect(hook.ClientConfig.Service.Path).NotTo(BeNil())
+			kind, ok := strings.CutPrefix(*hook.ClientConfig.Service.Path, "/mutate-chaos-mesh-org-v1alpha1-")
+			Expect(ok).To(BeTrue(), "unexpected mutating webhook path %q", *hook.ClientConfig.Service.Path)
+			mutatingKinds.Insert(kind)
+			Expect(hook.Name).To(Equal("m" + kind + ".kb.io"))
+			Expect(hook.Rules).To(HaveLen(1))
+			Expect(hook.Rules[0].Resources).To(Equal([]string{crdPlurals[kind]}), "mutating webhook resource plural for %s", kind)
+		}
+		Expect(mutatingKinds).To(Equal(expectedKinds))
+
+		var validatingCfg admissionregistrationv1.ValidatingWebhookConfiguration
+		for document := range strings.SplitSeq(rendered["chaos-mesh/templates/validating-admission-webhooks.yaml"], "---") {
+			var cfg admissionregistrationv1.ValidatingWebhookConfiguration
+			Expect(yaml.Unmarshal([]byte(document), &cfg)).To(Succeed())
+			if cfg.Kind == "ValidatingWebhookConfiguration" && !strings.HasSuffix(cfg.Name, "-auth") {
+				validatingCfg = cfg
+			}
+		}
+		validatingKinds := sets.New[string]()
+		for _, hook := range validatingCfg.Webhooks {
+			Expect(hook.ClientConfig.Service).NotTo(BeNil())
+			Expect(hook.ClientConfig.Service.Path).NotTo(BeNil())
+			kind, ok := strings.CutPrefix(*hook.ClientConfig.Service.Path, "/validate-chaos-mesh-org-v1alpha1-")
+			Expect(ok).To(BeTrue(), "unexpected validating webhook path %q", *hook.ClientConfig.Service.Path)
+			validatingKinds.Insert(kind)
+			Expect(hook.Name).To(Equal("v" + kind + ".kb.io"))
+			Expect(hook.Rules).To(HaveLen(1))
+			Expect(hook.Rules[0].Resources).To(Equal([]string{crdPlurals[kind]}), "validating webhook resource plural for %s", kind)
+		}
+		Expect(validatingKinds).To(Equal(expectedKinds))
 	})
 })
