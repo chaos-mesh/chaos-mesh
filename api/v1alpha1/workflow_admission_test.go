@@ -77,7 +77,7 @@ var _ = Describe("Workflow admission", func() {
 		changedStep.Spec.Templates[2].Deadline = new("3s")
 		for _, changed := range []*Workflow{changedEntry, changedStep} {
 			Expect(admission.ValidateCreate(ctx, changed)).Error().NotTo(HaveOccurred())
-			Expect(admission.ValidateUpdate(ctx, workflow, changed)).Error().To(MatchError(ContainSubstring("immutable")))
+			Expect(admission.ValidateUpdate(ctx, workflow, changed)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new Workflow to change it"))
 		}
 	})
 

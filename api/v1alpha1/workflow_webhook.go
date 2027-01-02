@@ -71,7 +71,7 @@ func (in *Workflow) ValidateUpdate(_ context.Context, oldObj runtime.Object, new
 
 	workflowlog.Info("validate update", "name", typedOldObj.GetName())
 	if !reflect.DeepEqual(typedOldObj.Spec, typedNewObj.Spec) {
-		return nil, field.Forbidden(field.NewPath("spec"), "Workflow spec is immutable. Create a new Workflow to change it.")
+		return nil, field.Forbidden(field.NewPath("spec"), "spec is immutable; create a new Workflow to change it")
 	}
 	return nil, nil
 }
