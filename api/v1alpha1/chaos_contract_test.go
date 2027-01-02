@@ -76,7 +76,7 @@ var _ = Describe("Chaos API contracts", func() {
 			Expect(expected.ValidateDelete(ctx, expected)).Error().NotTo(HaveOccurred())
 
 			Expect(json.Unmarshal([]byte(`{"spec":{"duration":"3m"}}`), updated)).To(Succeed())
-			Expect(expected.ValidateUpdate(ctx, expected, updated)).Error().To(MatchError(ErrCanNotUpdateChaos))
+			Expect(expected.ValidateUpdate(ctx, expected, updated)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new " + kind + " to change it"))
 
 			unrelated := &corev1.Pod{}
 			Expect(expected.ValidateCreate(ctx, unrelated)).Error().To(MatchError(ContainSubstring("expected type")))

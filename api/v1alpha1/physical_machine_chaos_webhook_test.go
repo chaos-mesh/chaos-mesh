@@ -429,7 +429,7 @@ var _ = Describe("physicalmachinechaos_webhook", func() {
 			Expect(next.Spec).To(Equal(chaos.Spec))
 			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().NotTo(HaveOccurred())
 			next.Spec.StressMemory.Size = "10MiB"
-			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().To(MatchError(ErrCanNotUpdateChaos))
+			Expect(next.ValidateUpdate(ctx, chaos, next)).Error().To(MatchError("spec: Forbidden: spec is immutable; create a new PhysicalMachineChaos to change it"))
 		})
 
 		It("rejects a blank address after defaulting", func() {
