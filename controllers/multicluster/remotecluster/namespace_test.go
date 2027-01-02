@@ -41,7 +41,7 @@ import (
 func TestNamespaceScopedSecrets(t *testing.T) {
 	g := NewWithT(t)
 	ctx := t.Context()
-	cfg := startTestAPI(t, "../../../helm/chaos-mesh/crds/chaos-mesh.org_remoteclusters.yaml")
+	cfg := startTestAPI(t, "../../../helm/chaos-mesh/files/crds/chaos-mesh.org_remoteclusters.yaml")
 	scheme := runtime.NewScheme()
 	g.Expect(corev1.AddToScheme(scheme)).To(Succeed())
 	g.Expect(v1alpha1.AddToScheme(scheme)).To(Succeed())
