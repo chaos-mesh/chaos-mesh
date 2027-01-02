@@ -107,6 +107,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 - The Dashboard requires a Workflow node deadline for scheduled PodChaos `pod-kill` and `container-kill` actions. [#5356](https://github.com/chaos-mesh/chaos-mesh/pull/5356)
 - Forward `jvm-mysql` settings `mysqlConnectorVersion` and `sqlType` to chaosd. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
 - Preserve selectors, JVM return values, network source ports and Workflow settings in Dashboard forms. [#5354](https://github.com/chaos-mesh/chaos-mesh/pull/5354)
+- Roll back TimeChaos `clock_gettime` patches when `gettimeofday` injection fails. [#5350](https://github.com/chaos-mesh/chaos-mesh/pull/5350)
 - Enforce resource and namespace permissions in the Dashboard. Direct experiment links still work with `get` alone. [#5347](https://github.com/chaos-mesh/chaos-mesh/pull/5347), [#5345](https://github.com/chaos-mesh/chaos-mesh/pull/5345), [#5344](https://github.com/chaos-mesh/chaos-mesh/pull/5344)
 - Reject Workflow StatusCheck templates with missing or invalid `statusCheck` specs on admission. [#5342](https://github.com/chaos-mesh/chaos-mesh/pull/5342)
 - Shut down the Controller Manager and Dashboard gracefully on a single termination signal. [#5340](https://github.com/chaos-mesh/chaos-mesh/pull/5340)
